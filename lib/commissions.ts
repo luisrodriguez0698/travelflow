@@ -8,6 +8,7 @@ import type { Access } from '@/lib/access';
 // venta, la comision se recalcula sola.
 
 import type { AgentSummary, CommissionBase, CommissionRow, CommissionStatus, EarnedWhen, SalaryFrequency } from '@/lib/commission-rules';
+import { NO_PROFIT_REASON } from '@/lib/commission-rules';
 
 export * from '@/lib/commission-rules';
 
@@ -53,9 +54,10 @@ export const dayToDate = (day: string) => {
   return new Date(Date.UTC(y, m - 1, d, 18));
 };
 
-function statusOf(r: { cancelled: boolean; commission: number; earned: number; paid: number; pending: number }): CommissionStatus {
+function statusOf(r: { cancelled: boolean; excluded: boolean; commission: number; earned: number; paid: number; pending: number }): CommissionStatus {
   if (r.cancelled) return r.paid > 0.01 ? 'CLAWBACK' : 'CANCELLED';
   if (r.pending < -0.01) return 'CLAWBACK';
+  if (r.excluded) return 'EXCLUDED';
   if (r.earned <= 0.01) return 'WAITING';
   if (r.paid >= r.commission - 0.01) return 'PAID';
   if (r.earned < r.commission - 0.01) return 'PARTIAL';
@@ -192,10 +194,25 @@ export async function computeCommissions(access: Access, opts: { userId?: string
           ? soldInRange || !fullyPaid || (paidOffAt !== null && paidOffAt >= startDate)
           : soldInRange || !fullyPaid || cobradoDesde(startDate) > 0.01);
 
-    const rate = b.commissionOverride?.rate ?? (inRange ? setting!.commissionRate : 0);
-    const commission = cancelled
-      ? 0
-      : round2(b.commissionOverride?.amount ?? (inRange || b.commissionOverride?.rate != null ? (base * rate) / 100 : 0));
+    // ─── ¿Lleva comision? ───
+    // "Sin comision" manual = ajuste con monto 0. Si la venta no deja ganancia tampoco
+    // lleva comision (aunque se pague sobre el total), salvo que se ajuste a mano.
+    const ov = b.commissionOverride;
+    const manualExcluded = ov?.amount === 0;
+    const manualCommission = !!ov && !manualExcluded && (ov.amount != null || ov.rate != null);
+    const noProfit = total > 0 && total - cost <= 0.005;
+    const excludedReason = cancelled
+      ? null
+      : manualExcluded
+        ? ov?.note?.trim() || 'Sin comisión'
+        : noProfit && !manualCommission
+          ? NO_PROFIT_REASON
+          : null;
+    const excluded = excludedReason !== null;
+
+    const rate = excluded ? 0 : ov?.rate ?? (inRange ? setting!.commissionRate : 0);
+    const commission =
+      cancelled || excluded ? 0 : round2(ov?.amount ?? (inRange || ov?.rate != null ? (base * rate) / 100 : 0));
 
     // ─── Lo ganado y cuando ───
     let earned = 0;
@@ -224,7 +241,8 @@ export async function computeCommissions(access: Access, opts: { userId?: string
     earned = round2(earned);
     const paid = round2(b.commissionItems.reduce((t, i) => t + i.amount, 0));
     const pending = round2(earned - paid);
-    if (commission === 0 && paid === 0) continue;
+    // Las ventas sin comision se muestran (para saber por que), si son del agente con regla
+    if (commission === 0 && paid === 0 && !(excluded && (inRange || manualExcluded))) continue;
 
     rows.push({
       bookingId: b.id,
@@ -243,8 +261,9 @@ export async function computeCommissions(access: Access, opts: { userId?: string
       earnedInMonth: round2(earnedInMonth),
       paid,
       pending,
-      status: statusOf({ cancelled, commission, earned, paid, pending }),
+      status: statusOf({ cancelled, excluded, commission, earned, paid, pending }),
       cancelled,
+      excludedReason,
       override: b.commissionOverride,
     });
   }
@@ -289,7 +308,7 @@ export async function agentSummaries(access: Access, monthStart: Date): Promise<
               notes: s.notes,
             }
           : null,
-        salesCount: mine.filter((r) => !r.cancelled).length,
+        salesCount: mine.filter((r) => !r.cancelled && !r.excludedReason).length,
         generated: sum((r) => r.commission),
         earned: sum((r) => r.earned),
         paid: sum((r) => r.paid),

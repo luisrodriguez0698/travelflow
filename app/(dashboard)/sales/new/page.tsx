@@ -38,6 +38,7 @@ import { MoneySummary } from '@/components/money-summary';
 import { SupplierAllocation, allocationError, type AllocationValue } from '@/components/supplier-allocation';
 import { planError } from '@/lib/payment-plan';
 import { saleTotalFromItems } from '@/lib/booking-pricing';
+import { CommissionCostNote } from '@/components/commission-cost-note';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
 interface Season { id: string; name: string; color: string; }
@@ -401,6 +402,7 @@ export default function NewSalePage() {
                 </div>
               )}
             </div>
+            <CommissionCostNote totalPrice={formData.totalPrice} netCost={netCost} />
 
             {/* Payment Type */}
             <div className="space-y-2">

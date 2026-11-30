@@ -35,7 +35,10 @@ export const SALARY_FREQUENCIES = {
 } as const;
 export type SalaryFrequency = keyof typeof SALARY_FREQUENCIES;
 
-export type CommissionStatus = 'WAITING' | 'PARTIAL' | 'EARNED' | 'PAID' | 'CANCELLED' | 'CLAWBACK';
+export type CommissionStatus = 'WAITING' | 'PARTIAL' | 'EARNED' | 'PAID' | 'CANCELLED' | 'CLAWBACK' | 'EXCLUDED';
+
+/** Motivo cuando la venta no deja ganancia (no lleva comision) */
+export const NO_PROFIT_REASON = 'No deja ganancia';
 
 export interface CommissionRow {
   bookingId: string;
@@ -56,6 +59,8 @@ export interface CommissionRow {
   pending: number; // earned - paid (negativo = se pago de mas: a descontar)
   status: CommissionStatus;
   cancelled: boolean;
+  /** Si no lleva comision: "No deja ganancia" o el motivo del ajuste "Sin comision" */
+  excludedReason: string | null;
   override: { rate: number | null; amount: number | null; note: string | null } | null;
 }
 

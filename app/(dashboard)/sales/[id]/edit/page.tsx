@@ -33,6 +33,7 @@ import { PaymentPlanEditor } from '@/components/payment-plan-editor';
 import { planError } from '@/lib/payment-plan';
 import { saleTotalFromItems } from '@/lib/booking-pricing';
 import { EditingPresence } from '@/components/editing-presence';
+import { CommissionCostNote } from '@/components/commission-cost-note';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
 interface Season { id: string; name: string; color: string; }
@@ -389,6 +390,7 @@ export default function EditSalePage() {
                 </div>
               )}
             </div>
+            <CommissionCostNote totalPrice={formData.totalPrice} netCost={netCost} />
 
             {/* Payment Type */}
             <div className="space-y-2">

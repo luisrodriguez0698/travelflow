@@ -74,6 +74,7 @@ const STATUS: Record<CommissionStatus, { label: string; cls: string }> = {
   PAID: { label: 'Pagada', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
   CANCELLED: { label: 'Cancelada', cls: 'bg-muted text-muted-foreground' },
   CLAWBACK: { label: 'A descontar', cls: 'bg-red-500/15 text-red-700 dark:text-red-300' },
+  EXCLUDED: { label: 'Sin comisión', cls: 'bg-muted text-muted-foreground' },
 };
 
 interface Payout {
@@ -286,7 +287,7 @@ function SettingDialog({ agent, onClose, onSaved }: { agent: AgentSummary | null
 
 // ─────────────────────────── Ajustar comision de una venta ───────────────────────────
 function OverrideDialog({ row, agentName, onClose, onSaved }: { row: CommissionRow | null; agentName: string; onClose: () => void; onSaved: () => void }) {
-  const [mode, setMode] = useState<'rule' | 'rate' | 'amount'>('rule');
+  const [mode, setMode] = useState<'rule' | 'rate' | 'amount' | 'none'>('rule');
   const [value, setValue] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -294,12 +295,23 @@ function OverrideDialog({ row, agentName, onClose, onSaved }: { row: CommissionR
   useEffect(() => {
     if (!row) return;
     const o = row.override;
-    setMode(o?.amount != null ? 'amount' : o?.rate != null ? 'rate' : 'rule');
-    setValue(o?.amount != null ? String(o.amount) : o?.rate != null ? String(o.rate) : '');
+    setMode(o?.amount === 0 ? 'none' : o?.amount != null ? 'amount' : o?.rate != null ? 'rate' : 'rule');
+    setValue(o?.amount ? String(o.amount) : o?.rate != null ? String(o.rate) : '');
     setNote(o?.note ?? '');
   }, [row]);
 
-  const preview = !row ? 0 : mode === 'amount' ? Number(value) || 0 : mode === 'rate' ? (row.baseAmount * (Number(value) || 0)) / 100 : null;
+  const noProfit = !!row && row.total > 0 && row.total - row.cost <= 0.005;
+  const preview = !row
+    ? 0
+    : mode === 'none'
+      ? 0
+      : mode === 'amount'
+        ? Number(value) || 0
+        : mode === 'rate'
+          ? (row.baseAmount * (Number(value) || 0)) / 100
+          : noProfit
+            ? 0
+            : null;
 
   const save = async () => {
     if (!row) return;
@@ -311,7 +323,7 @@ function OverrideDialog({ row, agentName, onClose, onSaved }: { row: CommissionR
         body: JSON.stringify({
           bookingId: row.bookingId,
           rate: mode === 'rate' ? Number(value) || 0 : null,
-          amount: mode === 'amount' ? Number(value) || 0 : null,
+          amount: mode === 'none' ? 0 : mode === 'amount' ? Number(value) || 0 : null,
           note,
         }),
       });
@@ -352,12 +364,13 @@ function OverrideDialog({ row, agentName, onClose, onSaved }: { row: CommissionR
                 <p className="font-semibold">{money(row.baseAmount)}</p>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {(
                 [
                   ['rule', 'Regla del agente'],
                   ['rate', 'Otro %'],
                   ['amount', 'Monto fijo'],
+                  ['none', 'Sin comisión'],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -370,7 +383,17 @@ function OverrideDialog({ row, agentName, onClose, onSaved }: { row: CommissionR
                 </button>
               ))}
             </div>
-            {mode !== 'rule' && (
+            {mode === 'rule' && noProfit && (
+              <p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+                Esta venta no deja ganancia, por eso no lleva comisión. Si quieres darle comisión de todos modos, usa «Otro %» o «Monto fijo».
+              </p>
+            )}
+            {mode === 'none' && (
+              <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+                Esta venta no generará comisión para nadie. Seguirá apareciendo en la lista como «Sin comisión» y puedes revertirlo cuando quieras.
+              </p>
+            )}
+            {(mode === 'rate' || mode === 'amount') && (
               <div>
                 <Label>{mode === 'rate' ? 'Porcentaje para esta venta' : 'Monto de la comisión'}</Label>
                 <Input type="number" min={0} step="0.01" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
@@ -378,10 +401,15 @@ function OverrideDialog({ row, agentName, onClose, onSaved }: { row: CommissionR
             )}
             <div>
               <Label>Motivo (opcional)</Label>
-              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej: venta compartida, grupo, promoción" />
+              <Input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={mode === 'none' ? 'Ej: venta a precio neto, familiar, venta de la agencia' : 'Ej: venta compartida, grupo, promoción'}
+              />
             </div>
             <p className="rounded-lg bg-primary/5 p-3 text-sm">
               Comisión: <b>{preview === null ? 'según la regla del agente' : money(preview)}</b>
+              {mode === 'rule' && noProfit && <span className="text-muted-foreground"> (no deja ganancia)</span>}
             </p>
           </div>
         )}
@@ -389,7 +417,7 @@ function OverrideDialog({ row, agentName, onClose, onSaved }: { row: CommissionR
           <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="gradient" onClick={save} disabled={saving || (mode !== 'rule' && value === '')}>
+          <Button variant="gradient" onClick={save} disabled={saving || ((mode === 'rate' || mode === 'amount') && value === '')}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Guardar
           </Button>
@@ -948,7 +976,7 @@ export default function CommissionsPage() {
                           {!data?.ownOnly && <td className="p-3 text-xs">{nameOf.get(r.agentId) ?? '—'}</td>}
                           <td className="p-3 text-right tabular-nums">{money(r.baseAmount)}</td>
                           <td className="p-3 text-right tabular-nums">
-                            {r.override?.amount != null ? 'Fijo' : `${r.rate}%`}
+                            {r.excludedReason ? '—' : r.override?.amount != null ? 'Fijo' : `${r.rate}%`}
                             {r.override && <span title={r.override.note ?? 'Ajustada'} className="ml-1 text-primary">✎</span>}
                           </td>
                           <td className="p-3 text-right font-semibold tabular-nums">{money(r.commission)}</td>
@@ -963,6 +991,7 @@ export default function CommissionsPage() {
                           <td className="p-3">
                             <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS[r.status].cls)}>{STATUS[r.status].label}</span>
                             {r.earnedAt && r.earned > 0 && <p className="mt-1 text-[10px] text-muted-foreground">Ganada el {shortDate(r.earnedAt)}</p>}
+                            {r.excludedReason && <p className="mt-1 max-w-[10rem] truncate text-[10px] text-muted-foreground" title={r.excludedReason}>{r.excludedReason}</p>}
                           </td>
                           {data?.canEdit && (
                             <td className="p-3 text-right">
