@@ -45,6 +45,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { toast } from 'sonner';
 import { PageSkeleton } from '@/components/skeletons';
+import { EmptyState } from '@/components/empty-state';
 
 interface Season {
   id: string;
@@ -697,12 +698,7 @@ export default function PackagesPage() {
         {/* Mobile/tablet: stacked cards (no horizontal scroll) */}
         <div className="lg:hidden divide-y divide-border">
           {paginatedPackages.length === 0 ? (
-            <div className="text-center py-12">
-              <PackageIcon className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
-              <p className="text-muted-foreground">
-                {searchTerm ? 'No se encontraron paquetes' : 'No hay paquetes registrados'}
-              </p>
-            </div>
+            <EmptyState icon={PackageIcon} title={searchTerm ? 'Sin resultados' : 'Aún no hay paquetes'} description={searchTerm ? `No hay paquetes que coincidan con "${searchTerm}".` : 'Arma paquetes con fechas de salida para venderlos más rápido.'} action={searchTerm ? <Button variant="outline" onClick={() => setSearchTerm('')}>Limpiar búsqueda</Button> : <Button variant="gradient" onClick={openCreateModal}><Plus className="w-4 h-4 mr-2" />Nuevo paquete</Button>} />
           ) : (
             paginatedPackages.map((pkg) => {
               const nextDep = getNextDeparture(pkg);
@@ -776,12 +772,7 @@ export default function PackagesPage() {
           <TableBody>
             {paginatedPackages.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-12">
-                  <PackageIcon className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
-                  <p className="text-muted-foreground">
-                    {searchTerm ? 'No se encontraron paquetes' : 'No hay paquetes registrados'}
-                  </p>
-                </TableCell>
+                <TableCell colSpan={5}><EmptyState icon={PackageIcon} title={searchTerm ? 'Sin resultados' : 'Aún no hay paquetes'} description={searchTerm ? `No hay paquetes que coincidan con "${searchTerm}".` : 'Arma paquetes con fechas de salida para venderlos más rápido.'} action={searchTerm ? <Button variant="outline" onClick={() => setSearchTerm('')}>Limpiar búsqueda</Button> : <Button variant="gradient" onClick={openCreateModal}><Plus className="w-4 h-4 mr-2" />Nuevo paquete</Button>} /></TableCell>
               </TableRow>
             ) : (
               paginatedPackages.map((pkg) => {

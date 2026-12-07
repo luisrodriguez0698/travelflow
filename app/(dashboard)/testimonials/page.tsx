@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Plus, Pencil, Trash2, Star, Facebook, Globe, X, Loader2 } from 'lucide-react';
 import { RowsSkeleton } from '@/components/skeletons';
+import { EmptyState } from '@/components/empty-state';
 
 interface Testimonial {
   id: string;
@@ -87,9 +88,18 @@ export default function TestimonialsPage() {
       {loading ? (
         <div className="flex justify-center py-12"><RowsSkeleton rows={3} /></div>
       ) : testimonials.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground border-2 border-dashed rounded-xl">
-          <p className="font-medium">Sin testimonios aún</p>
-          <p className="text-sm mt-1">Agrega las mejores opiniones de tus clientes de Google y Facebook.</p>
+        <div className="rounded-xl border-2 border-dashed">
+          <EmptyState
+            icon={Star}
+            title="Aún no hay testimonios"
+            description="Agrega las mejores opiniones de tus clientes de Google y Facebook: se muestran en tu página web y dan confianza."
+            action={
+              <Button variant="gradient" onClick={openCreate}>
+                <Plus className="w-4 h-4 mr-2" />
+                Agregar testimonio
+              </Button>
+            }
+          />
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 gap-4">

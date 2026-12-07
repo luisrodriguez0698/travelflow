@@ -3,6 +3,8 @@ import type { Access } from '@/lib/access';
 import { monthlyEquivalent } from '@/lib/fixed-expense-rules';
 import { monthCommissions } from '@/lib/commissions';
 import { EXPENSE_CATEGORIES, isExpenseCategory, type ExpenseCategory } from '@/lib/bank-categories';
+import { recentFollowUps } from '@/lib/follow-ups';
+import { firstName, moneyText as money, renderTemplate, whatsappUrl, type TemplateBodies, type TemplateKey, type TemplateValues } from '@/lib/message-templates';
 
 // ─── Clasificacion de egresos de Bancos ───
 type ExpenseKind = 'suppliers' | 'fixed' | 'commissions' | 'variable' | 'withdrawals' | 'other';
@@ -40,7 +42,6 @@ async function monthFixedPaymentIds(tenantId: string, monthStart: Date) {
 const TIME_ZONE = 'America/Mexico_City';
 const DAY = 86_400_000;
 const dayKeyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
-const money = (n: number) => `$${Math.round(n).toLocaleString('es-MX')}`;
 const shortDate = (d: Date) => d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: TIME_ZONE });
 
 function startOfTodayMx(now: Date) {
@@ -50,16 +51,7 @@ function startOfTodayMx(now: Date) {
 /** Dias calendario (en Mexico) desde hoy hasta la fecha: -3 = hace 3 dias. */
 const daysFrom = (today: Date, d: Date) => Math.floor((startOfTodayMx(d).getTime() - today.getTime()) / DAY);
 
-/** Link de WhatsApp (null si no hay un telefono valido). 10 digitos = Mexico. */
-function whatsapp(phone: string | null | undefined, text: string) {
-  let digits = (phone ?? '').replace(/\D/g, '');
-  if (digits.length === 10) digits = `52${digits}`;
-  if (digits.length < 11) return null;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
-}
-const firstWord = (name: string) => name.trim().split(/\s+/)[0] || name;
-
-export type TodayKind = 'overdue' | 'due' | 'supplier' | 'quote' | 'departure';
+export type TodayKind = 'overdue' | 'due' | 'supplier' | 'quote' | 'accepted' | 'viewed' | 'departure' | 'trip' | 'review' | 'lead';
 
 export interface TodayTask {
   id: string; // estable por dia (para marcar "hecho")
@@ -69,45 +61,114 @@ export interface TodayTask {
   amount: number | null;
   href: string;
   whatsapp: string | null;
+  /** Al presionar WhatsApp se registra el seguimiento (y en el prospecto ligado) */
+  followUp: { key: TemplateKey; refId: string } | null;
+  /** Ya se le escribio hoy con este seguimiento */
+  sent: boolean;
   urgency: number; // menor = mas urgente
 }
 
-const MAX_TASKS = 7;
+/** Datos para llenar los mensajes */
+export interface MessageContext {
+  agencyName: string;
+  /** Primer nombre de quien envia ('' si es la cuenta de la agencia) */
+  agentName: string;
+  /** https://dominio-de-la-agencia (para los links /c/ y /v/) */
+  publicBase: string;
+  /** Link para dejar reseña (Google o Facebook) */
+  reviewUrl: string | null;
+  templates: TemplateBodies;
+}
 
-export async function getTodayTasks(access: Access, agencyName: string, now: Date = new Date()): Promise<{ tasks: TodayTask[]; more: number }> {
+const MAX_TASKS = 8;
+
+// Seguimientos que se mandan una sola vez (si ya se mando otro dia, ya no se sugiere)
+const ONE_SHOT: TemplateKey[] = ['QUOTE_ACCEPTED', 'QUOTE_VIEWED', 'QUOTE_EXPIRING', 'QUOTE_NO_REPLY', 'TRIP_PREP', 'TRIP_RETURN', 'TRIP_TOMORROW'];
+
+export async function getTodayTasks(access: Access, ctx: MessageContext, now: Date = new Date()): Promise<{ tasks: TodayTask[]; more: number }> {
   const today = startOfTodayMx(now);
   const in3 = new Date(today.getTime() + 4 * DAY); // hasta el final del 3er dia
-  const tomorrowEnd = new Date(today.getTime() + 2 * DAY);
   const saleScope = { ...access.bookingScope, type: 'SALE', status: { not: 'CANCELLED' } };
-  const sign = agencyName ? `\n\n${agencyName}` : '';
   const canSales = access.can('ventas');
   const canQuotes = access.can('cotizaciones');
   const canSuppliers = access.can('proveedores');
+  const link = (kind: 'c' | 'v', b: { shareEnabled: boolean; shareToken: string | null }) =>
+    b.shareEnabled && b.shareToken ? `${ctx.publicBase}/${kind}/${b.shareToken}` : null;
 
-  const [plans, quotes, departures, supplierBookings] = await Promise.all([
+  const [plans, quotes, trips, supplierBookings] = await Promise.all([
     // Abonos vencidos o que vencen hoy (pendientes)
     canSales
       ? prisma.paymentPlan.findMany({
           where: { booking: saleScope, status: { not: 'PAID' }, dueDate: { lt: new Date(today.getTime() + DAY) } },
-          select: { bookingId: true, dueDate: true, amount: true, paidAmount: true, booking: { select: { client: { select: { fullName: true, phone: true } } } } },
+          select: {
+            bookingId: true,
+            dueDate: true,
+            amount: true,
+            paidAmount: true,
+            booking: { select: { client: { select: { fullName: true, phone: true } }, destination: { select: { name: true } } } },
+          },
           orderBy: { dueDate: 'asc' },
         })
       : Promise.resolve([]),
-    // Cotizaciones que vencen en los proximos 3 dias
+    // Cotizaciones vigentes con algo que hacer: quiere apartar, la esta revisando,
+    // vence pronto o se cotizo hace unos dias y no hay seguimiento
     canQuotes
       ? prisma.booking.findMany({
-          where: { ...access.bookingScope, type: 'QUOTATION', status: { not: 'CANCELLED' }, expirationDate: { gte: today, lt: in3 } },
-          select: { id: true, totalPrice: true, expirationDate: true, client: { select: { fullName: true, phone: true } }, destination: { select: { name: true } } },
-          orderBy: { expirationDate: 'asc' },
-          take: 5,
+          where: {
+            ...access.bookingScope,
+            type: 'QUOTATION',
+            status: { not: 'CANCELLED' },
+            AND: [
+              { OR: [{ expirationDate: null }, { expirationDate: { gte: today } }] },
+              {
+                OR: [
+                  { quoteAcceptedAt: { gte: new Date(today.getTime() - 30 * DAY) } },
+                  { shareViews: { gte: 3 }, shareLastViewedAt: { gte: new Date(now.getTime() - 3 * DAY) } },
+                  { expirationDate: { gte: today, lt: in3 } },
+                  { createdAt: { gte: new Date(today.getTime() - 10 * DAY), lt: new Date(today.getTime() - DAY) } },
+                ],
+              },
+            ],
+          },
+          select: {
+            id: true,
+            totalPrice: true,
+            downPayment: true,
+            expirationDate: true,
+            createdAt: true,
+            quoteAcceptedAt: true,
+            shareViews: true,
+            shareLastViewedAt: true,
+            shareEnabled: true,
+            shareToken: true,
+            client: { select: { fullName: true, phone: true } },
+            destination: { select: { name: true } },
+            lead: { select: { stage: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 40,
         })
       : Promise.resolve([]),
-    // Salidas de manana: mensaje de buen viaje / recordatorio
+    // Viajes: salen en los proximos 7 dias o regresaron hace 1 a 5 dias
     canSales
       ? prisma.booking.findMany({
-          where: { ...saleScope, departureDate: { gte: new Date(today.getTime() + DAY), lt: tomorrowEnd } },
-          select: { id: true, client: { select: { fullName: true, phone: true } }, destination: { select: { name: true } } },
-          take: 5,
+          where: {
+            ...saleScope,
+            OR: [
+              { departureDate: { gte: new Date(today.getTime() + DAY), lt: new Date(today.getTime() + 8 * DAY) } },
+              { returnDate: { gte: new Date(today.getTime() - 5 * DAY), lt: today } },
+            ],
+          },
+          select: {
+            id: true,
+            departureDate: true,
+            returnDate: true,
+            shareEnabled: true,
+            shareToken: true,
+            client: { select: { fullName: true, phone: true } },
+            destination: { select: { name: true } },
+          },
+          take: 30,
         })
       : Promise.resolve([]),
     // Pagos a proveedores con fecha limite vencida o en los proximos 3 dias
@@ -137,15 +198,72 @@ export async function getTodayTasks(access: Access, agencyName: string, now: Dat
       : Promise.resolve([]),
   ]);
 
+  // Prospectos: seguimientos del dia, nuevos sin contactar y sin asignar
+  const canLeads = access.can('prospectos');
+  const open = { in: ['NEW', 'CONTACTED', 'QUOTED', 'TO_BOOK'] };
+  const leadSelect = { id: true, fullName: true, phone: true, stage: true, destination: true, nextActionAt: true, nextActionNote: true, createdAt: true } as const;
+  const [mine, unassigned] = canLeads
+    ? await Promise.all([
+        prisma.lead.findMany({
+          where: {
+            tenantId: access.tenantId,
+            assignedTo: access.userId,
+            stage: open,
+            OR: [{ nextActionAt: { lt: new Date(today.getTime() + DAY) } }, { stage: 'NEW', nextActionAt: null }],
+          },
+          select: leadSelect,
+          orderBy: { nextActionAt: 'asc' },
+          take: 8,
+        }),
+        access.can('prospectos', 'assign')
+          ? prisma.lead.findMany({ where: { tenantId: access.tenantId, assignedTo: null, stage: open }, select: leadSelect, orderBy: { createdAt: 'asc' }, take: 5 })
+          : Promise.resolve([]),
+      ])
+    : [[], []];
+
+  // Lo que ya se le escribio (para no repetirlo y para palomearlo solo)
+  const sentLog = await recentFollowUps(access.tenantId, [
+    ...plans.map((p) => p.bookingId),
+    ...quotes.map((q) => q.id),
+    ...trips.map((t) => t.id),
+    ...mine.map((l) => l.id),
+  ]);
+  const todayMs = today.getTime();
+  /** 'today' = ya se mando hoy, 'before' = se mando antes (dentro de `days`), null = no se ha mandado */
+  const sentState = (refId: string, keys: TemplateKey[], days = 30): 'today' | 'before' | null => {
+    const hits = (sentLog.get(refId) ?? []).filter((s) => (keys as string[]).includes(s.key) && s.at.getTime() >= todayMs - days * DAY);
+    if (hits.some((s) => s.at.getTime() >= todayMs)) return 'today';
+    return hits.length ? 'before' : null;
+  };
+
   const tasks: TodayTask[] = [];
   const todayKey = dayKeyFormat.format(today);
+  /** Mensaje + registro del seguimiento */
+  const message = (key: TemplateKey, refId: string, phone: string | null | undefined, vars: TemplateValues) => ({
+    whatsapp: whatsappUrl(phone, renderTemplate(ctx.templates[key], { agente: ctx.agentName, agencia: ctx.agencyName, ...vars })),
+    followUp: { key, refId },
+  });
+  /** Agrega la tarea salvo que el seguimiento de una sola vez ya se haya mandado otro dia */
+  const push = (task: Omit<TodayTask, 'sent'>, opts: { hideIfSentWithinDays?: number } = {}) => {
+    if (!task.followUp) return tasks.push({ ...task, sent: false });
+    const { key, refId } = task.followUp;
+    const state = sentState(refId, [key], opts.hideIfSentWithinDays ?? (ONE_SHOT.includes(key) ? 30 : 0));
+    if (state === 'before') return;
+    tasks.push({ ...task, sent: state === 'today' });
+  };
 
   // ─── Cobranza: un pendiente por venta (suma de sus abonos atrasados) ───
-  const byBooking = new Map<string, { name: string; phone: string | null; owed: number; oldest: Date }>();
+  const byBooking = new Map<string, { name: string; phone: string | null; destination: string | null; owed: number; oldest: Date }>();
   for (const p of plans) {
     const owed = p.amount - (p.paidAmount || 0);
     if (owed <= 0.01) continue;
-    const e = byBooking.get(p.bookingId) ?? { name: p.booking.client?.fullName ?? 'Cliente', phone: p.booking.client?.phone ?? null, owed: 0, oldest: p.dueDate };
+    const e = byBooking.get(p.bookingId) ?? {
+      name: p.booking.client?.fullName ?? 'Cliente',
+      phone: p.booking.client?.phone ?? null,
+      destination: p.booking.destination?.name ?? null,
+      owed: 0,
+      oldest: p.dueDate,
+    };
     e.owed += owed;
     if (p.dueDate < e.oldest) e.oldest = p.dueDate;
     byBooking.set(p.bookingId, e);
@@ -153,22 +271,26 @@ export async function getTodayTasks(access: Access, agencyName: string, now: Dat
   for (const [bookingId, e] of byBooking) {
     const days = -daysFrom(today, e.oldest);
     const isToday = days <= 0;
-    tasks.push({
-      id: `pay-${bookingId}-${todayKey}`,
-      kind: isToday ? 'due' : 'overdue',
-      title: isToday ? `Cobrar a ${e.name}` : `Llamar a ${e.name}`,
-      detail: isToday ? 'Su abono vence hoy' : `Debe desde hace ${days} día${days === 1 ? '' : 's'}`,
-      amount: Math.round(e.owed * 100) / 100,
-      href: `/sales/${bookingId}`,
-      whatsapp: whatsapp(
-        e.phone,
-        isToday
-          ? `Hola ${firstWord(e.name)} 👋, te recordamos que hoy vence tu abono de ${money(e.owed)} de tu viaje. ¡Gracias!${sign}`
-          : `Hola ${firstWord(e.name)} 👋, te recordamos que tienes un saldo pendiente de ${money(e.owed)} de tu viaje (desde el ${shortDate(e.oldest)}). ¿Nos ayudas a ponerte al corriente? ¡Gracias!${sign}`
-      ),
-      // Lo mas atrasado y lo mas grande primero
-      urgency: isToday ? 20 : 10 - Math.min(days, 9) / 10,
-    });
+    push(
+      {
+        id: `pay-${bookingId}-${todayKey}`,
+        kind: isToday ? 'due' : 'overdue',
+        title: isToday ? `Cobrar a ${e.name}` : `Llamar a ${e.name}`,
+        detail: isToday ? 'Su abono vence hoy' : `Debe desde hace ${days} día${days === 1 ? '' : 's'}`,
+        amount: Math.round(e.owed * 100) / 100,
+        href: `/sales/${bookingId}`,
+        ...message(isToday ? 'PAYMENT_DUE' : 'PAYMENT_OVERDUE', bookingId, e.phone, {
+          nombre: firstName(e.name),
+          destino: e.destination,
+          monto: money(e.owed),
+          fecha: shortDate(e.oldest),
+        }),
+        // Lo mas atrasado y lo mas grande primero
+        urgency: isToday ? 20 : 10 - Math.min(days, 9) / 10,
+      },
+      // A quien debe no se le insiste diario: si ya se le escribio, descansa 3 dias
+      { hideIfSentWithinDays: isToday ? 0 : 3 }
+    );
   }
 
   // ─── Proveedores: lo que falta pagar por venta y proveedor ───
@@ -191,7 +313,7 @@ export async function getTodayTasks(access: Access, agencyName: string, now: Dat
       const remaining = d.cost - paid;
       if (remaining <= 0.01) continue;
       const days = daysFrom(today, d.deadline);
-      tasks.push({
+      push({
         id: `sup-${b.id}-${supplierId}-${todayKey}`,
         kind: 'supplier',
         title: `Pagar a ${d.name}`,
@@ -199,45 +321,137 @@ export async function getTodayTasks(access: Access, agencyName: string, now: Dat
         amount: Math.round(remaining * 100) / 100,
         href: `/sales/${b.id}`,
         whatsapp: null,
+        followUp: null,
         urgency: days < 0 ? 11 : 15 + days,
       });
     }
   }
 
-  // ─── Cotizaciones por vencer ───
+  // ─── Cotizaciones: un seguimiento por cotizacion (el mas importante) ───
   for (const q of quotes) {
-    const days = q.expirationDate ? daysFrom(today, q.expirationDate) : 0;
+    if (q.lead && (q.lead.stage === 'WON' || q.lead.stage === 'LOST')) continue;
     const name = q.client?.fullName ?? 'Cliente';
-    tasks.push({
-      id: `quote-${q.id}-${todayKey}`,
-      kind: 'quote',
-      title: `Seguimiento a ${name}`,
-      detail: `Su cotización${q.destination?.name ? ` a ${q.destination.name}` : ''} ${days === 0 ? 'vence hoy' : days === 1 ? 'vence mañana' : `vence en ${days} días`}`,
-      amount: q.totalPrice,
-      href: `/quotations/${q.id}`,
-      whatsapp: whatsapp(
-        q.client?.phone,
-        `Hola ${firstWord(name)} 👋, ¿pudiste revisar tu cotización${q.destination?.name ? ` para ${q.destination.name}` : ''}? Está vigente hasta el ${q.expirationDate ? shortDate(q.expirationDate) : 'pronto'}. Con gusto te ayudo a apartar tu lugar ✈️${sign}`
-      ),
-      urgency: 30 + days,
-    });
+    const dest = q.destination?.name ?? null;
+    const vars: TemplateValues = { nombre: firstName(name), destino: dest, link: link('c', q) };
+    const base = { amount: q.totalPrice, href: `/quotations/${q.id}` };
+    const expDays = q.expirationDate ? daysFrom(today, q.expirationDate) : null;
+    const age = -daysFrom(today, q.createdAt);
+    const recentlyViewed = q.shareViews >= 3 && !!q.shareLastViewedAt && now.getTime() - q.shareLastViewedAt.getTime() < 3 * DAY;
+
+    if (q.quoteAcceptedAt) {
+      push({
+        ...base,
+        id: `accepted-${q.id}-${todayKey}`,
+        kind: 'accepted',
+        title: `¡${name} quiere apartar!`,
+        detail: `Presionó «Quiero apartar»${dest ? ` · ${dest}` : ''}`,
+        ...message('QUOTE_ACCEPTED', q.id, q.client?.phone, { ...vars, monto: q.downPayment > 0 ? money(q.downPayment) : null }),
+        urgency: 9,
+      });
+    } else if (recentlyViewed && sentState(q.id, ['QUOTE_VIEWED']) !== 'before') {
+      push({
+        ...base,
+        id: `viewed-${q.id}-${todayKey}`,
+        kind: 'viewed',
+        title: `${name} está viendo su cotización`,
+        detail: `La abrió ${q.shareViews} veces${dest ? ` · ${dest}` : ''} · buen momento para escribirle`,
+        ...message('QUOTE_VIEWED', q.id, q.client?.phone, vars),
+        urgency: 16,
+      });
+    } else if (expDays !== null && expDays >= 0 && expDays <= 3) {
+      push({
+        ...base,
+        id: `quote-${q.id}-${todayKey}`,
+        kind: 'quote',
+        title: `Seguimiento a ${name}`,
+        detail: `Su cotización${dest ? ` a ${dest}` : ''} ${expDays === 0 ? 'vence hoy' : expDays === 1 ? 'vence mañana' : `vence en ${expDays} días`}`,
+        ...message('QUOTE_EXPIRING', q.id, q.client?.phone, { ...vars, fecha: shortDate(q.expirationDate!) }),
+        urgency: 30 + expDays,
+      });
+    } else if (age >= 2 && age <= 10 && !sentState(q.id, ['QUOTE_SEND', 'QUOTE_VIEWED', 'QUOTE_EXPIRING'], 2)) {
+      push({
+        ...base,
+        id: `noreply-${q.id}-${todayKey}`,
+        kind: 'quote',
+        title: `¿${firstName(name)} pudo revisar su cotización?`,
+        detail: `Se cotizó hace ${age} días${dest ? ` · ${dest}` : ''}${q.shareViews > 0 ? ` · la abrió ${q.shareViews} ${q.shareViews === 1 ? 'vez' : 'veces'}` : ''}`,
+        ...message('QUOTE_NO_REPLY', q.id, q.client?.phone, vars),
+        urgency: 35,
+      });
+    }
   }
 
-  // ─── Salen manana ───
-  for (const d of departures) {
-    const name = d.client?.fullName ?? 'Cliente';
-    tasks.push({
-      id: `dep-${d.id}-${todayKey}`,
-      kind: 'departure',
-      title: `${name} viaja mañana`,
-      detail: `Mándale un mensaje de buen viaje${d.destination?.name ? ` a ${d.destination.name}` : ''}`,
+  // ─── Viajes: preparar (7 dias), buen viaje (manana) y pedir reseña (regreso) ───
+  for (const t of trips) {
+    const name = t.client?.fullName ?? 'Cliente';
+    const dest = t.destination?.name ?? null;
+    const vars: TemplateValues = { nombre: firstName(name), destino: dest, link: link('v', t) };
+    const dep = t.departureDate ? daysFrom(today, t.departureDate) : null;
+    const ret = t.returnDate ? daysFrom(today, t.returnDate) : null;
+    if (dep === 1) {
+      push({
+        id: `dep-${t.id}-${todayKey}`,
+        kind: 'departure',
+        title: `${name} viaja mañana`,
+        detail: `Mándale un mensaje de buen viaje${dest ? ` a ${dest}` : ''}`,
+        amount: null,
+        href: `/sales/${t.id}`,
+        ...message('TRIP_TOMORROW', t.id, t.client?.phone, vars),
+        urgency: 40,
+      });
+    } else if (dep !== null && dep >= 2 && dep <= 7) {
+      push({
+        id: `prep-${t.id}-${todayKey}`,
+        kind: 'trip',
+        title: `${name} viaja en ${dep} días`,
+        detail: `Mándale su checklist${dest ? ` · ${dest}` : ''}`,
+        amount: null,
+        href: `/sales/${t.id}`,
+        ...message('TRIP_PREP', t.id, t.client?.phone, { ...vars, dias: dep }),
+        urgency: 42 + dep / 10,
+      });
+    } else if (ret !== null && ret < 0 && ret >= -5) {
+      push({
+        id: `review-${t.id}-${todayKey}`,
+        kind: 'review',
+        title: `${name} regresó de su viaje`,
+        detail: ctx.reviewUrl ? 'Pregúntale cómo le fue y pídele una reseña' : 'Pregúntale cómo le fue',
+        amount: null,
+        href: `/sales/${t.id}`,
+        ...message('TRIP_RETURN', t.id, t.client?.phone, { ...vars, link: ctx.reviewUrl }),
+        urgency: 45,
+      });
+    }
+  }
+
+  // ─── Prospectos ───
+  for (const l of mine) {
+    const days = l.nextActionAt ? -daysFrom(today, l.nextActionAt) : null;
+    const isNew = l.stage === 'NEW' && !l.nextActionAt;
+    push({
+      id: `lead-${l.id}-${todayKey}`,
+      kind: 'lead',
+      title: isNew ? `Contactar a ${l.fullName}` : `Seguimiento a ${l.fullName}`,
+      detail: isNew
+        ? `Prospecto nuevo${l.destination ? ` · ${l.destination}` : ''}`
+        : `${l.nextActionNote || 'Siguiente paso'}${days && days > 0 ? ` · atrasado ${days} día${days === 1 ? '' : 's'}` : ' · hoy'}`,
       amount: null,
-      href: `/sales/${d.id}`,
-      whatsapp: whatsapp(
-        d.client?.phone,
-        `Hola ${firstWord(name)} 👋, ¡mañana empieza tu viaje${d.destination?.name ? ` a ${d.destination.name}` : ''}! ✈️ Revisa tus documentos e identificaciones. Cualquier cosa aquí estamos. ¡Buen viaje!${sign}`
-      ),
-      urgency: 40,
+      href: `/leads?id=${l.id}`,
+      ...message(isNew ? 'LEAD_WELCOME' : 'LEAD_FOLLOWUP', l.id, l.phone, { nombre: firstName(l.fullName), destino: l.destination }),
+      urgency: isNew ? 12 : days && days > 0 ? 13 : 25,
+    });
+  }
+  for (const l of unassigned) {
+    push({
+      id: `lead-assign-${l.id}-${todayKey}`,
+      kind: 'lead',
+      title: `Asignar a ${l.fullName}`,
+      detail: `Prospecto sin agente${l.destination ? ` · ${l.destination}` : ''}`,
+      amount: null,
+      href: `/leads?id=${l.id}`,
+      whatsapp: null,
+      followUp: null,
+      urgency: 14,
     });
   }
 
@@ -309,11 +523,11 @@ export interface Recontact {
 }
 
 /** Cumpleaneros del mes y quienes viajaron hace ~1 año (sin venta nueva desde entonces). */
-export async function getRecontacts(access: Access, agencyName: string, now: Date = new Date()): Promise<Recontact[] | null> {
+export async function getRecontacts(access: Access, ctx: MessageContext, now: Date = new Date()): Promise<Recontact[] | null> {
   if (!access.can('clientes') && !access.can('ventas')) return null;
   const today = startOfTodayMx(now);
   const [, curMonth, curDay] = dayKeyFormat.format(today).split('-').map(Number);
-  const sign = agencyName ? `\n\n${agencyName}` : '';
+  const fill = (key: TemplateKey, vars: TemplateValues) => renderTemplate(ctx.templates[key], { agente: ctx.agentName, agencia: ctx.agencyName, ...vars });
   const yearAgoFrom = new Date(today.getTime() - 380 * DAY);
   const yearAgoTo = new Date(today.getTime() - 335 * DAY);
 
@@ -349,7 +563,7 @@ export async function getRecontacts(access: Access, agencyName: string, now: Dat
         reason: 'birthday' as const,
         detail: isToday ? '¡Cumple años hoy! 🎂' : `Cumple el ${day}`,
         today: isToday,
-        whatsapp: whatsapp(c.phone, `¡Feliz cumpleaños, ${firstWord(c.fullName)}! 🎉🎂 Te deseamos un año lleno de viajes increíbles. Si quieres celebrar con una escapada, aquí estamos ✈️${sign}`),
+        whatsapp: whatsappUrl(c.phone, fill('BIRTHDAY', { nombre: firstName(c.fullName) })),
       };
     });
 
@@ -376,10 +590,7 @@ export async function getRecontacts(access: Access, agencyName: string, now: Dat
       reason: 'anniversary',
       detail: `Viajó${dest ? ` a ${dest}` : ''} hace un año`,
       today: false,
-      whatsapp: whatsapp(
-        t.client?.phone,
-        `Hola ${firstWord(name)} 👋, ¡hace un año estabas de viaje${dest ? ` en ${dest}` : ''}! 🌴 ¿Ya estás pensando en tu próxima aventura? Tenemos opciones increíbles para ti ✈️${sign}`
-      ),
+      whatsapp: whatsappUrl(t.client?.phone, fill('TRIP_ANNIVERSARY', { nombre: firstName(name), destino: dest })),
     });
     if (anniversaries.length >= 5) break;
   }

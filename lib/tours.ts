@@ -63,6 +63,11 @@ export const GENERAL_TOUR: TourDef = {
       title: 'Pagos y ventas recientes',
       description: 'Abonos <b>por vencer</b> o <b>vencidos</b> y las últimas ventas registradas.',
     },
+    {
+      element: 'navbar-search',
+      title: 'Buscar (Ctrl+K)',
+      description: 'Encuentra cualquier cliente, folio, prospecto, destino o proveedor desde cualquier pantalla. También crea ventas o cotizaciones y salta a cualquier módulo. Atajo: <b>Ctrl+K</b> (⌘K en Mac).',
+    },
     { element: 'navbar-calendar', title: 'Calendario', description: 'Salidas de viajes y fechas de pago en vista de calendario.' },
     { element: 'navbar-trips', title: 'Viajes en curso', description: 'Quién está viajando hoy y quién sale pronto.' },
     { element: 'navbar-notifications', title: 'Notificaciones', description: 'Avisos de pagos a proveedores y fechas límite.' },
@@ -88,9 +93,15 @@ export const SECTION_TOURS: TourDef[] = [
     module: 'dashboard',
     steps: [
       {
+        element: 'dash-onboarding',
+        title: 'Configura tu agencia',
+        description: 'Los pasos para dejar lista tu agencia. Se palomean solos conforme avanzas; puedes contraerla u ocultarla. Solo la ven los administradores.',
+      },
+      {
         element: 'dash-today',
         title: 'Qué hago hoy',
-        description: 'Tu lista del día: a quién <b>cobrar</b>, a qué proveedor <b>pagar</b>, qué cotización da <b>seguimiento</b> y quién viaja mañana. Cada una trae su botón de <b>WhatsApp</b> con el mensaje listo; palomea las que vayas terminando.',
+        description:
+          'Tu lista del día: a quién <b>cobrar</b>, a qué proveedor <b>pagar</b>, quién <b>quiere apartar</b> o está viendo su cotización, a quién no le has dado seguimiento y quién viaja pronto o ya regresó (para pedirle reseña). Cada una trae su botón de <b>WhatsApp</b> con el mensaje listo: al enviarlo se palomea sola y queda registrado.',
       },
       {
         element: 'dash-metrics',
@@ -171,6 +182,12 @@ export const SECTION_TOURS: TourDef[] = [
         element: 'page-list',
         title: 'Convertir en venta',
         description: `Cuando el cliente acepte, usa el botón 🛒 para <b>convertirla en venta</b> sin volver a capturar nada. ${historyTip}`,
+      },
+      {
+        element: 'page-list',
+        title: 'Link para el cliente',
+        description:
+          'Abre una cotización y presiona <b>Link para el cliente</b>: se la mandas por WhatsApp como una página con fotos, precio y plan de pagos (nunca muestra costos). Te avisamos cuando la abre y si presiona <b>Quiero apartar</b>.',
       },
     ],
   },
@@ -293,6 +310,51 @@ export const SECTION_TOURS: TourDef[] = [
     steps: [
       { element: 'page-action', title: 'Nuevo gasto', description: 'Luz, agua, renta, internet… eliges el tipo, el monto, cada cuándo se paga y cuántos días antes quieres el aviso.' },
       { element: 'page-list', title: 'Pagar y recordatorios', description: 'Te avisamos en la campana y en el celular antes de que venza. Con <b>Pagar</b> se descuenta de la cuenta y pasa al siguiente vencimiento.' },
+    ],
+  },
+  {
+    id: 'leads',
+    title: 'Prospectos',
+    path: '/leads',
+    module: 'prospectos',
+    steps: [
+      {
+        title: 'Prospectos: de la consulta a la venta 🎯',
+        description:
+          'Aquí queda cada persona que pregunta por un viaje, <b>aunque todavía no compre</b>. Así nadie se queda sin respuesta y sabes cuántas consultas se convierten en venta.',
+      },
+      {
+        element: 'page-summary',
+        title: 'Tu día en 4 números',
+        description:
+          '<b>Abiertos</b>: los que siguen en seguimiento. <b>Nuevos sin contactar</b>: escríbeles pronto. <b>Seguimientos atrasados</b>: a quién le debías un mensaje. <b>Cierre del mes</b>: de los que se cerraron este mes, cuántos compraron.',
+      },
+      {
+        element: 'leads-new',
+        title: 'Agrega un prospecto',
+        description: 'Con nombre y WhatsApp basta. Ponle un <b>siguiente paso</b> con fecha (p. ej. «mandar cotización mañana») y te aparecerá en <b>Qué hago hoy</b> del Dashboard.',
+      },
+      {
+        element: 'leads-board',
+        title: 'Las etapas',
+        description:
+          '<b>Nuevo → Contactado → Cotizado → Por apartar → Vendido</b> (o <b>Perdido</b>). Arrastra la tarjeta de una columna a otra, o usa los tres puntos ⋮. Al marcar <b>Perdido</b> se pide el motivo, para saber en qué mejorar.',
+      },
+      {
+        title: 'Se mueve solo',
+        description:
+          'Desde el prospecto, <b>Cotizar</b> abre la cotización con su cliente listo y el prospecto pasa a <b>Cotizado</b>. Cuando esa cotización se convierte en venta (o registras la venta desde el prospecto) pasa a <b>Vendido</b>. Si le escribes por WhatsApp desde aquí, pasa a <b>Contactado</b>.',
+      },
+      {
+        title: 'Tu página web',
+        description:
+          'Quien pide cotización en tu página web entra solo como <b>Nuevo</b>, con su destino, fechas y personas, y te llega un aviso. Si eres admin, asígnalo a un agente desde el prospecto.',
+      },
+      {
+        title: '¿Quién ve qué?',
+        description:
+          'Con el permiso <b>Asignar</b> de Prospectos se ven <b>todos</b> y se asignan. Sin él, cada agente ve solo <b>los suyos</b>. Se configura en Usuarios → Roles.',
+      },
     ],
   },
   {
@@ -440,6 +502,11 @@ export const SECTION_TOURS: TourDef[] = [
     module: 'configuracion',
     steps: [
       { element: 'settings-agency', title: 'Datos de la agencia', description: 'Logo, contacto y políticas. Aparecen en los PDF de ventas y cotizaciones.' },
+      {
+        element: 'settings-messages',
+        title: 'Mensajes de WhatsApp',
+        description: 'Edita el texto de cada seguimiento (bienvenida, cotización, cobranza, viaje, reseña). Usa variables como <b>{nombre}</b> o <b>{destino}</b> y mira la vista previa.',
+      },
       { element: 'settings-danger', title: 'Zona de peligro', description: 'Solo el propietario: restablecer datos o eliminar la agencia.' },
     ],
   },

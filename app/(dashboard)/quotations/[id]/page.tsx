@@ -7,6 +7,7 @@ import { playConvertAnimation } from '@/components/convert-celebration';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { HistoryButton } from '@/components/record-history';
+import { QuoteLinkButton } from '@/components/quote-link-dialog';
 import {
   ResponsiveDialog as Dialog,
   ResponsiveDialogContent as DialogContent,
@@ -347,7 +348,7 @@ export default function QuotationDetailPage() {
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             onClick={handleDownloadReceipt}
             disabled={generatingPdf}
@@ -360,6 +361,7 @@ export default function QuotationDetailPage() {
             )}
             Descargar Cotización PDF
           </Button>
+          <QuoteLinkButton quoteId={quotation.id} />
           {can('cotizaciones', 'edit') && can('ventas', 'create') && (<Button
             onClick={() => setShowConvertDialog(true)}
             variant="outline"

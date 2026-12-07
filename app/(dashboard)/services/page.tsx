@@ -35,6 +35,7 @@ import { CreatorFilter } from '@/components/creator-filter';
 import { SortSelect, useListSort } from '@/components/list-controls';
 import { UserAvatar } from '@/components/user-avatar';
 import { RowsSkeleton } from '@/components/skeletons';
+import { EmptyState } from '@/components/empty-state';
 
 type ServiceType = 'FLIGHT' | 'TOUR' | 'TRANSFER';
 type Direction = 'IDA' | 'REGRESO' | 'IDA_Y_VUELTA';
@@ -321,16 +322,29 @@ export default function ServicesPage() {
           <RowsSkeleton rows={3} />
         </div>
       ) : visibleServices.length === 0 ? (
-        <Card className="p-10 text-center">
-          <Icon className={cn('w-10 h-10 mx-auto mb-3 opacity-40', config.color)} />
-          <p className="font-medium">
-            {search || creatorFilter.length ? 'Sin resultados' : `Aún no hay ${config.tab.toLowerCase()} en el catálogo`}
-          </p>
-          {!search && (
-            <p className="text-sm text-muted-foreground mt-1">
-              Dalos de alta una vez y selecciónalos al capturar ventas o cotizaciones.
-            </p>
-          )}
+        <Card>
+          <EmptyState
+            icon={Icon}
+            title={search || creatorFilter.length ? 'Sin resultados' : `Aún no hay ${config.tab.toLowerCase()} en el catálogo`}
+            description={
+              search || creatorFilter.length
+                ? 'Prueba con otra búsqueda o quita el filtro.'
+                : 'Dalos de alta una vez y selecciónalos al capturar ventas o cotizaciones.'
+            }
+            action={
+              search || creatorFilter.length ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch('');
+                    setCreatorFilter([]);
+                  }}
+                >
+                  Limpiar filtros
+                </Button>
+              ) : undefined
+            }
+          />
         </Card>
       ) : (
         <div data-tour="page-list" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

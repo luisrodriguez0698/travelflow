@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -8,6 +9,8 @@ import { SidebarProvider } from '@/components/sidebar-context';
 import { DashboardContent } from './dashboard-content';
 import { RealtimeProvider } from '@/components/realtime-provider';
 import { Celebrations } from '@/components/celebrations';
+import { CommandPalette } from '@/components/command-palette';
+import { UpdateBanner, WhatsNew } from '@/components/app-updates';
 
 export default async function DashboardLayout({
   children,
@@ -41,6 +44,13 @@ export default async function DashboardLayout({
         <BottomNav />
         {/* Confeti y felicitaciones en vivo (metas alcanzadas) */}
         <Celebrations />
+        {/* Buscador global (Ctrl+K) */}
+        <CommandPalette />
+        {/* Aviso de version nueva y "¿Qué hay de nuevo?" */}
+        <UpdateBanner />
+        <Suspense fallback={null}>
+          <WhatsNew />
+        </Suspense>
       </div>
     </SidebarProvider>
     </RealtimeProvider>

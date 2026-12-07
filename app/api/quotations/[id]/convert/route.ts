@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { markLeadWonFromBooking } from '@/lib/leads';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { planError, suggestedAmounts, planDueDates } from '@/lib/payment-plan';
 import { allocationPermissionError, bookingSupplierDebts, paySuppliersFromIncome, validateAllocations, type Allocation, type SupplierDebt } from '@/lib/supplier-allocation';
@@ -134,6 +135,8 @@ export async function POST(
     if (booking.createdBy) {
       await checkGoalReached({ tenantId, sellerId: booking.createdBy, saleDate: new Date(), saleAmount: booking.totalPrice });
     }
+    // Si salio de un prospecto, el prospecto pasa a "Vendido"
+    await markLeadWonFromBooking(id, access.userId);
     await addAutoTicketsForSale({
       tenantId,
       bookingId: id,

@@ -14,7 +14,8 @@ const USER_SELECT = { id: true, name: true, email: true, avatar: true } as const
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const module = searchParams.get('module') === 'cotizaciones' ? 'cotizaciones' : 'ventas';
+    const requested = searchParams.get('module');
+    const module = requested === 'cotizaciones' || requested === 'prospectos' ? requested : 'ventas';
     const current = searchParams.get('current');
     const access = await requireAccess(module);
     const canAssign = access.can(module, 'assign');

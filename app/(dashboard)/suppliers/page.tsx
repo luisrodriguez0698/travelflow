@@ -43,6 +43,7 @@ import { CreatorHistoryButton } from '@/components/record-history';
 import { Plus, Truck, Edit, Trash2, ChevronLeft, ChevronRight, Search, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCan } from '@/hooks/use-can';
+import { useInitialQuery } from '@/hooks/use-initial-query';
 import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';
 import { SortableHead, SortSelect, type SortState } from '@/components/list-controls';
 import { PageSkeleton } from '@/components/skeletons';
@@ -94,6 +95,12 @@ export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  // El input no es controlado: al llegar con ?q= se vuelve a montar con el texto
+  const [searchKey, setSearchKey] = useState(0);
+  useInitialQuery((q) => {
+    setSearchTerm(q);
+    setSearchKey((k) => k + 1);
+  });
   const [currentPage, setCurrentPage] = useState(1);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -362,6 +369,7 @@ export default function SuppliersPage() {
         <div className="relative">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
           <Input data-tour="page-filters"
+            key={searchKey}
             type="search"
             autoComplete="off"
             placeholder="Buscar por nombre, email, teléfono o tipo..."

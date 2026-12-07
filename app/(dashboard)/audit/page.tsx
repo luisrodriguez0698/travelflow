@@ -8,6 +8,7 @@ import { History, Loader2 } from 'lucide-react';
 import { AuditTimeline, type AuditEntry } from '@/components/record-history';
 import { AUDIT_ENTITIES } from '@/lib/audit-labels';
 import { RowsSkeleton } from '@/components/skeletons';
+import { EmptyState } from '@/components/empty-state';
 
 interface UserOption { id: string; name: string | null; email: string; }
 
@@ -146,10 +147,13 @@ export default function AuditPage() {
       ) : error ? (
         <Card className="p-8 text-center text-sm text-red-500">{error}</Card>
       ) : entries.length === 0 ? (
-        <Card className="p-10 text-center text-muted-foreground">
-          <History className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          <p className="font-medium">Sin movimientos</p>
-          <p className="text-sm mt-1">Prueba con otros filtros.</p>
+        <Card>
+          <EmptyState
+            icon={History}
+            title="Sin movimientos"
+            description="Ningún cambio coincide con estos filtros."
+            action={<Button variant="outline" onClick={() => setFilters({ entity: 'all', userId: 'all', action: 'all' })}>Limpiar filtros</Button>}
+          />
         </Card>
       ) : (
         <div className="space-y-6">

@@ -4,6 +4,7 @@ export const AUDIT_ENTITIES: Record<string, { label: string; singular: string; g
   sales: { label: 'Ventas', singular: 'venta', gender: 'f' },
   quotations: { label: 'Cotizaciones', singular: 'cotización', gender: 'f' },
   clients: { label: 'Clientes', singular: 'cliente', gender: 'm' },
+  leads: { label: 'Prospectos', singular: 'prospecto', gender: 'm' },
   destinations: { label: 'Destinos', singular: 'destino', gender: 'm' },
   hotels: { label: 'Hoteles', singular: 'hotel', gender: 'm' },
   services: { label: 'Servicios', singular: 'servicio', gender: 'm' },
@@ -31,6 +32,7 @@ export const AUDIT_ENTITY_PERMISSION: Record<string, string | null> = {
   quotations: 'cotizaciones',
   sales_goals: 'ventas',
   clients: 'clientes',
+  leads: 'prospectos',
   destinations: 'destinos',
   hotels: 'destinos',
   services: 'destinos',
@@ -72,6 +74,8 @@ export const FIELD_LABELS: Record<string, string> = {
   isActive: 'Activo', deletedAt: 'Eliminado', isInternational: 'Internacional', cost: 'Costo neto',
   supplierId: 'Proveedor', destinationId: 'Destino', hotelId: 'Hotel', seasonId: 'Temporada',
   clientId: 'Cliente', roleId: 'Rol', bankAccountId: 'Cuenta bancaria', createdBy: 'Agente', shareToken: 'Link del cliente', shareEnabled: 'Link del cliente activo', sharePinRequired: 'PIN en link del cliente', showToClients: 'Visible para clientes',
+  // Prospectos
+  source: 'Origen', stage: 'Etapa', travelFrom: 'Viaja desde', travelTo: 'Viaja hasta', adults: 'Adultos', children: 'Menores', budget: 'Presupuesto', assignedTo: 'Agente asignado', nextActionAt: 'Siguiente paso', nextActionNote: 'Qué sigue', lostReason: 'Motivo de pérdida', lostNote: 'Detalle de pérdida', wonAt: 'Vendido el', lostAt: 'Perdido el',
   // Clientes
   fullName: 'Nombre completo', ine: 'INE', passport: 'Pasaporte', curp: 'CURP', birthDate: 'Fecha de nacimiento',
   // Ventas / cotizaciones

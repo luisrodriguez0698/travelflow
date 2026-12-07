@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { LeadLinkBanner } from '@/components/lead-link-banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -65,6 +66,8 @@ export default function NewQuotationPage() {
   const [saving, setSaving] = useState(false);
   // Agente al que pertenece (por defecto quien la crea)
   const [sellerId, setSellerId] = useState<string | null>(null);
+  // Prospecto del que sale (?lead=<id>&client=<id> desde Prospectos)
+  const [leadId, setLeadId] = useState<string | null>(null);
   // Montos del plan editados a mano (null = reparto sugerido)
   const [paymentAmounts, setPaymentAmounts] = useState<number[] | null>(null);
   // Plan personalizado: fecha pactada de cada pago
@@ -113,6 +116,14 @@ export default function NewQuotationPage() {
 
   // /sales/new?template=<id> o /quotations/new?template=<id>
   useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const lead = q.get('lead');
+    const client = q.get('client');
+    if (lead) setLeadId(lead);
+    if (client) setFormData((p) => ({ ...p, clientId: client }));
+  }, []);
+
+  useEffect(() => {
     const templateId = new URLSearchParams(window.location.search).get('template');
     if (!templateId) return;
     fetch(`/api/templates/${encodeURIComponent(templateId)}`)
@@ -148,6 +159,7 @@ export default function NewQuotationPage() {
         body: JSON.stringify({
           clientId: formData.clientId,
           sellerId,
+          leadId,
           paymentAmounts: formData.paymentType === 'CREDIT' ? paymentAmounts : null,
           paymentDates:
             formData.paymentType === 'CREDIT' && formData.paymentFrequency === 'PERSONALIZADO' && paymentDates
@@ -223,6 +235,7 @@ export default function NewQuotationPage() {
 
   return (
     <div className="space-y-4 pb-8">
+      {leadId && <LeadLinkBanner leadId={leadId} kind="quote" />}
       {/* Page header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">

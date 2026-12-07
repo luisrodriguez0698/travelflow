@@ -60,6 +60,10 @@ model Tenant {
   agentPaySettings       AgentPaySetting[]
   saleCommissionOverrides SaleCommissionOverride[]
   commissionPayouts      CommissionPayout[]
+  leads                   Lead[]
+  leadActivities          LeadActivity[]
+  messageTemplates        MessageTemplate[]
+  followUps               FollowUp[]
 
   @@map("tenants")
 }
@@ -121,6 +125,7 @@ model Client {
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bookings Booking[]
   raffleParticipants RaffleParticipant[]
+  leads              Lead[]
 
   @@index([tenantId])
   @@map("clients")
@@ -296,6 +301,8 @@ model Booking {
   sharePinRequired  Boolean   @default(true)
   shareViews        Int       @default(0)
   shareLastViewedAt DateTime?
+  shareNotifiedAt   DateTime? // ultimo aviso al agente de que el cliente abrio la cotizacion
+  quoteAcceptedAt   DateTime? // el cliente presiono "Quiero apartar" en su cotizacion
 
   // Quotation support
   type             String   @default("SALE") // SALE or QUOTATION
@@ -307,6 +314,9 @@ model Booking {
 
   // Hotel
   hotelId          String?
+
+  // Prospecto del que salio esta cotizacion/venta
+  leadId String?
 
   // Relations
   tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -323,8 +333,10 @@ model Booking {
   items            BookingItem[]
   commissionOverride SaleCommissionOverride?
   commissionItems    CommissionPayoutItem[]
+  lead               Lead?                   @relation(fields: [leadId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
+  @@index([leadId])
   @@index([clientId])
   @@index([destinationId])
   @@index([departureId])
@@ -1105,4 +1117,112 @@ model CommissionPayoutItem {
   @@index([payoutId])
   @@index([bookingId])
   @@map("commission_payout_items")
+}
+
+// ========== PROSPECTOS (embudo de ventas) ==========
+
+model Lead {
+  id             String    @id @default(cuid())
+  tenantId       String
+  fullName       String
+  phone          String?
+  email          String?
+  source         String    @default("OTHER") // LANDING, WHATSAPP, FACEBOOK, INSTAGRAM, REFERRAL, OFFICE, OTHER
+  stage          String    @default("NEW") // NEW, CONTACTED, QUOTED, TO_BOOK, WON, LOST
+  destination    String? // destino de interes (texto libre)
+  travelFrom     DateTime?
+  travelTo       DateTime?
+  adults         Int?
+  children       Int?
+  budget         Float?
+  notes          String?   @db.Text
+  assignedTo     String? // agente responsable (null = sin asignar)
+  createdBy      String?
+  nextActionAt   DateTime? // siguiente paso
+  nextActionNote String?
+  lostReason     String? // PRICE, DATES, COMPETITOR, NO_REPLY, NOT_NOW, OTHER
+  lostNote       String?
+  clientId       String?
+  stageChangedAt DateTime  @default(now())
+  wonAt          DateTime?
+  lostAt         DateTime?
+  lastActivityAt DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client     Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  activities LeadActivity[]
+  bookings   Booking[]
+
+  @@index([tenantId, stage])
+  @@index([tenantId, assignedTo])
+  @@index([tenantId, nextActionAt])
+  @@index([clientId])
+  @@map("leads")
+}
+
+/**
+ * Linea de tiempo del prospecto: notas, llamadas, WhatsApps, cambios de etapa...
+ */
+model LeadActivity {
+  id        String   @id @default(cuid())
+  tenantId  String
+  leadId    String
+  type      String // CREATED, NOTE, CALL, WHATSAPP, STAGE, ASSIGN, QUOTE, SALE
+  body      String   @db.Text
+  userId    String?
+  actorName String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+  @@index([tenantId])
+  @@map("lead_activities")
+}
+
+// ========== MENSAJES DE WHATSAPP ==========
+
+// Plantilla editada por la agencia (si no existe se usa la del sistema)
+model MessageTemplate {
+  id        String   @id @default(cuid())
+  tenantId  String
+  key       String // LEAD_WELCOME, QUOTE_NO_REPLY, PAYMENT_OVERDUE... (lib/message-templates.ts)
+  body      String   @db.Text
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key])
+  @@map("message_templates")
+}
+
+// Seguimiento enviado (hoy con el link de WhatsApp; el dia que haya API, por ahi)
+model FollowUp {
+  id        String   @id @default(cuid())
+  tenantId  String
+  key       String // plantilla usada
+  refId     String // venta, cotizacion o prospecto
+  userId    String?
+  channel   String   @default("WHATSAPP_LINK")
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, refId])
+  @@index([tenantId, createdAt])
+  @@map("follow_ups")
+}
+
+// Novedades ya anunciadas a los usuarios (lib/changelog.ts): evita repetir la
+// notificacion si el servidor se reinicia o alguien borra sus avisos
+model AppRelease {
+  id          String   @id // id de la entrada en lib/changelog.ts
+  announcedAt DateTime @default(now())
+
+  @@map("app_releases")
 }

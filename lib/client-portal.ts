@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import type { Prisma } from '@prisma/client';
 import { prismaBase } from './prisma';
 import { getFileUrl } from './s3';
 import { bookingDestination } from './booking-destination';
@@ -155,29 +156,7 @@ export async function loadPortalData(bookingId: string) {
       destination: { select: { name: true, season: { select: { name: true } } } },
       payments: { orderBy: { paymentNumber: 'asc' } },
       passengers: { select: { name: true, type: true, isHolder: true } },
-      items: {
-        orderBy: { sortOrder: 'asc' },
-        include: {
-          destination: { select: { name: true } },
-          hotel: {
-            select: {
-              name: true,
-              stars: true,
-              diamonds: true,
-              plan: true,
-              checkIn: true,
-              checkOut: true,
-              checkInNote: true,
-              checkOutNote: true,
-              idRequirement: true,
-              includes: true,
-              notIncludes: true,
-              images: true,
-              destination: { select: { name: true } },
-            },
-          },
-        },
-      },
+      items: TRIP_ITEMS,
     },
   });
   if (!b) return null;
@@ -193,37 +172,8 @@ export async function loadPortalData(bookingId: string) {
   const remaining = Math.max(0, Math.round((total - paid) * 100) / 100);
   const progress = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100;
 
-  // Cuentas para depositar (solo las marcadas como visibles para clientes)
-  const accounts = await prismaBase.bankAccount.findMany({
-    where: { tenantId: b.tenantId, isActive: true, showToClients: true },
-    select: { bankName: true, referenceName: true, accountNumber: true, cardNumber: true, clabe: true },
-    orderBy: { referenceName: 'asc' },
-  });
 
-  const hotels = await Promise.all(
-    b.items
-      .filter((i) => i.type === 'HOTEL' && i.hotel)
-      .map(async (i) => ({
-        name: i.hotel!.name,
-        destination: i.hotel!.destination?.name ?? i.destination?.name ?? null,
-        stars: i.hotel!.stars,
-        diamonds: i.hotel!.diamonds,
-        plan: i.plan || i.hotel!.plan || null,
-        roomType: i.roomType || null,
-        nights: i.numNights || null,
-        adults: i.numAdults || 0,
-        children: i.numChildren || 0,
-        reservationNumber: i.reservationNumber || null,
-        checkIn: i.hotel!.checkIn || null,
-        checkOut: i.hotel!.checkOut || null,
-        checkInNote: i.hotel!.checkInNote,
-        checkOutNote: i.hotel!.checkOutNote,
-        idRequirement: i.hotel!.idRequirement,
-        includes: i.hotel!.includes,
-        notIncludes: i.hotel!.notIncludes,
-        images: (await Promise.all(i.hotel!.images.slice(0, 10).map(fileUrl))).filter(Boolean) as string[],
-      }))
-  );
+  const services = await tripServices(b.items);
 
   return {
     folio: b.id.slice(-8).toUpperCase(),
@@ -253,8 +203,66 @@ export async function loadPortalData(bookingId: string) {
       status: p.status,
     })),
     passengers: b.passengers.map((p) => ({ name: p.name, type: p.type, isHolder: p.isHolder })),
+    ...services,
+    accounts: await depositAccounts(b.tenantId),
+  };
+}
+
+// ── Servicios del viaje (portal de la venta y cotizacion): solo lo que ve el cliente ──
+const TRIP_ITEMS = {
+  orderBy: { sortOrder: 'asc' as const },
+  include: {
+    destination: { select: { name: true } },
+    hotel: {
+      select: {
+        name: true,
+        stars: true,
+        diamonds: true,
+        plan: true,
+        checkIn: true,
+        checkOut: true,
+        checkInNote: true,
+        checkOutNote: true,
+        idRequirement: true,
+        includes: true,
+        notIncludes: true,
+        images: true,
+        destination: { select: { name: true } },
+      },
+    },
+  },
+} satisfies Prisma.BookingItemFindManyArgs;
+type TripItem = Prisma.BookingItemGetPayload<{ include: typeof TRIP_ITEMS.include }>;
+
+async function tripServices(items: TripItem[]) {
+  const hotels = await Promise.all(
+    items
+      .filter((i) => i.type === 'HOTEL' && i.hotel)
+      .map(async (i) => ({
+        name: i.hotel!.name,
+        destination: i.hotel!.destination?.name ?? i.destination?.name ?? null,
+        stars: i.hotel!.stars,
+        diamonds: i.hotel!.diamonds,
+        plan: i.plan || i.hotel!.plan || null,
+        roomType: i.roomType || null,
+        nights: i.numNights || null,
+        adults: i.numAdults || 0,
+        children: i.numChildren || 0,
+        reservationNumber: i.reservationNumber || null,
+        checkIn: i.hotel!.checkIn || null,
+        checkOut: i.hotel!.checkOut || null,
+        checkInNote: i.hotel!.checkInNote,
+        checkOutNote: i.hotel!.checkOutNote,
+        idRequirement: i.hotel!.idRequirement,
+        includes: i.hotel!.includes,
+        notIncludes: i.hotel!.notIncludes,
+        images: (await Promise.all(i.hotel!.images.slice(0, 10).map(fileUrl))).filter(Boolean) as string[],
+      }))
+  );
+
+  return {
     hotels,
-    flights: b.items
+    flights: items
       .filter((i) => i.type === 'FLIGHT')
       .map((i) => ({
         airline: i.airline,
@@ -269,10 +277,10 @@ export async function loadPortalData(bookingId: string) {
         returnArrivalTime: i.returnArrivalTime?.toISOString() ?? null,
         returnFlightNumber: i.returnFlightNumber,
       })),
-    tours: b.items
+    tours: items
       .filter((i) => i.type === 'TOUR')
       .map((i) => ({ name: i.tourName || i.description || 'Tour', date: i.tourDate?.toISOString() ?? null, people: i.numPeople || null })),
-    transfers: b.items
+    transfers: items
       .filter((i) => i.type === 'TRANSFER')
       .map((i) => ({
         type: i.transportType,
@@ -282,13 +290,83 @@ export async function loadPortalData(bookingId: string) {
         departureTime: i.departureTime?.toISOString() ?? null,
         people: i.numPeople || null,
       })),
-    accounts: accounts.map((a) => ({
-      bankName: a.bankName,
-      holder: a.referenceName,
-      accountNumber: safeDecrypt(a.accountNumber),
-      cardNumber: a.cardNumber ? safeDecrypt(a.cardNumber) : null,
-      clabe: a.clabe ? safeDecrypt(a.clabe) : null,
-    })),
+  };
+}
+
+/** Cuentas para depositar (solo las marcadas como visibles para clientes) */
+async function depositAccounts(tenantId: string) {
+  const accounts = await prismaBase.bankAccount.findMany({
+    where: { tenantId, isActive: true, showToClients: true },
+    select: { bankName: true, referenceName: true, accountNumber: true, cardNumber: true, clabe: true },
+    orderBy: { referenceName: 'asc' },
+  });
+  return accounts.map((a) => ({
+    bankName: a.bankName,
+    holder: a.referenceName,
+    accountNumber: safeDecrypt(a.accountNumber),
+    cardNumber: a.cardNumber ? safeDecrypt(a.cardNumber) : null,
+    clabe: a.clabe ? safeDecrypt(a.clabe) : null,
+  }));
+}
+
+// ── Cotizacion compartida (/c/<token>) ──
+
+/** Cotizacion (o venta que salio de ella) con el link activo. */
+export function findSharedQuote(token: string) {
+  if (!token || token.length < 20 || token.length > 64) return Promise.resolve(null);
+  return prismaBase.booking.findFirst({
+    where: { shareToken: token, shareEnabled: true },
+    select: { id: true, type: true, status: true, tenantId: true, tenant: { select: { customDomain: true } } },
+  });
+}
+
+export type QuoteData = NonNullable<Awaited<ReturnType<typeof loadQuoteData>>>;
+
+/** Datos de la cotizacion para el cliente: NUNCA costos, ganancia, proveedor ni notas internas de servicios. */
+export async function loadQuoteData(bookingId: string) {
+  const b = await prismaBase.booking.findUnique({
+    where: { id: bookingId },
+    include: {
+      client: { select: { fullName: true } },
+      tenant: { select: { name: true, logo: true, phone: true, email: true, policies: true } },
+      destination: { select: { name: true, description: true } },
+      payments: { orderBy: { paymentNumber: 'asc' }, select: { paymentNumber: true, dueDate: true, amount: true } },
+      items: TRIP_ITEMS,
+    },
+  });
+  if (!b) return null;
+  const agent = b.createdBy
+    ? await prismaBase.user.findFirst({ where: { id: b.createdBy, tenantId: b.tenantId }, select: { name: true, phone: true, avatar: true } })
+    : null;
+  const services = await tripServices(b.items);
+  const dest = bookingDestination(b);
+  return {
+    folio: b.id.slice(-8).toUpperCase(),
+    agency: {
+      name: b.tenant.name,
+      logo: await fileUrl(b.tenant.logo),
+      phone: b.tenant.phone,
+      email: b.tenant.email,
+      policies: b.tenant.policies,
+    },
+    agent: agent ? { name: agent.name?.trim() || null, phone: agent.phone || null, avatar: agent.avatar || null } : null,
+    clientName: b.client.fullName,
+    destination: dest.name,
+    destinationDescription: b.destination?.description?.trim() || null,
+    departureDate: b.departureDate?.toISOString() ?? null,
+    returnDate: b.returnDate?.toISOString() ?? null,
+    adults: b.numAdults,
+    children: b.numChildren,
+    total: b.totalPrice,
+    paymentType: b.paymentType,
+    downPayment: b.downPayment || 0,
+    paymentFrequency: b.paymentFrequency,
+    payments: b.payments.map((p) => ({ number: p.paymentNumber, dueDate: p.dueDate.toISOString(), amount: p.amount })),
+    expirationDate: b.expirationDate?.toISOString() ?? null,
+    notes: b.notes?.trim() || null,
+    acceptedAt: b.quoteAcceptedAt?.toISOString() ?? null,
+    ...services,
+    accounts: await depositAccounts(b.tenantId),
   };
 }
 

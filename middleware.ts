@@ -38,6 +38,9 @@ const PUBLIC_PATHS = [
   '/api/portal/',
   '/evento/', // invitacion a eventos especiales (link personal o telefono del invitado)
   '/api/evento/',
+  '/api/public/', // formulario de la pagina web de la agencia (prospectos)
+  '/c/', // cotizacion para el cliente (link unico por cotizacion)
+  '/api/quote/',
 ];
 
 function isPublicPath(pathname: string): boolean {
@@ -61,7 +64,10 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     pathname.startsWith('/v/') ||
     pathname.startsWith('/api/portal/') ||
     pathname.startsWith('/evento/') ||
-    pathname.startsWith('/api/evento/')
+    pathname.startsWith('/api/evento/') ||
+    pathname.startsWith('/api/public/') ||
+    pathname.startsWith('/c/') ||
+    pathname.startsWith('/api/quote/')
   ) {
     return NextResponse.next();
   }

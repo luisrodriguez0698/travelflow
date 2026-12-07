@@ -73,6 +73,7 @@ import {
   MODULE_ACTIONS,
   ACTION_LABELS,
   PAYMENTS_LABEL,
+  ASSIGN_LABEL,
   isProtectedRole,
   resolvePermissionList,
   toStoredPermissions,
@@ -1362,7 +1363,7 @@ export default function UsersPage() {
                                 disabled={isSubmitting}
                                 className="h-4 w-4 rounded border-border accent-blue-600 cursor-pointer"
                                 aria-label={`${MODULE_LABELS[mod]}: ${action === 'payments' ? PAYMENTS_LABEL[mod] : ACTION_LABELS[action]}`}
-                                title={action === 'payments' ? PAYMENTS_LABEL[mod] : action === 'assign' ? 'Elegir o cambiar el agente' : undefined}
+                                title={action === 'payments' ? PAYMENTS_LABEL[mod] : action === 'assign' ? ASSIGN_LABEL[mod] : undefined}
                               />
                             ) : (
                               <span className="text-muted-foreground/40">—</span>

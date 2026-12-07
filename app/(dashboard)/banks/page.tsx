@@ -76,6 +76,7 @@ import { Switch } from '@/components/ui/switch';
 import { UsersRound, CreditCard as CreditCardIcon, Copy as CopyIcon, ArrowLeftRight as MoveIcon } from 'lucide-react';
 import { toast as sonnerToast } from 'sonner';
 import { PageSkeleton, RowsSkeleton } from '@/components/skeletons';
+import { EmptyState } from '@/components/empty-state';
 import { EXPENSE_CATEGORIES, categoryInfo, type ExpenseCategory } from '@/lib/bank-categories';
 
 // Egresos que vienen de otro apartado (no llevan categoria propia)
@@ -914,10 +915,11 @@ export default function BanksPage() {
               )}
             </>
           ) : (
-            <div className="text-center py-12">
-              <Landmark className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
-              <p className="text-muted-foreground">No hay movimientos registrados</p>
-            </div>
+            <EmptyState
+              icon={Landmark}
+              title="Sin movimientos"
+              description="Aquí aparecerán los abonos de clientes, pagos a proveedores, gastos y transferencias de esta cuenta."
+            />
           )}
         </Card>
 
@@ -1403,16 +1405,20 @@ export default function BanksPage() {
           ))}
         </div>
       ) : (
-        <Card className="p-12 text-center">
-          <Landmark className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-          <h3 className="text-lg font-semibold mb-2">No hay cuentas bancarias</h3>
-          <p className="text-muted-foreground mb-6">
-            Comienza agregando tu primera cuenta bancaria
-          </p>
-          {can('bancos', 'create') && (<Button onClick={openCreateAccount}>
-            <Plus className="w-4 h-4 mr-2" />
-            Nueva Cuenta
-          </Button>)}
+        <Card>
+          <EmptyState
+            icon={Landmark}
+            title="Aún no hay cuentas"
+            description="Agrega tus cuentas de banco, tarjetas o caja. Cada abono y pago se registra en la cuenta donde entra o sale el dinero."
+            action={
+              can('bancos', 'create') ? (
+                <Button variant="gradient" onClick={openCreateAccount}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Nueva cuenta
+                </Button>
+              ) : undefined
+            }
+          />
         </Card>
       )}
 

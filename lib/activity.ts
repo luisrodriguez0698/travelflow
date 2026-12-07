@@ -5,7 +5,7 @@ import { publishToUser } from './realtime';
 // Avisos de actividad para el equipo ("nueva venta", "abono", "ingreso").
 // Cada evento exige el acceso de su apartado: solo lo recibe quien puede verlo.
 
-export type ActivityType = 'SALE_CREATED' | 'PAYMENT_RECEIVED' | 'BANK_INCOME' | 'GOAL_REACHED' | 'FIXED_EXPENSE' | 'EVENT_RSVP';
+export type ActivityType = 'SALE_CREATED' | 'PAYMENT_RECEIVED' | 'BANK_INCOME' | 'GOAL_REACHED' | 'FIXED_EXPENSE' | 'EVENT_RSVP' | 'LEAD' | 'QUOTE' | 'UPDATE';
 
 const EVENT_MODULE: Record<ActivityType, string> = {
   SALE_CREATED: 'ventas',
@@ -14,6 +14,9 @@ const EVENT_MODULE: Record<ActivityType, string> = {
   GOAL_REACHED: 'ventas',
   FIXED_EXPENSE: 'gastos',
   EVENT_RSVP: 'eventos',
+  LEAD: 'prospectos',
+  QUOTE: 'cotizaciones',
+  UPDATE: 'dashboard', // novedades de TravelFlow (se envian con notifyUsers a todos)
 };
 
 /**
@@ -34,6 +37,63 @@ interface ActivityInput {
 export const formatMoney = (n: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 }).format(n);
 
+type RecipientUser = {
+  id: string;
+  role: string;
+  roleRef: { name: string; permissions: unknown; ownDataOnly: boolean; isDefault: boolean } | null;
+};
+
+/** Permisos efectivos de un usuario (igual que en la sesion: lib/auth-options.ts) */
+function permissionsOf(u: RecipientUser): string[] {
+  // El Admin protegido tiene todo, incluidos modulos nuevos que su lista guardada no trae
+  return u.roleRef && isProtectedRole(u.roleRef)
+    ? resolvePermissionList([...ALL_MODULES])
+    : u.roleRef
+      ? resolvePermissionList(u.roleRef.permissions)
+      : u.role === 'ADMIN'
+        ? resolvePermissionList([...ALL_MODULES])
+        : [];
+}
+
+const RECIPIENT_SELECT = { id: true, role: true, roleRef: { select: { name: true, permissions: true, ownDataOnly: true, isDefault: true } } } as const;
+
+/** Usuarios activos de la agencia con esa accion en el apartado (p. ej. prospectos:assign). */
+export async function usersWithPermission(tenantId: string, module: string, action: 'view' | 'assign' = 'view'): Promise<string[]> {
+  const users = await prisma.user.findMany({ where: { tenantId, deletedAt: null, isActive: true }, select: RECIPIENT_SELECT });
+  return users.filter((u) => can(permissionsOf(u), module, action)).map((u) => u.id);
+}
+
+/**
+ * Aviso dirigido a usuarios concretos (p. ej. "te asignaron un prospecto").
+ * Nunca lanza error.
+ */
+export async function notifyUsers(input: Omit<ActivityInput, 'actor'> & { actorName: string; userIds: string[] }): Promise<void> {
+  try {
+    const userIds = [...new Set(input.userIds)];
+    if (userIds.length === 0) return;
+    const created = await prisma.activityNotification.createManyAndReturn({
+      select: { id: true, userId: true, type: true, title: true, body: true, url: true, read: true, actorName: true, createdAt: true },
+      data: userIds.map((userId) => ({
+        tenantId: input.tenantId,
+        userId,
+        actorName: input.actorName,
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        url: input.url ?? null,
+      })),
+    });
+    for (const { userId, ...item } of created) publishToUser(userId, 'activity', item);
+    import('./push')
+      .then(({ sendPushToUser }) =>
+        Promise.all(userIds.map((id) => sendPushToUser(id, { title: input.title, body: input.body, url: input.url }).catch(() => {})))
+      )
+      .catch((error) => console.error('Activity push error:', error));
+  } catch (error) {
+    console.error('Activity notification error:', error);
+  }
+}
+
 /**
  * Registra el aviso para cada destinatario y manda push. Nunca lanza error:
  * un fallo aqui no debe tumbar la venta o el pago que lo origino.
@@ -43,7 +103,7 @@ export async function notifyActivity(input: ActivityInput): Promise<void> {
     const module = EVENT_MODULE[input.type];
     const users = await prisma.user.findMany({
       where: { tenantId: input.tenantId, deletedAt: null, isActive: true, id: { not: input.actor.id } },
-      select: { id: true, role: true, roleRef: { select: { name: true, permissions: true, ownDataOnly: true, isDefault: true } } },
+      select: RECIPIENT_SELECT,
     });
 
     // Recordatorios de gastos fijos y respuestas a invitaciones: son de la agencia,
@@ -56,16 +116,7 @@ export async function notifyActivity(input: ActivityInput): Promise<void> {
       }
       // "Solo lo suyo": no debe enterarse de lo que hacen los demas
       if (!agencyReminder && u.roleRef?.ownDataOnly) return false;
-      // El Admin protegido tiene todo, incluidos modulos nuevos que su lista guardada
-      // no trae (igual que en la sesion: lib/auth-options.ts)
-      const permissions = u.roleRef && isProtectedRole(u.roleRef)
-        ? resolvePermissionList([...ALL_MODULES])
-        : u.roleRef
-        ? resolvePermissionList(u.roleRef.permissions)
-        : u.role === 'ADMIN'
-          ? resolvePermissionList([...ALL_MODULES])
-          : [];
-      return can(permissions, module);
+      return can(permissionsOf(u), module);
     });
     if (recipients.length === 0) return;
 

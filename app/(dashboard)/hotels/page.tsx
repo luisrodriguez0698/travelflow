@@ -34,6 +34,7 @@ import { PaginationFooter } from '@/components/ui/pagination-footer';
 import { CreatorHistoryButton } from '@/components/record-history';
 import { toast } from 'sonner';
 import { useCan } from '@/hooks/use-can';
+import { useInitialQuery } from '@/hooks/use-initial-query';
 import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';
 import { SortableHead, SortSelect, type SortState } from '@/components/list-controls';
 import { PageSkeleton } from '@/components/skeletons';
@@ -108,6 +109,7 @@ export default function HotelsPage() {
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  useInitialQuery(setSearch);
   const [filterDest, setFilterDest] = useState('');
   const [page, setPage] = useState(1);
   // Filtro "Creado por" y orden (los aplica el servidor, con la paginacion)

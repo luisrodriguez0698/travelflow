@@ -18,6 +18,9 @@ import {
   PartyPopper,
   Trash2,
   Hand,
+  UserPlus,
+  Eye,
+  Sparkles,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { SwipeRow } from './swipe-row';
@@ -67,6 +70,9 @@ const ACTIVITY_STYLE: Record<string, { icon: typeof ShoppingCart; className: str
   GOAL_REACHED: { icon: Trophy, className: 'bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-400' },
   FIXED_EXPENSE: { icon: ReceiptText, className: 'bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-400' },
   EVENT_RSVP: { icon: PartyPopper, className: 'bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-900/40 dark:text-fuchsia-400' },
+  QUOTE: { icon: Eye, className: 'bg-violet-100 text-violet-600 dark:bg-violet-900/40 dark:text-violet-400' },
+  LEAD: { icon: UserPlus, className: 'bg-sky-100 text-sky-600 dark:bg-sky-900/40 dark:text-sky-400' },
+  UPDATE: { icon: Sparkles, className: 'bg-gradient-to-br from-indigo-500 to-sky-400 text-white' },
 };
 
 function relativeTime(date: string) {

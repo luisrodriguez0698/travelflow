@@ -1,4 +1,5 @@
 import { runFixedExpenseReminders } from './fixed-expense-reminders';
+import { announceLatestRelease } from './release-announcer';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -12,6 +13,12 @@ async function tick() {
     await runFixedExpenseReminders();
   } catch (error) {
     console.error('Scheduler: fixed expense reminders failed', error);
+  }
+  try {
+    // Novedades de la version publicada (solo la primera vez)
+    await announceLatestRelease();
+  } catch (error) {
+    console.error('Scheduler: release announcement failed', error);
   }
 }
 

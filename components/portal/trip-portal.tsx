@@ -36,10 +36,10 @@ type Data = NonNullable<PortalData>;
 type Trip = Omit<PortalTrip, 'pinRequired'>;
 
 const TZ = 'America/Mexico_City';
-const money = (n: number) => `$${n.toLocaleString('es-MX', { maximumFractionDigits: 2 })}`;
-const fmtDate = (d: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' }) =>
+export const money = (n: number) => `$${n.toLocaleString('es-MX', { maximumFractionDigits: 2 })}`;
+export const fmtDate = (d: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' }) =>
   new Date(d).toLocaleDateString('es-MX', { ...opts, timeZone: TZ });
-const fmtTime = (d: string) => new Date(d).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+export const fmtTime = (d: string) => new Date(d).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
 
 /** Etapas del progreso de pago (mensaje para animar a seguir pagando). */
 const MILESTONES = [
@@ -59,13 +59,13 @@ function stageMessage(progress: number, destination: string | null) {
   return { title: '¡Tu aventura ya comenzó! ✨', text: `Cada abono te acerca más${place}.` };
 }
 
-function whatsappLink(phone: string | null | undefined, text: string) {
+export function whatsappLink(phone: string | null | undefined, text: string) {
   let digits = (phone ?? '').replace(/\D/g, '');
   if (digits.length === 10) digits = `52${digits}`;
   return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
 }
 
-function Reveal({ children, className, delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
+export function Reveal({ children, className, delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
   return (
     <motion.section
       initial={{ opacity: 0, y: 24 }}
@@ -79,7 +79,7 @@ function Reveal({ children, className, delay = 0 }: { children: React.ReactNode;
   );
 }
 
-function CopyButton({ value, label }: { value: string; label: string }) {
+export function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -197,7 +197,7 @@ function PaymentProgress({ data }: { data: Data }) {
 }
 
 // ── Carrusel de fotos del hotel ─────────────────────────────────────────────
-function PhotoCarousel({ images, name }: { images: string[]; name: string }) {
+export function PhotoCarousel({ images, name }: { images: string[]; name: string }) {
   const [api, setApi] = useState<CarouselApi>();
   const [index, setIndex] = useState(0);
   useEffect(() => {
@@ -243,7 +243,7 @@ function PhotoCarousel({ images, name }: { images: string[]; name: string }) {
   );
 }
 
-function Section({ icon: Icon, title, children }: { icon: typeof Hotel; title: string; children: React.ReactNode }) {
+export function Section({ icon: Icon, title, children }: { icon: typeof Hotel; title: string; children: React.ReactNode }) {
   return (
     <Reveal className="rounded-3xl bg-white p-5 sm:p-6 shadow-lg shadow-sky-900/5">
       <h2 className="flex items-center gap-2 font-bold text-slate-800 mb-4">
@@ -321,6 +321,211 @@ function TripSwitcher({ trips, currentToken }: { trips: Trip[]; currentToken: st
 }
 
 // ── Portal ──────────────────────────────────────────────────────────────────
+type Services = Pick<Data, 'hotels' | 'flights' | 'tours' | 'transfers'>;
+
+/** Hoteles (con fotos), vuelos, tours y traslados: se usa en el portal del viaje y en la cotizacion */
+export function TripServices({ data }: { data: Services }) {
+  return (
+    <>
+      {/* Hoteles */}
+      {data.hotels.map((h, i) => (
+        <Section key={i} icon={Hotel} title={h.name}>
+          <PhotoCarousel images={h.images} name={h.name} />
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+            {h.stars > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-amber-500">
+                {Array.from({ length: h.stars }).map((_, k) => (
+                  <Star key={k} className="w-4 h-4 fill-current" />
+                ))}
+              </span>
+            )}
+            {h.destination && (
+              <span className="inline-flex items-center gap-1 text-slate-500">
+                <MapPin className="w-3.5 h-3.5" />
+                {h.destination}
+              </span>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {h.plan && <span className="rounded-full bg-sky-50 text-sky-700 px-3 py-1 text-xs font-medium">{h.plan}</span>}
+            {h.roomType && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{h.roomType}</span>}
+            {h.nights && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{h.nights} noche{h.nights === 1 ? '' : 's'}</span>}
+            {(h.adults > 0 || h.children > 0) && (
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs inline-flex items-center gap-1">
+                <Users className="w-3 h-3" />
+                {h.adults} adulto{h.adults === 1 ? '' : 's'}
+                {h.children > 0 && `, ${h.children} menor${h.children === 1 ? '' : 'es'}`}
+              </span>
+            )}
+          </div>
+          {(h.checkIn || h.checkOut) && (
+            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              {h.checkIn && (
+                <div className="rounded-2xl bg-slate-50 p-3">
+                  <p className="text-[11px] text-slate-500">Check-in</p>
+                  <p className="font-semibold">{h.checkIn}</p>
+                </div>
+              )}
+              {h.checkOut && (
+                <div className="rounded-2xl bg-slate-50 p-3">
+                  <p className="text-[11px] text-slate-500">Check-out</p>
+                  <p className="font-semibold">{h.checkOut}</p>
+                </div>
+              )}
+            </div>
+          )}
+          {h.includes.length > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-semibold text-slate-500 mb-2">Incluye</p>
+              <ul className="grid sm:grid-cols-2 gap-1.5 text-sm">
+                {h.includes.map((x, k) => (
+                  <li key={k} className="flex items-start gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {h.notIncludes.length > 0 && (
+            <div className="mt-3">
+              <p className="text-xs font-semibold text-slate-500 mb-2">No incluye</p>
+              <ul className="grid sm:grid-cols-2 gap-1.5 text-sm text-slate-500">
+                {h.notIncludes.map((x, k) => (
+                  <li key={k} className="flex items-start gap-1.5">
+                    <X className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {h.idRequirement && <p className="mt-3 text-xs text-slate-500 rounded-xl bg-amber-50 p-3">🪪 {h.idRequirement}</p>}
+        </Section>
+      ))}
+
+      {/* Vuelos */}
+      {data.flights.length > 0 && (
+        <Section icon={Plane} title="Vuelos">
+          <div className="space-y-3">
+            {data.flights.map((f, i) => (
+              <div key={i} className="rounded-2xl bg-slate-50 p-4">
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span>
+                    {f.airline || 'Vuelo'} {f.flightNumber && `· ${f.flightNumber}`}
+                  </span>
+                  <span>{f.direction === 'REGRESO' ? 'Regreso' : f.direction === 'IDA_Y_VUELTA' ? 'Ida y vuelta' : 'Ida'}</span>
+                </div>
+                <div className="flex items-center justify-between mt-2 font-bold text-lg">
+                  <span>{f.origin || '—'}</span>
+                  <Plane className="w-4 h-4 text-sky-500 rotate-45" />
+                  <span>{f.destination || '—'}</span>
+                </div>
+                {f.departureTime && (
+                  <p className="text-sm text-slate-500 mt-1">
+                    {fmtDate(f.departureTime, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtTime(f.departureTime)}
+                    {f.arrivalTime && ` → ${fmtTime(f.arrivalTime)}`}
+                  </p>
+                )}
+                {f.returnDepartureTime && (
+                  <p className="text-sm text-slate-500">
+                    Regreso: {fmtDate(f.returnDepartureTime, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtTime(f.returnDepartureTime)}
+                    {f.returnArrivalTime && ` → ${fmtTime(f.returnArrivalTime)}`}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {/* Tours y transporte */}
+      {(data.tours.length > 0 || data.transfers.length > 0) && (
+        <Section icon={MapPin} title="Experiencias y traslados">
+          <div className="space-y-2">
+            {data.tours.map((t, i) => (
+              <div key={`t${i}`} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
+                <span className="text-xl">🗺️</span>
+                <div>
+                  <p className="font-medium">{t.name}</p>
+                  <p className="text-xs text-slate-500">
+                    {t.date ? fmtDate(t.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Fecha por confirmar'}
+                    {t.people ? ` · ${t.people} persona${t.people === 1 ? '' : 's'}` : ''}
+                  </p>
+                </div>
+              </div>
+            ))}
+            {data.transfers.map((t, i) => (
+              <div key={`r${i}`} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
+                <Bus className="w-5 h-5 text-sky-500" />
+                <div>
+                  <p className="font-medium">
+                    {t.type || 'Traslado'} {t.origin && t.destination ? `· ${t.origin} → ${t.destination}` : ''}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {t.direction === 'IDA_Y_VUELTA' ? 'Ida y vuelta' : t.direction === 'REGRESO' ? 'Regreso' : 'Ida'}
+                    {t.departureTime ? ` · ${fmtDate(t.departureTime, { day: 'numeric', month: 'short' })} ${fmtTime(t.departureTime)}` : ''}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+    </>
+  );
+}
+
+/** Cuentas para depositar */
+export function DepositAccounts({ accounts, note }: { accounts: Data['accounts']; note?: string }) {
+  return (
+    <Section icon={Landmark} title="¿Cómo pagar?">
+      <div className="space-y-3">
+        {accounts.map((a, i) => (
+          <div key={i} className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="font-semibold">{a.bankName}</p>
+              <p className="text-xs text-slate-500">{a.holder}</p>
+            </div>
+            {a.clabe && (
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] text-slate-500">CLABE</p>
+                  <p className="font-mono font-semibold tracking-wide">{group(a.clabe, 3)}</p>
+                </div>
+                <CopyButton value={a.clabe} label="CLABE" />
+              </div>
+            )}
+            {a.cardNumber && (
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                    <CreditCard className="w-3 h-3" />
+                    Tarjeta
+                  </p>
+                  <p className="font-mono font-semibold tracking-wide">{group(a.cardNumber, 4)}</p>
+                </div>
+                <CopyButton value={a.cardNumber} label="tarjeta" />
+              </div>
+            )}
+            {a.accountNumber && !a.clabe && !a.cardNumber && (
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] text-slate-500">Cuenta</p>
+                  <p className="font-mono font-semibold">{a.accountNumber}</p>
+                </div>
+                <CopyButton value={a.accountNumber} label="cuenta" />
+              </div>
+            )}
+          </div>
+        ))}
+        {note && <p className="text-xs text-slate-500">{note}</p>}
+      </div>
+    </Section>
+  );
+}
+
 export function TripPortal({ data, trips = [], currentToken = '' }: { data: Data; trips?: Trip[]; currentToken?: string }) {
   const firstName = data.clientName.split(/\s+/)[0];
   const days = data.departureDate ? daysUntil(data.departureDate) : null;
@@ -434,197 +639,11 @@ export function TripPortal({ data, trips = [], currentToken = '' }: { data: Data
         {/* Cuentas para depositar */}
         {data.accounts.length > 0 && data.remaining > 0 && (
           <div id="como-pagar" className="scroll-mt-4">
-            <Section icon={Landmark} title="¿Cómo pagar?">
-              <div className="space-y-3">
-                {data.accounts.map((a, i) => (
-                  <div key={i} className="rounded-2xl border border-slate-100 bg-slate-50 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="font-semibold">{a.bankName}</p>
-                      <p className="text-xs text-slate-500">{a.holder}</p>
-                    </div>
-                    {a.clabe && (
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[11px] text-slate-500">CLABE</p>
-                          <p className="font-mono font-semibold tracking-wide">{group(a.clabe, 3)}</p>
-                        </div>
-                        <CopyButton value={a.clabe} label="CLABE" />
-                      </div>
-                    )}
-                    {a.cardNumber && (
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[11px] text-slate-500 flex items-center gap-1">
-                            <CreditCard className="w-3 h-3" />
-                            Tarjeta
-                          </p>
-                          <p className="font-mono font-semibold tracking-wide">{group(a.cardNumber, 4)}</p>
-                        </div>
-                        <CopyButton value={a.cardNumber} label="tarjeta" />
-                      </div>
-                    )}
-                    {a.accountNumber && !a.clabe && !a.cardNumber && (
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[11px] text-slate-500">Cuenta</p>
-                          <p className="font-mono font-semibold">{a.accountNumber}</p>
-                        </div>
-                        <CopyButton value={a.accountNumber} label="cuenta" />
-                      </div>
-                    )}
-                  </div>
-                ))}
-                <p className="text-xs text-slate-500">Al pagar, envíanos tu comprobante por WhatsApp para registrarlo y que tu barra avance 🚀</p>
-              </div>
-            </Section>
+            <DepositAccounts accounts={data.accounts} note="Al pagar, envíanos tu comprobante por WhatsApp para registrarlo y que tu barra avance 🚀" />
           </div>
         )}
 
-        {/* Hoteles */}
-        {data.hotels.map((h, i) => (
-          <Section key={i} icon={Hotel} title={h.name}>
-            <PhotoCarousel images={h.images} name={h.name} />
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-              {h.stars > 0 && (
-                <span className="inline-flex items-center gap-0.5 text-amber-500">
-                  {Array.from({ length: h.stars }).map((_, k) => (
-                    <Star key={k} className="w-4 h-4 fill-current" />
-                  ))}
-                </span>
-              )}
-              {h.destination && (
-                <span className="inline-flex items-center gap-1 text-slate-500">
-                  <MapPin className="w-3.5 h-3.5" />
-                  {h.destination}
-                </span>
-              )}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {h.plan && <span className="rounded-full bg-sky-50 text-sky-700 px-3 py-1 text-xs font-medium">{h.plan}</span>}
-              {h.roomType && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{h.roomType}</span>}
-              {h.nights && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{h.nights} noche{h.nights === 1 ? '' : 's'}</span>}
-              {(h.adults > 0 || h.children > 0) && (
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs inline-flex items-center gap-1">
-                  <Users className="w-3 h-3" />
-                  {h.adults} adulto{h.adults === 1 ? '' : 's'}
-                  {h.children > 0 && `, ${h.children} menor${h.children === 1 ? '' : 'es'}`}
-                </span>
-              )}
-            </div>
-            {(h.checkIn || h.checkOut) && (
-              <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                {h.checkIn && (
-                  <div className="rounded-2xl bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Check-in</p>
-                    <p className="font-semibold">{h.checkIn}</p>
-                  </div>
-                )}
-                {h.checkOut && (
-                  <div className="rounded-2xl bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Check-out</p>
-                    <p className="font-semibold">{h.checkOut}</p>
-                  </div>
-                )}
-              </div>
-            )}
-            {h.includes.length > 0 && (
-              <div className="mt-4">
-                <p className="text-xs font-semibold text-slate-500 mb-2">Incluye</p>
-                <ul className="grid sm:grid-cols-2 gap-1.5 text-sm">
-                  {h.includes.map((x, k) => (
-                    <li key={k} className="flex items-start gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                      {x}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {h.notIncludes.length > 0 && (
-              <div className="mt-3">
-                <p className="text-xs font-semibold text-slate-500 mb-2">No incluye</p>
-                <ul className="grid sm:grid-cols-2 gap-1.5 text-sm text-slate-500">
-                  {h.notIncludes.map((x, k) => (
-                    <li key={k} className="flex items-start gap-1.5">
-                      <X className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                      {x}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {h.idRequirement && <p className="mt-3 text-xs text-slate-500 rounded-xl bg-amber-50 p-3">🪪 {h.idRequirement}</p>}
-          </Section>
-        ))}
-
-        {/* Vuelos */}
-        {data.flights.length > 0 && (
-          <Section icon={Plane} title="Vuelos">
-            <div className="space-y-3">
-              {data.flights.map((f, i) => (
-                <div key={i} className="rounded-2xl bg-slate-50 p-4">
-                  <div className="flex items-center justify-between text-xs text-slate-500">
-                    <span>
-                      {f.airline || 'Vuelo'} {f.flightNumber && `· ${f.flightNumber}`}
-                    </span>
-                    <span>{f.direction === 'REGRESO' ? 'Regreso' : f.direction === 'IDA_Y_VUELTA' ? 'Ida y vuelta' : 'Ida'}</span>
-                  </div>
-                  <div className="flex items-center justify-between mt-2 font-bold text-lg">
-                    <span>{f.origin || '—'}</span>
-                    <Plane className="w-4 h-4 text-sky-500 rotate-45" />
-                    <span>{f.destination || '—'}</span>
-                  </div>
-                  {f.departureTime && (
-                    <p className="text-sm text-slate-500 mt-1">
-                      {fmtDate(f.departureTime, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtTime(f.departureTime)}
-                      {f.arrivalTime && ` → ${fmtTime(f.arrivalTime)}`}
-                    </p>
-                  )}
-                  {f.returnDepartureTime && (
-                    <p className="text-sm text-slate-500">
-                      Regreso: {fmtDate(f.returnDepartureTime, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtTime(f.returnDepartureTime)}
-                      {f.returnArrivalTime && ` → ${fmtTime(f.returnArrivalTime)}`}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </Section>
-        )}
-
-        {/* Tours y transporte */}
-        {(data.tours.length > 0 || data.transfers.length > 0) && (
-          <Section icon={MapPin} title="Experiencias y traslados">
-            <div className="space-y-2">
-              {data.tours.map((t, i) => (
-                <div key={`t${i}`} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
-                  <span className="text-xl">🗺️</span>
-                  <div>
-                    <p className="font-medium">{t.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {t.date ? fmtDate(t.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Fecha por confirmar'}
-                      {t.people ? ` · ${t.people} persona${t.people === 1 ? '' : 's'}` : ''}
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {data.transfers.map((t, i) => (
-                <div key={`r${i}`} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
-                  <Bus className="w-5 h-5 text-sky-500" />
-                  <div>
-                    <p className="font-medium">
-                      {t.type || 'Traslado'} {t.origin && t.destination ? `· ${t.origin} → ${t.destination}` : ''}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {t.direction === 'IDA_Y_VUELTA' ? 'Ida y vuelta' : t.direction === 'REGRESO' ? 'Regreso' : 'Ida'}
-                      {t.departureTime ? ` · ${fmtDate(t.departureTime, { day: 'numeric', month: 'short' })} ${fmtTime(t.departureTime)}` : ''}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Section>
-        )}
+        <TripServices data={data} />
 
         {/* Plan de pagos */}
         {(data.payments.length > 0 || data.downPayment > 0) && (

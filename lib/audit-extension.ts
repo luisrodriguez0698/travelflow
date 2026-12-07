@@ -27,7 +27,7 @@ const ALWAYS_IGNORE = ['id', 'tenantId', 'createdAt', 'updatedAt', 'createdBy', 
 const TRACKED: Record<string, TrackConfig> = {
   Client: { entity: () => 'clients' },
   // createdBy de una venta/cotizacion = agente asignado: su cambio si se registra
-  Booking: { entity: (r) => (r.type === 'QUOTATION' ? 'quotations' : 'sales'), ignore: ['packageId', 'departureId', 'shareViews', 'shareLastViewedAt'], mask: ['shareToken'], track: ['createdBy'] },
+  Booking: { entity: (r) => (r.type === 'QUOTATION' ? 'quotations' : 'sales'), ignore: ['packageId', 'departureId', 'shareViews', 'shareLastViewedAt', 'shareNotifiedAt', 'leadId'], mask: ['shareToken'], track: ['createdBy'] },
   PaymentPlan: {
     entity: () => 'sales',
     entityId: (r) => r.bookingId,
@@ -48,6 +48,8 @@ const TRACKED: Record<string, TrackConfig> = {
   AgentPaySetting: { entity: () => 'commissions', context: () => 'Configuración de agente' },
   SaleCommissionOverride: { entity: () => 'commissions', context: () => 'Ajuste de comisión de una venta' },
   CommissionPayout: { entity: () => 'commissions', context: () => 'Pago a agente' },
+  // La linea de tiempo del prospecto ya registra su actividad
+  Lead: { entity: () => 'leads', ignore: ['lastActivityAt', 'stageChangedAt'] },
   EventGuest: {
     entity: () => 'special_events',
     entityId: (r) => r.eventId,

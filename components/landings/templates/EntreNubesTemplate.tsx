@@ -489,21 +489,90 @@ export function EntreNubesTemplate({ tenant }: { tenant: TenantLandingData }) {
     }
   }, [quoteFechaIn, quoteFechaOut]);
 
-  const handleCotizar = useCallback(() => {
+  // ── Cotizar: primero nombre y WhatsApp (queda como prospecto en TravelFlow), luego WhatsApp ──
+  const [contactOpen, setContactOpen] = useState(false);
+  const [leadName, setLeadName] = useState('');
+  const [leadPhone, setLeadPhone] = useState('');
+  const [leadTrap, setLeadTrap] = useState(''); // trampa para bots (campo oculto)
+  const [leadSending, setLeadSending] = useState(false);
+  const [leadError, setLeadError] = useState('');
+
+  useEffect(() => {
+    try {
+      setLeadName(window.localStorage.getItem('tf-lead-name') ?? '');
+      setLeadPhone(window.localStorage.getItem('tf-lead-phone') ?? '');
+    } catch { /* sin almacenamiento */ }
+  }, []);
+
+  const buildQuoteMessage = useCallback((folio?: string | null, name?: string) => {
     const fmt = (d: string) => {
       if (!d) return '';
       const [y, m, day] = d.split('-');
       return `${day}/${m}/${y}`;
     };
-    const lines = ['Hola! Me interesa cotizar un viaje '];
+    const lines = [name ? `Hola! Soy ${name}, me interesa cotizar un viaje ` : 'Hola! Me interesa cotizar un viaje '];
     if (quoteDestino)  lines.push(`*Destino:* ${quoteDestino}`);
     if (quoteFechaIn)  lines.push(`*Llegada:* ${fmt(quoteFechaIn)}`);
     if (quoteFechaOut) lines.push(`*Salida:*  ${fmt(quoteFechaOut)}`);
     lines.push(`*Adultos:* ${quoteAdultos}`);
     lines.push(`*Niños:*   ${quoteNinos}`);
-    const msg = encodeURIComponent(lines.join('\n'));
-    window.open(`https://wa.me/+52${waPhone}?text=${msg}`, '_blank');
+    if (folio) lines.push(`*Folio:* ${folio}`);
+    return `https://wa.me/+52${waPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
   }, [quoteDestino, quoteFechaIn, quoteFechaOut, quoteAdultos, quoteNinos, waPhone]);
+
+  const handleCotizar = useCallback(() => {
+    setLeadError('');
+    setContactOpen(true);
+  }, []);
+
+  /** Guarda el prospecto y abre WhatsApp. Si el guardado falla, WhatsApp se abre igual. */
+  const sendQuote = useCallback(async (skip = false) => {
+    const name = leadName.trim();
+    const digits = leadPhone.replace(/\D/g, '');
+    if (!skip) {
+      if (name.length < 2) { setLeadError('Escribe tu nombre'); return; }
+      if (digits.length < 10) { setLeadError('Escribe tu WhatsApp a 10 dígitos'); return; }
+    }
+    // Ventana abierta en el clic (si se abre despues de esperar, el navegador la bloquea)
+    const win = window.open('', '_blank');
+    if (win) win.opener = null;
+    let folio: string | null = null;
+    if (!skip) {
+      setLeadSending(true);
+      try {
+        window.localStorage.setItem('tf-lead-name', name);
+        window.localStorage.setItem('tf-lead-phone', leadPhone);
+      } catch { /* sin almacenamiento */ }
+      try {
+        const ctrl = new AbortController();
+        const timer = window.setTimeout(() => ctrl.abort(), 5000);
+        const res = await fetch('/api/public/leads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            tenantId: tenant.id,
+            fullName: name,
+            phone: leadPhone,
+            destination: quoteDestino || null,
+            travelFrom: quoteFechaIn || null,
+            travelTo: quoteFechaOut || null,
+            adults: quoteAdultos,
+            children: quoteNinos,
+            website: leadTrap,
+          }),
+        });
+        window.clearTimeout(timer);
+        const data = await res.json().catch(() => ({}));
+        folio = data?.folio ?? null;
+      } catch { /* sin conexion o lento: igual se abre WhatsApp */ }
+      setLeadSending(false);
+    }
+    const url = buildQuoteMessage(folio, skip ? undefined : name);
+    if (win) win.location.href = url;
+    else window.location.href = url;
+    setContactOpen(false);
+  }, [leadName, leadPhone, leadTrap, tenant.id, quoteDestino, quoteFechaIn, quoteFechaOut, quoteAdultos, quoteNinos, buildQuoteMessage]);
 
   const toggleMenu = useCallback(() => {
     const opening = !menuOpen;
@@ -1991,6 +2060,54 @@ export function EntreNubesTemplate({ tenant }: { tenant: TenantLandingData }) {
       {/* ══════════════════════════════════════════════════════════════════════
           BOTÓN FLOTANTE + MODAL COTIZACIÓN — solo mobile / tablet (md:hidden)
           ══════════════════════════════════════════════════════════════════ */}
+
+      {/* Paso de contacto antes de WhatsApp */}
+      {contactOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={e => { if (e.target === e.currentTarget && !leadSending) setContactOpen(false); }}
+        >
+          <form
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden"
+            onSubmit={e => { e.preventDefault(); sendQuote(); }}
+          >
+            <div className="px-5 pt-5 pb-3 border-b border-gray-100 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-black text-[#0f2d5e] uppercase tracking-wide">¡Ya casi!</h2>
+                <p className="text-xs text-gray-500 mt-0.5">Déjanos tus datos para preparar tu cotización y te atendemos por WhatsApp.</p>
+              </div>
+              <button type="button" onClick={() => setContactOpen(false)} disabled={leadSending} aria-label="Cerrar"
+                className="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-gray-600 transition flex-shrink-0">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <label className="block">
+                <span className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1.5">Tu nombre</span>
+                <input value={leadName} onChange={e => setLeadName(e.target.value)} autoComplete="name" maxLength={120} autoFocus
+                  className="w-full rounded-xl border border-gray-200 px-3 py-3 text-sm text-[#0f2d5e] focus:border-[#0f2d5e] focus:outline-none" placeholder="Nombre y apellido" />
+              </label>
+              <label className="block">
+                <span className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1.5">Tu WhatsApp</span>
+                <input value={leadPhone} onChange={e => setLeadPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" maxLength={20}
+                  className="w-full rounded-xl border border-gray-200 px-3 py-3 text-sm text-[#0f2d5e] focus:border-[#0f2d5e] focus:outline-none" placeholder="10 dígitos" />
+              </label>
+              {/* Trampa para bots: oculta para las personas */}
+              <input value={leadTrap} onChange={e => setLeadTrap(e.target.value)} name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"
+                className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+              {leadError && <p className="text-xs font-semibold text-red-600">{leadError}</p>}
+              <button type="submit" disabled={leadSending}
+                className="w-full bg-[#25D366] hover:bg-[#1ebe5a] disabled:opacity-70 transition text-white font-black text-sm uppercase tracking-widest py-4 rounded-xl shadow-lg flex items-center justify-center gap-2">
+                {leadSending ? 'Enviando…' : 'Continuar a WhatsApp'}
+              </button>
+              <button type="button" onClick={() => sendQuote(true)} disabled={leadSending}
+                className="w-full text-center text-[11px] text-gray-400 hover:text-gray-600 underline-offset-2 hover:underline">
+                Prefiero escribir directo por WhatsApp
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Botón flotante */}
       <button

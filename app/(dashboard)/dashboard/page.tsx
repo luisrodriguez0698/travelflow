@@ -8,10 +8,15 @@ import { LiveRefresh } from '@/components/live-refresh';
 import { DashboardGreeting } from '@/components/dashboard/greeting';
 import { CockpitGauges, type CockpitData } from '@/components/dashboard/cockpit-gauges';
 import { getDashboardInsights } from '@/lib/dashboard-insights';
-import { getMonthCashFlow, getNetProfit, getRecontacts, getTodayTasks } from '@/lib/dashboard-today';
+import { getMonthCashFlow, getNetProfit, getRecontacts, getTodayTasks, type MessageContext } from '@/lib/dashboard-today';
+import { getTemplateBodies } from '@/lib/follow-ups';
+import { tenantPublicBase } from '@/lib/custom-domain';
+import { headers } from 'next/headers';
 import { MonthCashFlowCard, MonthPace, RecontactCard } from '@/components/dashboard/extras';
 import { DashboardSections, type DashboardSection } from '@/components/dashboard/dashboard-sections';
 import { TodayTasks } from '@/components/dashboard/today-tasks';
+import { OnboardingChecklist } from '@/components/dashboard/onboarding-checklist';
+import { getOnboarding } from '@/lib/onboarding';
 import { NetProfitCard } from '@/components/dashboard/net-profit';
 import { AgentRanking, CollectionForecast, PaymentMixCard, QuoteFunnelCard, TopDestinations } from '@/components/dashboard/insights';
 
@@ -148,7 +153,13 @@ export default async function DashboardPage() {
   // ─── Saludo: nombre y lo de hoy ───
   const todayKey = dayKey(now);
   const [me, departuresSoon] = await Promise.all([
-    prisma.user.findUnique({ where: { id: access.userId }, select: { name: true, tenant: { select: { name: true } } } }),
+    prisma.user.findUnique({
+      where: { id: access.userId },
+      select: {
+        name: true,
+        tenant: { select: { id: true, name: true, customDomain: true, customDomainVerifiedAt: true, googleReviewUrl: true, facebookReviewUrl: true } },
+      },
+    }),
     prisma.booking.findMany({
       where: {
         ...access.bookingScope,
@@ -180,7 +191,19 @@ export default async function DashboardPage() {
   const prevLastDay = new Date(prevCutoff.getTime() - 1);
   const prevLabel = `vs 1–${prevLastDay.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: TIME_ZONE }).replace('.', '')}`;
 
-  const [goals, dueThisMonth, insights, today, netProfit, recontacts, cashFlow] = await Promise.all([
+  // Datos para llenar los mensajes de WhatsApp (plantillas de la agencia)
+  const host = headers().get('host') ?? 'localhost';
+  const origin = `${headers().get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')}://${host}`;
+  const agencyName = me?.tenant.name ?? '';
+  const messageCtx: MessageContext = {
+    agencyName,
+    agentName: firstName ?? '',
+    publicBase: me ? await tenantPublicBase(me.tenant, origin) : origin,
+    reviewUrl: me?.tenant.googleReviewUrl || me?.tenant.facebookReviewUrl || null,
+    templates: await getTemplateBodies(access.tenantId),
+  };
+
+  const [goals, dueThisMonth, insights, today, netProfit, recontacts, cashFlow, onboarding] = await Promise.all([
     prisma.salesGoal.findMany({
       // Con "solo lo mio" se compara contra la meta propia; si no, la del equipo
       where: { tenantId: access.tenantId, month: cm, year: cy, ...(access.ownOnly && { userId: access.userId }) },
@@ -191,10 +214,11 @@ export default async function DashboardPage() {
       select: { amount: true, paidAmount: true },
     }),
     getDashboardInsights(access, monthStart, now),
-    getTodayTasks(access, me?.tenant.name ?? '', now),
+    getTodayTasks(access, messageCtx, now),
     getNetProfit(access, currentMonth, monthStart),
-    getRecontacts(access, me?.tenant.name ?? '', now),
+    getRecontacts(access, messageCtx, now),
     getMonthCashFlow(access, monthStart),
+    getOnboarding(access),
   ]);
   const goalAmount = goals.reduce((sum, g) => sum + g.goalAmount, 0);
   const due = dueThisMonth.reduce((sum, p) => sum + p.amount, 0);
@@ -260,6 +284,9 @@ export default async function DashboardPage() {
 
       {/* Tiempo real: si alguien vende o registra un abono, el Dashboard se actualiza solo */}
       <LiveRefresh entities={['sales', 'clients']} />
+
+      {/* Agencia nueva: pasos para dejarla lista (solo administradores) */}
+      {onboarding && <OnboardingChecklist steps={onboarding} tenantId={access.tenantId} />}
 
       {/* Lista de trabajo del dia: cobrar, pagar, dar seguimiento */}
       <div data-tour="dash-today">

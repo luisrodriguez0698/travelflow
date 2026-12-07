@@ -23,6 +23,7 @@ import { CreatorHistoryButton } from '@/components/record-history';
 import { Plus, Search, Pencil, Trash2, MapPin, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCan } from '@/hooks/use-can';
+import { useInitialQuery } from '@/hooks/use-initial-query';
 import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';
 import { SortableHead, SortSelect, type SortState } from '@/components/list-controls';
 import { PageSkeleton } from '@/components/skeletons';
@@ -60,6 +61,7 @@ export default function DestinationsPage() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  useInitialQuery(setSearch);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<Destination | null>(null);
   const [formData, setFormData] = useState({ name: '', description: '', seasonId: '' });

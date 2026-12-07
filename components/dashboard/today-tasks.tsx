@@ -3,13 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import gsap from 'gsap';
-import { AlertCircle, Building2, Check, ClipboardList, FileText, MessageCircle, PlaneTakeoff, Wallet } from 'lucide-react';
+import { AlertCircle, Building2, Check, ClipboardList, Eye, FileText, HandHeart, Luggage, MessageCircle, PlaneTakeoff, Star, UserPlus, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { TodayKind, TodayTask } from '@/lib/dashboard-today';
 
 // "Que hago hoy": lista de acciones del dia. Se pueden palomear (se recuerda en
-// este navegador solo por hoy) y cada una trae su boton de WhatsApp.
+// este navegador solo por hoy) y cada una trae su boton de WhatsApp con el
+// mensaje de la plantilla. Al enviarlo se registra el seguimiento (todos los
+// dispositivos lo ven como hecho y no se vuelve a sugerir).
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('es-MX')}`;
 const STORAGE_KEY = 'tf-today-done';
@@ -19,7 +21,12 @@ const KIND: Record<TodayKind, { icon: typeof AlertCircle; color: string; bg: str
   due: { icon: Wallet, color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
   supplier: { icon: Building2, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
   quote: { icon: FileText, color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-500/10' },
+  accepted: { icon: HandHeart, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/15' },
+  viewed: { icon: Eye, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
+  trip: { icon: Luggage, color: 'text-teal-600 dark:text-teal-400', bg: 'bg-teal-500/10' },
+  review: { icon: Star, color: 'text-yellow-600 dark:text-yellow-400', bg: 'bg-yellow-500/10' },
   departure: { icon: PlaneTakeoff, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  lead: { icon: UserPlus, color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-500/10' },
 };
 
 function readDone(): Set<string> {
@@ -46,8 +53,12 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
   const [done, setDone] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    setDone(readDone());
-  }, []);
+    // Lo que ya se envio hoy (desde cualquier dispositivo) cuenta como hecho
+    const d = readDone();
+    for (const t of tasks) if (t.sent) d.add(t.id);
+    setDone(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tasks.map((t) => `${t.id}:${t.sent}`).join('|')]);
 
   useEffect(() => {
     const el = root.current;
@@ -72,6 +83,23 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
     }
   };
 
+  /** Se abrio el WhatsApp: se palomea y se registra el seguimiento */
+  const sent = (t: TodayTask) => {
+    if (!done.has(t.id)) {
+      const next = new Set(done).add(t.id);
+      setDone(next);
+      saveDone(next, tasks.map((x) => x.id));
+    }
+    if (t.followUp && !t.sent) {
+      fetch('/api/follow-ups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(t.followUp),
+        keepalive: true,
+      }).catch(() => {});
+    }
+  };
+
   const doneCount = tasks.filter((t) => done.has(t.id)).length;
   const allDone = tasks.length > 0 && doneCount === tasks.length;
 
@@ -81,7 +109,7 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/15 text-lg">🎉</span>
         <div>
           <p className="text-sm font-semibold">Todo al día</p>
-          <p className="text-xs text-muted-foreground">Sin cobros atrasados, pagos a proveedores ni cotizaciones por vencer.</p>
+          <p className="text-xs text-muted-foreground">Sin cobros atrasados, pagos a proveedores ni seguimientos pendientes.</p>
         </div>
       </Card>
     );
@@ -142,6 +170,7 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
                     href={t.whatsapp}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => sent(t)}
                     title="Enviar WhatsApp"
                     aria-label="Enviar WhatsApp"
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm transition-transform hover:scale-110"

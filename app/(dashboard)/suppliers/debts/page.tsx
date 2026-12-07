@@ -69,6 +69,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton, RowsSkeleton } from '@/components/skeletons';
+import { EmptyState } from '@/components/empty-state';
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -899,10 +900,7 @@ export default function SupplierDebtsPage() {
         {/* Mobile/tablet: stacked cards (no horizontal scroll) */}
         <div className="lg:hidden divide-y divide-border">
           {suppliers.length === 0 ? (
-            <div className="text-center py-12">
-              <Truck className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">No hay proveedores con deudas pendientes</p>
-            </div>
+            <EmptyState icon={Truck} title="Sin deudas pendientes 🎉" description="No le debes nada a ningún proveedor. Aquí aparecerá lo que falte pagar de cada venta." />
           ) : (
             suppliers.map((supplier) => (
               <div key={supplier.id} className="p-4 space-y-2">
@@ -965,10 +963,7 @@ export default function SupplierDebtsPage() {
           <TableBody>
             {suppliers.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-12">
-                  <Truck className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                  <p className="text-muted-foreground">No hay proveedores con deudas pendientes</p>
-                </TableCell>
+                <TableCell colSpan={8}><EmptyState icon={Truck} title="Sin deudas pendientes 🎉" description="No le debes nada a ningún proveedor. Aquí aparecerá lo que falte pagar de cada venta." /></TableCell>
               </TableRow>
             ) : (
               suppliers.map((supplier) => (

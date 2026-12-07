@@ -30,24 +30,25 @@ import {
   Ticket,
   History,
   PartyPopper,
+  UserPlus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { useSidebar } from './sidebar-context';
 
-type MenuItem = {
+export type MenuItem = {
   title: string;
   icon: React.ElementType;
   href: string;
   module?: string; // sin modulo = visible para todos los roles
 };
 
-type MenuGroup = {
+export type MenuGroup = {
   label?: string;
   items: MenuItem[];
 };
 
-const menuGroups: MenuGroup[] = [
+export const menuGroups: MenuGroup[] = [
   {
     items: [
       { title: 'Dashboard', icon: LayoutDashboard, href: '/dashboard', module: 'dashboard' },
@@ -56,6 +57,7 @@ const menuGroups: MenuGroup[] = [
   {
     label: 'Comercial',
     items: [
+      { title: 'Prospectos', icon: UserPlus, href: '/leads', module: 'prospectos' },
       { title: 'Clientes', icon: Users, href: '/clients', module: 'clientes' },
       { title: 'Ventas', icon: ShoppingCart, href: '/sales', module: 'ventas' },
       { title: 'Metas', icon: Target, href: '/sales/goals', module: 'ventas' },

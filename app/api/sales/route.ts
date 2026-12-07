@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { linkBookingToLead } from '@/lib/leads';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { saleTotalFromItems, salePriceToStore } from '@/lib/booking-pricing';
 import { parsePaymentAmounts, planUpdateError, resolvePlanDates } from '@/lib/payment-plan';
@@ -341,6 +342,8 @@ export async function POST(request: NextRequest) {
       // ¿Con esta venta llego a su meta del mes? -> confeti
       if (agent.agentId) await checkGoalReached({ tenantId, sellerId: agent.agentId, saleDate: booking.saleDate, saleAmount: booking.totalPrice });
     }
+    // Venta hecha desde un prospecto: lo liga y lo pasa a "Vendido"
+    await linkBookingToLead(access, body.leadId, { id: booking.id, type: 'SALE', totalPrice: booking.totalPrice, clientId: booking.clientId });
     // Rifas con boletos automaticos por venta (opcional por rifa)
     await addAutoTicketsForSale({
       tenantId,

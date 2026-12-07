@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { linkBookingToLead } from '@/lib/leads';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { saleTotalFromItems, salePriceToStore } from '@/lib/booking-pricing';
 import { parsePaymentAmounts, planUpdateError, resolvePlanDates } from '@/lib/payment-plan';
@@ -263,6 +264,8 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    // Cotizacion hecha desde un prospecto: lo liga y lo pasa a "Cotizado"
+    await linkBookingToLead(access, body.leadId, { id: booking.id, type: 'QUOTATION', totalPrice: booking.totalPrice, clientId: booking.clientId });
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {

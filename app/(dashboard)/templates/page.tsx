@@ -22,6 +22,7 @@ import { TemplateItemsSummary, templateNetCost } from '@/components/template-act
 import type { PackageTemplateSummary } from '@/lib/package-template';
 import { CreatorHistoryButton } from '@/components/record-history';
 import { RowsSkeleton } from '@/components/skeletons';
+import { EmptyState } from '@/components/empty-state';
 
 const formatCurrency = (n: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
@@ -93,14 +94,17 @@ export default function TemplatesPage() {
           <RowsSkeleton rows={3} />
         </div>
       ) : templates.length === 0 ? (
-        <Card className="p-10 text-center">
-          <LayoutTemplate className="w-10 h-10 mx-auto mb-3 text-blue-500 opacity-40" />
-          <p className="font-medium">{search ? 'Sin resultados' : 'Aún no hay plantillas'}</p>
-          {!search && (
-            <p className="text-sm text-muted-foreground mt-1">
-              Crea una aquí o usa &quot;Guardar como plantilla&quot; al capturar una venta o cotización.
-            </p>
-          )}
+        <Card>
+          <EmptyState
+            icon={LayoutTemplate}
+            title={search ? 'Sin resultados' : 'Aún no hay plantillas'}
+            description={
+              search
+                ? `No hay plantillas que coincidan con "${search}".`
+                : 'Guarda tus paquetes más vendidos y cotiza en segundos. Crea una aquí o usa «Guardar como plantilla» al capturar una venta o cotización.'
+            }
+            action={search ? <Button variant="outline" onClick={() => setSearch('')}>Limpiar búsqueda</Button> : undefined}
+          />
         </Card>
       ) : (
         <div data-tour="page-list" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

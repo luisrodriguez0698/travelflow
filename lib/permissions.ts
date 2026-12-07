@@ -5,6 +5,7 @@ export const ALL_MODULES = [
   'temporadas',
   'ventas',
   'cotizaciones',
+  'prospectos',
   'proveedores',
   'bancos',
   'configuracion',
@@ -24,6 +25,7 @@ export const MODULE_LABELS: Record<ModulePermission, string> = {
   temporadas: 'Temporadas',
   ventas: 'Ventas',
   cotizaciones: 'Cotizaciones',
+  prospectos: 'Prospectos',
   proveedores: 'Proveedores',
   bancos: 'Bancos',
   configuracion: 'Configuración',
@@ -46,6 +48,7 @@ export const ROUTE_TO_MODULE: Record<string, ModulePermission> = {
   '/sales/goals': 'ventas',
   '/calendar': 'ventas',
   '/quotations': 'cotizaciones',
+  '/leads': 'prospectos',
   '/suppliers': 'proveedores',
   '/suppliers/debts': 'proveedores',
   '/banks': 'bancos',
@@ -71,6 +74,7 @@ export const DEFAULT_ROLES = [
       'dashboard:view',
       'ventas:view', 'ventas:create', 'ventas:edit', 'ventas:payments',
       'cotizaciones:view', 'cotizaciones:create', 'cotizaciones:edit', 'cotizaciones:delete',
+      'prospectos:view', 'prospectos:create', 'prospectos:edit',
       'clientes:view', 'clientes:create', 'clientes:edit',
       'destinos:view',
       'temporadas:view',
@@ -143,6 +147,8 @@ export const MODULE_ACTIONS: Record<ModulePermission, PermissionAction[]> = {
   // assign: elegir/cambiar el agente al que pertenece (por defecto, quien la crea)
   ventas: ['view', 'create', 'edit', 'delete', 'payments', 'assign'],
   cotizaciones: ['view', 'create', 'edit', 'delete', 'assign'],
+  // assign: ver TODOS los prospectos y asignarlos (sin el, solo los propios)
+  prospectos: ['view', 'create', 'edit', 'delete', 'assign'],
   proveedores: ['view', 'create', 'edit', 'delete', 'payments'],
   bancos: ['view', 'create', 'edit', 'delete'],
   configuracion: ['view', 'edit'],
@@ -163,6 +169,13 @@ export const PAYMENTS_LABEL: Partial<Record<ModulePermission, string>> = {
   proveedores: 'Registrar pagos a proveedores',
   gastos: 'Registrar el pago de un gasto fijo',
   comisiones: 'Pagar comisiones y sueldos',
+};
+
+/** Que significa "Asignar" en cada apartado (para la pantalla de roles). */
+export const ASSIGN_LABEL: Partial<Record<ModulePermission, string>> = {
+  ventas: 'Elegir o cambiar el agente',
+  cotizaciones: 'Elegir o cambiar el agente',
+  prospectos: 'Ver todos los prospectos y asignarlos',
 };
 
 /** Lo guardado en el rol -> conjunto efectivo para la sesion. */

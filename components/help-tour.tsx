@@ -5,7 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { driver, type DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { PlayCircle, Compass, BookOpen } from 'lucide-react';
+import { PlayCircle, Compass, BookOpen, Sparkles } from 'lucide-react';
+import { openWhatsNew } from './app-updates';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PlaneMascot } from './plane-mascot';
 import { Button } from './ui/button';
@@ -198,6 +199,10 @@ export function HelpMenu() {
         <DropdownMenuItem className="cursor-pointer" onClick={() => startTour(GENERAL_TOUR)}>
           <Compass className="mr-2 h-4 w-4 text-cyan-500" />
           <span>Recorrido general</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="cursor-pointer" onClick={openWhatsNew}>
+          <Sparkles className="mr-2 h-4 w-4 text-indigo-500" />
+          <span>Novedades</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground flex items-center gap-1.5">
