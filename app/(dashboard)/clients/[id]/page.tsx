@@ -9,9 +9,11 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { format, parseISO } from 'date-fns';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
-import { ArrowLeft, Save, Loader2, Trash2 } from 'lucide-react';
+import { Save, Loader2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { PageSkeleton } from '@/components/skeletons';
+import { BackButton, useCrumbLabel } from '@/components/nav-trail';
+import { EntityIcon } from '@/components/entity-link';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +35,8 @@ export default function EditClientPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
+  const [clientName, setClientName] = useState('');
+  useCrumbLabel(clientName || null);
   const [formData, setFormData] = useState({
     fullName: '',
     ine: '',
@@ -52,6 +56,7 @@ export default function EditClientPage() {
       const response = await fetch(`/api/clients/${clientId}`);
       if (!response.ok) throw new Error('Error al cargar cliente');
       const client = await response.json();
+      setClientName(client.fullName || '');
       setFormData({
         fullName: client.fullName || '',
         ine: client.ine || '',
@@ -128,13 +133,10 @@ export default function EditClientPage() {
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-4">
-          <Link href="/clients">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
+          <BackButton fallback="/clients" fallbackLabel="Clientes" />
           <div>
-            <h1 className="text-3xl font-bold text-foreground">
+            <h1 className="flex items-center gap-2 text-3xl font-bold text-foreground">
+              <EntityIcon kind="client" className="h-8 w-8 rounded-lg [&>svg]:h-4 [&>svg]:w-4" />
               Editar Cliente
             </h1>
             <p className="text-muted-foreground mt-1">

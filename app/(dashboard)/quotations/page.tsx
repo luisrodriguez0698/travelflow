@@ -45,6 +45,7 @@ import { SupplierAllocation, useSupplierDebts, type AllocationValue } from '@/co
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useLiveList } from '@/hooks/use-live-list';
+import { EntityLink } from '@/components/entity-link';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
 interface Season { id: string; name: string; color: string; }
@@ -804,14 +805,16 @@ export default function QuotationsPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <span className="font-mono text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                      <EntityLink kind="quote" id={q.id} showIcon className="font-mono text-xs text-violet-700 dark:text-violet-300">
                         {q.id.slice(-8).toUpperCase()}
-                      </span>
+                      </EntityLink>
                       <Badge variant={q.paymentType === 'CASH' ? 'default' : 'secondary'}>
                         {q.paymentType === 'CASH' ? 'Contado' : 'Crédito'}
                       </Badge>
                     </div>
-                    <p className="font-medium truncate">{q.client?.fullName}</p>
+                    <p className="font-medium truncate">
+                      {q.clientId ? <EntityLink kind="client" id={q.clientId}>{q.client?.fullName}</EntityLink> : q.client?.fullName}
+                    </p>
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       {q.destination?.name || '—'}
                       {q.destination?.season && (
@@ -873,14 +876,16 @@ export default function QuotationsPage() {
               {paginatedQuotations.map((q) => (
                 <TableRow key={q.id} className={live.isHighlighted(q.id) ? 'live-highlight' : undefined}>
                   <TableCell>
-                    <span className="font-mono text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                    <EntityLink kind="quote" id={q.id} showIcon className="font-mono text-xs text-violet-700 dark:text-violet-300">
                       {q.id.slice(-8).toUpperCase()}
-                    </span>
+                    </EntityLink>
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                     {q.createdAt ? format(new Date(q.createdAt), "d MMM yyyy", { locale: es }) : '—'}
                   </TableCell>
-                  <TableCell className="font-medium">{q.client?.fullName}</TableCell>
+                  <TableCell className="font-medium">
+                    {q.clientId ? <EntityLink kind="client" id={q.clientId}>{q.client?.fullName}</EntityLink> : q.client?.fullName}
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       {q.destination?.name || '—'}

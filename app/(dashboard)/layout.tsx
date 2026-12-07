@@ -11,6 +11,10 @@ import { RealtimeProvider } from '@/components/realtime-provider';
 import { Celebrations } from '@/components/celebrations';
 import { CommandPalette } from '@/components/command-palette';
 import { UpdateBanner, WhatsNew } from '@/components/app-updates';
+import { WhatsAppLinkHandler } from '@/components/whatsapp-link-handler';
+import { Breadcrumbs, NavTrailTracker } from '@/components/nav-trail';
+import { SalePeekHost } from '@/components/sale-peek';
+import { SectionTabs } from '@/components/section-tabs';
 
 export default async function DashboardLayout({
   children,
@@ -39,7 +43,13 @@ export default async function DashboardLayout({
         <DashboardContent>
           <Navbar />
           {/* pb: barra inferior (64px) + zona del gesto de inicio del iPhone */}
-          <main className="px-3 py-4 sm:p-4 lg:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6">{children}</main>
+          <main className="px-3 py-4 sm:p-4 lg:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6">
+            {/* Camino real que siguio la persona (Deudas › Bedsonline › Venta) */}
+            <Breadcrumbs />
+            {/* Pestañas de la seccion (Ventas · Torre de control · Metas...) */}
+            <SectionTabs />
+            {children}
+          </main>
         </DashboardContent>
         <BottomNav />
         {/* Confeti y felicitaciones en vivo (metas alcanzadas) */}
@@ -48,6 +58,13 @@ export default async function DashboardLayout({
         <CommandPalette />
         {/* Aviso de version nueva y "¿Qué hay de nuevo?" */}
         <UpdateBanner />
+        {/* Links de WhatsApp: WhatsApp Web en computadora (emojis correctos) */}
+        <WhatsAppLinkHandler />
+        {/* Vistazo rapido de una venta (panel lateral) */}
+        <SalePeekHost />
+        <Suspense fallback={null}>
+          <NavTrailTracker />
+        </Suspense>
         <Suspense fallback={null}>
           <WhatsNew />
         </Suspense>

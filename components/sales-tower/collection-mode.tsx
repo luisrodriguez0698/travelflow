@@ -15,6 +15,7 @@ import {
 import { whatsappTo } from '@/components/client-link-dialog';
 import { cn } from '@/lib/utils';
 import { STATUS_META, longDate, money, prefersReducedMotion, whenLabel, type TowerSale } from './types';
+import { openWhatsApp } from '@/lib/whatsapp-open';
 
 // Modo cobranza: los clientes atrasados o con pago cercano, uno por uno, como
 // tarjetas. Recordar (WhatsApp), Ya pago (abre la venta para registrar el abono)
@@ -86,7 +87,7 @@ export function CollectionMode({ open, onOpenChange, sales }: { open: boolean; o
     (action: Action) => {
       if (!current || busy.current) return;
       busy.current = true;
-      if (action === 'remind' && current.phone) window.open(whatsappTo(current.phone, reminderText(current)), '_blank', 'noopener,noreferrer');
+      if (action === 'remind' && current.phone) openWhatsApp(whatsappTo(current.phone, reminderText(current)));
       if (action === 'paid') window.open(`/sales/${current.id}`, '_blank', 'noopener,noreferrer');
       setDone((d) => ({ ...d, [action]: [...d[action], current] }));
 

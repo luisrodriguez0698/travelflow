@@ -66,6 +66,7 @@ import {
   waLink,
   type LeadAgent,
 } from './shared';
+import { openWhatsApp } from '@/lib/whatsapp-open';
 
 const ACTIVITY_ICON: Record<LeadActivityType, { icon: typeof Phone; cls: string }> = {
   CREATED: { icon: UserPlus, cls: 'bg-sky-500/15 text-sky-600' },
@@ -251,7 +252,7 @@ export function LeadDetailSheet({
     if (!lead) return;
     const url = waLink(lead.phone, fill(key, waVars));
     if (!url) return;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    openWhatsApp(url);
     if (!canEdit) return;
     // Los de cotizacion se registran en la cotizacion (asi el Dashboard no lo vuelve a sugerir)
     const refId = key.startsWith('QUOTE_') && quote && canQuote ? quote.id : lead.id;

@@ -16,6 +16,7 @@ import { uploadAvatar } from '@/lib/avatar-upload';
 import { InstallAppCard } from '@/components/install-app-card';
 import { PushNotificationsToggle } from '@/components/push-notifications-toggle';
 import { NotificationSoundToggle } from '@/components/notification-sound-toggle';
+import { WhatsAppModeToggle } from '@/components/whatsapp-mode-toggle';
 
 interface Profile {
   id: string;
@@ -482,6 +483,7 @@ export default function ProfilePage() {
           <InstallAppCard />
           <PushNotificationsToggle />
           <NotificationSoundToggle />
+          <WhatsAppModeToggle />
         </div>
       </Card>
     </div>

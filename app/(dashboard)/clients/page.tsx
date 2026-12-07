@@ -44,6 +44,7 @@ import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useLiveList } from '@/hooks/use-live-list';
+import { EntityLink } from '@/components/entity-link';
 
 interface Client {
   id: string;
@@ -462,7 +463,9 @@ export default function ClientsPage() {
               <div key={client.id} className={`p-4 space-y-2 ${live.isHighlighted(client.id) ? 'live-highlight' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-medium truncate">{client.fullName}</p>
+                    <p className="font-medium truncate">
+                      <EntityLink kind="client" id={client.id} showIcon>{client.fullName}</EntityLink>
+                    </p>
                     <p className="text-sm text-muted-foreground">{client.phone || '-'}</p>
                   </div>
                   <CreatorHistoryButton entity="clients" entityId={client.id} creatorName={client.creatorName} size="sm" />
@@ -509,7 +512,9 @@ export default function ClientsPage() {
               {paginatedClients.length > 0 ? (
                 paginatedClients.map((client) => (
                   <TableRow key={client.id} className={live.isHighlighted(client.id) ? 'live-highlight' : undefined}>
-                    <TableCell className="font-medium">{client.fullName}</TableCell>
+                    <TableCell className="font-medium">
+                      <EntityLink kind="client" id={client.id} showIcon>{client.fullName}</EntityLink>
+                    </TableCell>
                     <TableCell>{client.phone || '-'}</TableCell>
                     <TableCell className="hidden md:table-cell">{client.email || '-'}</TableCell>
                     <TableCell className="hidden lg:table-cell">{client.ine || client.passport || '-'}</TableCell>

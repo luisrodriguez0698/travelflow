@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, NextFetchEvent } from 'next/server';
 import { withAuth } from 'next-auth/middleware';
 import { getToken } from 'next-auth/jwt';
-import { moduleForPath, firstAllowedPath, can } from '@/lib/permissions';
+import { moduleForPath, can } from '@/lib/permissions';
 
 // ─── Dominio principal del SaaS ─────────────────────────────────────────────
 // Configura NEXT_PUBLIC_APP_HOSTNAME en Railway con el hostname real,
@@ -119,24 +119,23 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
 
   // ── 4. Permiso por pagina: sin el modulo del rol, redirige a una pagina permitida.
   // (Las APIs validan por su cuenta y responden 403; aqui solo paginas.)
+  // Los permisos de la cookie pueden ser viejos (rol editado, modulo nuevo): antes
+  // de negar se pasa por /session-refresh, que los relee de la base de datos y
+  // decide con los actuales.
   if (!pathname.startsWith('/api/')) {
     const requiredModule = moduleForPath(pathname);
     if (requiredModule) {
       const token = await getToken({ req });
       const permissions = token?.permissions as string[] | undefined;
       if (Array.isArray(permissions)) {
-        if (!permissions.includes(requiredModule)) {
-          const url = req.nextUrl.clone();
-          url.pathname = firstAllowedPath(permissions);
-          url.search = '';
-          return NextResponse.redirect(url);
-        }
         // Formularios: /<seccion>/new exige crear; /<seccion>/<id>/edit exige editar
         const action = /\/new$/.test(pathname) ? 'create' : /\/edit$/.test(pathname) ? 'edit' : null;
-        if (action && !can(permissions, requiredModule, action)) {
+        const denied = !permissions.includes(requiredModule) || (action !== null && !can(permissions, requiredModule, action));
+        if (denied) {
           const url = req.nextUrl.clone();
-          url.pathname = pathname.replace(/\/(?:new|[^/]+\/edit)$/, '') || '/dashboard';
+          url.pathname = '/session-refresh';
           url.search = '';
+          url.searchParams.set('to', `${pathname}${req.nextUrl.search}`);
           return NextResponse.redirect(url);
         }
       }

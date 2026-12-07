@@ -1,3 +1,5 @@
+import { menuGroups } from './navigation';
+
 // Guias paso a paso (driver.js). Cada paso apunta a un elemento marcado con
 // data-tour="<element>". Si el elemento no existe o no esta visible (sin
 // permiso, version movil, lista vacia) el paso se omite automaticamente.
@@ -14,10 +16,22 @@ export interface TourDef {
   title: string;
   /** Pagina donde corre el tour. */
   path: string;
+  /** Tambien corre en estas paginas (p. ej. el detalle de cualquier venta). */
+  match?: RegExp;
+  /** false = solo como "Guía de esta sección" (no en la lista de guías). */
+  listed?: boolean;
   /** Permiso necesario para ver la pagina (sin permiso, no se ofrece). */
   module?: string;
   steps: TourStep[];
 }
+
+// Grupos del menu (se arman de lib/navigation: si el menu cambia, Pilo tambien)
+const MENU_STEPS: TourStep[] = menuGroups
+  .filter((g) => g.label && g.description)
+  .map((g) => ({ element: `nav-group-${g.label}`, title: g.label!, description: g.description! }));
+
+const NAV_TIPS =
+  'Así te orientas:<br>• Los apartados con varias páginas muestran <b>pestañas</b> arriba (p. ej. Ventas · Torre de control · Metas).<br>• Arriba ves el <b>camino</b> que seguiste (Deudas › Proveedor › Venta) y la flecha ← te <b>regresa a donde estabas</b>.<br>• Cada cosa tiene su color: <b>venta azul</b>, <b>cotización morada</b>, <b>cliente verde</b>, <b>proveedor naranja</b>. Pasa el mouse por un nombre o folio para ver su <b>tarjeta</b>.<br>• ¿No encuentras algo? <b>Ctrl+K</b> y escribe.';
 
 const historyTip =
   'El círculo con iniciales es <b>quién lo creó</b>. Haz clic en él para ver el <b>historial</b>: quién lo modificó, qué cambió y cuándo.';
@@ -32,25 +46,10 @@ export const GENERAL_TOUR: TourDef = {
       description:
         'Te mostramos en un minuto dónde está cada cosa. Puedes salir cuando quieras con <b>Esc</b> y repetirlo desde el botón <b>?</b> de arriba.',
     },
+    ...MENU_STEPS,
     {
-      element: 'nav-group-Comercial',
-      title: 'Comercial',
-      description: 'Tu día a día: <b>clientes</b>, <b>ventas</b>, <b>metas</b>, <b>cotizaciones</b> y <b>plantillas</b> de paquetes.',
-    },
-    {
-      element: 'nav-group-Catálogo',
-      title: 'Catálogo',
-      description: 'Lo que vendes: <b>destinos</b>, <b>hoteles</b>, <b>servicios</b> (vuelos, tours, transporte) y <b>temporadas</b>. Se captura una vez y se reutiliza.',
-    },
-    {
-      element: 'nav-group-Finanzas',
-      title: 'Finanzas',
-      description: '<b>Proveedores</b>, lo que les <b>debes</b> por cada venta, tus <b>cuentas bancarias</b>, los <b>gastos fijos</b> y las <b>comisiones</b> y sueldos de tu equipo.',
-    },
-    {
-      element: 'nav-group-Administración',
-      title: 'Administración',
-      description: '<b>Usuarios</b> y permisos, la <b>bitácora</b> de cambios y la <b>configuración</b> de tu agencia.',
+      title: 'Nunca te pierdes 🧭',
+      description: NAV_TIPS,
     },
     { element: 'dash-metrics', title: 'Indicadores', description: 'Ventas del mes, clientes activos y pagos por cobrar de un vistazo.' },
     {
@@ -85,10 +84,37 @@ export const GENERAL_TOUR: TourDef = {
   ],
 };
 
+/** Para quien ya conoce el sistema: como moverse con el menu nuevo. */
+export const NAV_TOUR: TourDef = {
+  id: 'nav',
+  title: 'Cómo moverte por TravelFlow',
+  path: '/dashboard',
+  listed: false,
+  steps: [
+    {
+      title: 'El menú ahora va por tareas ✈️',
+      description: 'Lo agrupamos por <b>lo que quieres hacer</b> y quedó más corto. Nada se borró: algunas páginas ahora son <b>pestañas</b> dentro de su apartado.',
+    },
+    ...MENU_STEPS,
+    {
+      title: '¿Dónde quedó…?',
+      description:
+        '<b>Metas, Torre de control, Márgenes y Calendario</b> → pestañas de <b>Ventas</b>.<br><b>Plantillas</b> → pestaña de <b>Cotizaciones</b>.<br><b>Deudas</b> → <b>Proveedores › Lo que debo</b>.<br><b>Destinos, Hoteles, Servicios y Temporadas</b> → <b>Catálogo</b>.<br><b>Rifas y Eventos</b> → <b>Rifas y eventos</b>.<br><b>Usuarios y Bitácora</b> → <b>Equipo</b>.',
+    },
+    { title: 'Nunca te pierdes 🧭', description: NAV_TIPS },
+    {
+      element: 'navbar-search',
+      title: 'Atajo: Ctrl+K',
+      description: 'Escribe el nombre de una página, un cliente o un folio y llegas directo. También desde Pilo › <b>¿Dónde está…?</b>',
+    },
+    { element: 'navbar-help', title: 'Pilo te guía', description: 'En cada pantalla, <b>Guía de esta sección</b> te explica cómo usarla.' },
+  ],
+};
+
 export const SECTION_TOURS: TourDef[] = [
   {
     id: 'dashboard',
-    title: 'Dashboard',
+    title: 'Inicio (Dashboard)',
     path: '/dashboard',
     module: 'dashboard',
     steps: [
@@ -142,7 +168,56 @@ export const SECTION_TOURS: TourDef[] = [
       {
         element: 'page-list',
         title: 'Tus ventas',
-        description: `Con 👁 ves el detalle y registras abonos; con ✏️ la editas. ${historyTip}`,
+        description: `Con 👁 entras a la venta (cobros, proveedores, documentos); con ✏️ la editas. Pasa el mouse por el <b>folio</b> o el <b>cliente</b> para ver su tarjeta sin abrir nada. ${historyTip}`,
+      },
+      {
+        element: 'section-tabs',
+        title: 'Todo lo de ventas',
+        description: '<b>Torre de control</b> para cobrar, <b>Metas</b> del equipo, <b>Márgenes</b> y el <b>Calendario</b> de salidas, en pestañas.',
+      },
+    ],
+  },
+  {
+    id: 'sale-detail',
+    title: 'Detalle de una venta',
+    path: '/sales',
+    match: /^\/sales\/(?!new$|goals$|margins$|tower$)[^/]+$/,
+    listed: false,
+    module: 'ventas',
+    steps: [
+      {
+        element: 'sale-header',
+        title: 'La venta, todo en un lugar',
+        description: 'Arriba: de quién es, a dónde viaja, si ya está <b>liquidada</b> y quién la vendió. Desde aquí la <b>editas</b>, mandas el <b>link al cliente</b> o descargas su <b>estado de cuenta</b>.',
+      },
+      {
+        element: 'breadcrumbs',
+        title: 'De dónde vienes',
+        description: 'El camino que seguiste para llegar. Toca cualquier paso, o la flecha ←, para <b>regresar a donde estabas</b>.',
+      },
+      {
+        element: 'sale-related',
+        title: 'Relacionado',
+        description: 'A un clic: el <b>cliente</b>, el <b>prospecto</b> de donde salió, su <b>WhatsApp</b>, el <b>saldo</b> y lo que <b>debes a proveedores</b>.',
+      },
+      {
+        element: 'sale-tabs',
+        title: 'Pestañas',
+        description:
+          '<b>Resumen</b>: el viaje y cómo va el dinero.<br><b>Cobros</b>: plan de pagos y <b>Abonar</b>.<br><b>Proveedores</b>: cuánto le debes a cada uno y <b>Pagar</b> ahí mismo.<br><b>Documentos</b>: PDF, link y reservaciones.<br><b>Historial</b>: quién cambió qué.',
+      },
+    ],
+  },
+  {
+    id: 'calendar',
+    title: 'Calendario',
+    path: '/calendar',
+    module: 'ventas',
+    steps: [
+      { title: 'Calendario de viajes', description: 'Las salidas y regresos de tus clientes, por mes, semana o día.' },
+      {
+        title: 'Vistazo rápido',
+        description: 'Toca un viaje y se abre su <b>panel a la derecha</b>: cliente, saldo, proveedores y botones para pagar o abrir la venta, <b>sin salir del calendario</b>.',
       },
     ],
   },
@@ -189,6 +264,7 @@ export const SECTION_TOURS: TourDef[] = [
         description:
           'Abre una cotización y presiona <b>Link para el cliente</b>: se la mandas por WhatsApp como una página con fotos, precio y plan de pagos (nunca muestra costos). Te avisamos cuando la abre y si presiona <b>Quiero apartar</b>.',
       },
+      { element: 'section-tabs', title: 'Plantillas', description: 'Tus paquetes armados están en la pestaña <b>Plantillas</b>, junto a tus cotizaciones.' },
     ],
   },
   {
@@ -211,7 +287,11 @@ export const SECTION_TOURS: TourDef[] = [
     steps: [
       { element: 'page-action', title: 'Nuevo cliente', description: 'Registra nombre, teléfono, correo y documentos (INE, pasaporte, CURP).' },
       { element: 'page-filters', title: 'Buscar', description: 'Por nombre, correo o teléfono.' },
-      { element: 'page-list', title: 'Tus clientes', description: `Entra a un cliente para ver todas sus ventas. ${historyTip}` },
+      {
+        element: 'page-list',
+        title: 'Tus clientes',
+        description: `Pasa el mouse por un nombre: verás cuánto ha comprado, cuánto debe y su próximo viaje. Clic para entrar. ${historyTip}`,
+      },
     ],
   },
   {
@@ -437,6 +517,15 @@ export const SECTION_TOURS: TourDef[] = [
         title: 'Por proveedor',
         description: 'Entra a un proveedor para ver la deuda <b>por venta</b> y registrar pagos desde tus cuentas bancarias.',
       },
+      {
+        title: 'Ver la venta sin salir',
+        description: 'Dentro de un proveedor, el <b>ojo 👁</b> o el <b>folio</b> abren la venta en un <b>panel a la derecha</b>: cliente, saldo y proveedores. Si entras a la venta completa, la flecha ← te regresa a este proveedor.',
+      },
+      {
+        title: 'También desde la venta',
+        description: 'En cada venta, la pestaña <b>Proveedores</b> tiene el mismo botón <b>Pagar</b>. Paga desde donde te quede más cómodo: se registra igual.',
+      },
+      { element: 'section-tabs', title: 'Directorio', description: 'Los datos de contacto de tus proveedores están en la pestaña <b>Directorio</b>.' },
     ],
   },
   {
@@ -512,9 +601,12 @@ export const SECTION_TOURS: TourDef[] = [
   },
 ];
 
-export const ALL_TOURS = [GENERAL_TOUR, ...SECTION_TOURS];
+export const ALL_TOURS = [GENERAL_TOUR, NAV_TOUR, ...SECTION_TOURS];
+
+/** ¿Este tour corre en esta pagina? */
+export const tourRunsOn = (tour: TourDef, pathname: string) => tour.path === pathname || !!tour.match?.test(pathname);
 
 /** Tour de la pagina actual. */
 export function tourForPath(pathname: string): TourDef | undefined {
-  return SECTION_TOURS.find((t) => t.path === pathname);
+  return SECTION_TOURS.find((t) => t.path === pathname) ?? SECTION_TOURS.find((t) => t.match?.test(pathname));
 }

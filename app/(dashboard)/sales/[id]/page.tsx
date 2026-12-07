@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -26,7 +26,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  ArrowLeft,
   FileText,
   Plus,
   Loader2,
@@ -44,6 +43,16 @@ import {
   Package,
   TrendingUp,
   Info,
+  ShoppingCart,
+  Pencil,
+  MessageCircle,
+  UserPlus,
+  Wallet,
+  LayoutGrid,
+  FolderOpen,
+  History as HistoryIcon,
+  ArrowRight,
+  Link2,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import Link from 'next/link';
@@ -63,10 +72,15 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { PaymentMethodSelect } from '@/components/payment-method-select';
 import { DEFAULT_PAYMENT_METHOD, paymentMethodLabel } from '@/lib/payment-methods';
 import { frequencyLabel } from '@/lib/payment-plan';
-import { HistoryButton } from '@/components/record-history';
+import { RecordHistoryPanel } from '@/components/record-history';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SaleSuppliers, useSaleSuppliers } from '@/components/sale-suppliers';
+import { whatsappUrl } from '@/lib/message-templates';
+import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
 import { ItemPriceBlock, ItemPriceCells, ItemPriceHeads } from '@/components/item-price';
 import { PageSkeleton } from '@/components/skeletons';
+import { BackButton, useCrumbLabel } from '@/components/nav-trail';
 
 interface PaymentPlan {
   id: string;
@@ -137,6 +151,8 @@ interface BookingItem {
 
 interface Sale {
   id: string;
+  clientId?: string;
+  leadId?: string | null;
   initialPayment?: InitialPaymentInfo;
   /** Dinero real del expediente: cobrado al cliente, pagado a proveedores y lo que queda */
   cashFlow?: { clientPaid: number; supplierPaid: number; available: number };
@@ -191,6 +207,11 @@ interface Sale {
   paymentFrequency?: string;
 }
 
+// Pestañas de la venta: todo lo de la venta en un solo lugar
+const SALE_TABS = ['resumen', 'cobros', 'proveedores', 'documentos', 'historial'] as const;
+type SaleTab = (typeof SALE_TABS)[number];
+const isSaleTab = (v: string): v is SaleTab => (SALE_TABS as readonly string[]).includes(v);
+
 export default function SaleDetailPage() {
   const can = useCan();
   const params = useParams();
@@ -222,13 +243,50 @@ export default function SaleDetailPage() {
   const [deadlineValue, setDeadlineValue] = useState<Date | undefined>(undefined);
   const [savingDeadline, setSavingDeadline] = useState(false);
 
+  useCrumbLabel(sale ? `Venta ${sale.id.slice(-8).toUpperCase()}` : null);
+
+  // Pestaña activa en el #hash: se puede compartir o abrir directo (#cobros, #proveedores...)
+  const [tab, setTab] = useState<SaleTab>('resumen');
   useEffect(() => {
-    fetchSale();
+    const fromHash = () => {
+      const h = window.location.hash.slice(1);
+      const t = h === 'pagos' ? 'cobros' : h;
+      if (isSaleTab(t)) setTab(t);
+    };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+  }, []);
+  const changeTab = (value: string) => {
+    if (!isSaleTab(value)) return;
+    setTab(value);
+    // Conserva el estado del router de Next; solo cambia el #
+    window.history.replaceState(window.history.state, '', `#${value}`);
+  };
+
+  // Desde el vistazo rapido ("Registrar abono"): baja al plan de pagos ya cargado
+  const saleLoaded = !!sale;
+  useEffect(() => {
+    if (!saleLoaded || window.location.hash !== '#pagos') return;
+    const t = setTimeout(() => document.getElementById('pagos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    return () => clearTimeout(t);
+  }, [saleLoaded]);
+
+  const loadAccounts = useCallback(() => {
     fetch('/api/bank-accounts?all=true')
       .then((r) => r.json())
       .then((d) => setBankAccounts(Array.isArray(d) ? d : []))
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetchSale();
+    loadAccounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  // Proveedores de la venta (pestaña e insignia): se recargan con la venta
+  const suppliersState = useSaleSuppliers(id, sale);
 
   const fetchSale = async () => {
     setLoading(true);
@@ -425,7 +483,7 @@ export default function SaleDetailPage() {
     return <Badge variant={variants[status] || 'secondary'}>{labels[status] || status}</Badge>;
   };
 
-  if (loading) {
+  if (loading && !sale) {
     return (
       <PageSkeleton variant="detail" />
     );
@@ -442,639 +500,882 @@ export default function SaleDetailPage() {
     );
   }
 
+  const folio = sale.id.slice(-8).toUpperCase();
+  const settled = isCash || remaining <= 0.01;
+  const now = Date.now();
+  const overduePayments = isCash
+    ? 0
+    : (sale.payments ?? []).filter((p) => p.amount - (p.paidAmount || 0) > 0.01 && new Date(p.dueDate).getTime() < now).length;
+  const supplierRows = suppliersState.data?.suppliers ?? [];
+  const supplierPending = supplierRows.reduce((sum, r) => sum + r.pending, 0);
+  const statusPill =
+    sale.status === 'CANCELLED'
+      ? { label: 'Cancelada', cls: 'bg-red-500/15 text-red-700 dark:text-red-300' }
+      : settled
+        ? { label: 'Liquidada', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' }
+        : { label: 'Por cobrar', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300' };
+  const clientWa = sale.client?.phone ? whatsappUrl(sale.client.phone, `Hola ${sale.client.fullName.split(/\s+/)[0]}, `) : null;
+  const reservations = [
+    ...(sale.reservationNumber ? [{ label: 'Reservación general', value: sale.reservationNumber }] : []),
+    ...(sale.items ?? [])
+      .filter((i) => i.reservationNumber)
+      .map((i) => ({
+        label: i.type === 'HOTEL' ? i.hotel?.name || 'Hotel' : i.type === 'FLIGHT' ? `Vuelo ${i.airline ?? ''} ${i.flightNumber ?? ''}`.trim() : i.tourName || i.description || 'Servicio',
+        value: i.reservationNumber!,
+      })),
+  ];
+  const money = (n: number) => `$${n.toLocaleString('es-MX')}`;
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="flex items-center space-x-4">
-          <Link href="/sales">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold">Detalle de Venta</h1>
-            <div className="flex items-center gap-3 mt-1">
-              <p className="text-muted-foreground">
-                Folio: {sale.id.slice(-8).toUpperCase()}
-              </p>
-              {sale.creatorName && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-white text-[10px] font-semibold">
-                    {sale.creatorName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)}
-                  </span>
-                  Agente: {sale.creatorName}
+    <div className="space-y-5">
+      {/* Encabezado: de quien es la venta, a donde y en que va */}
+      <div data-tour="sale-header" className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <BackButton fallback="/sales" fallbackLabel="Ventas" className="mt-1 shrink-0" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-500/15 text-blue-600">
+                <ShoppingCart className="h-3.5 w-3.5" />
+              </span>
+              <span>
+                Venta <span className="font-mono">{folio}</span>
+              </span>
+              <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', statusPill.cls)}>{statusPill.label}</span>
+            </div>
+            <h1 className="mt-1 truncate text-2xl font-bold sm:text-3xl">{sale.client?.fullName || 'Venta'}</h1>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              {sale.destination?.name && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5" /> {sale.destination.name}
                 </span>
               )}
-              <HistoryButton entity="sales" entityId={sale.id} title={`Folio ${sale.id.slice(-8).toUpperCase()}`} />
-            </div>
+              {sale.departureDate && (
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5" /> {formatDate(sale.departureDate)}
+                  {sale.returnDate ? ` – ${formatDate(sale.returnDate)}` : ''}
+                </span>
+              )}
+              {sale.creatorName && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-[10px] font-semibold text-white">
+                    {sale.creatorName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)}
+                  </span>
+                  {sale.creatorName}
+                </span>
+              )}
+            </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 sm:justify-end">
           <ClientLinkButton saleId={sale.id} />
-          <Button
-            onClick={handleDownloadReceipt}
-            disabled={generatingPdf}
-            variant="gradient"
-          >
-            {generatingPdf ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <Download className="w-4 h-4 mr-2" />
-            )}
-            Descargar Estado de Cuenta
+          {can('ventas', 'edit') && (
+            <Button asChild variant="outline">
+              <Link href={`/sales/${sale.id}/edit`}>
+                <Pencil className="mr-2 h-4 w-4" />
+                Editar
+              </Link>
+            </Button>
+          )}
+          <Button onClick={handleDownloadReceipt} disabled={generatingPdf} variant="gradient">
+            {generatingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+            Estado de cuenta
           </Button>
         </div>
       </div>
 
-      {/* Client & Trip Info */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <User className="w-5 h-5 text-blue-500" />
-            <h3 className="text-lg font-semibold">Cliente</h3>
-          </div>
-          <div className="space-y-3">
-            <div>
-              <p className="text-sm text-muted-foreground">Nombre</p>
-              <p className="font-medium">{sale.client?.fullName}</p>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">Teléfono</p>
-                <p className="font-medium">{sale.client?.phone}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Email</p>
-                <p className="font-medium">{sale.client?.email || '-'}</p>
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <MapPin className="w-5 h-5 text-green-500" />
-            <h3 className="text-lg font-semibold">Viaje</h3>
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <p className="font-medium">{sale.destination?.name}</p>
-              {sale.destination?.season && (
-                <span
-                  className="inline-block w-3 h-3 rounded-full"
-                  style={{ backgroundColor: sale.destination.season.color }}
-                  title={sale.destination.season.name}
-                />
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">Salida</p>
-                <p className="font-medium">{sale.departureDate ? formatDate(sale.departureDate) : '—'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Regreso</p>
-                <p className="font-medium">{sale.returnDate ? formatDate(sale.returnDate) : '—'}</p>
-              </div>
-            </div>
-            {sale.destination?.season && (
-              <div>
-                <p className="text-sm text-muted-foreground">Temporada</p>
-                <p className="font-medium">{sale.destination.season.name}</p>
-              </div>
+      {/* Relacionado: todo lo de esta venta a un clic */}
+      <div data-tour="sale-related" className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Relacionado</span>
+        {sale.client?.id && can('clientes') && (
+          <RelatedChip href={`/clients/${sale.client.id}`} icon={User}>
+            Cliente
+          </RelatedChip>
+        )}
+        {sale.leadId && can('prospectos') && (
+          <RelatedChip href={`/leads?id=${sale.leadId}`} icon={UserPlus}>
+            Prospecto
+          </RelatedChip>
+        )}
+        {clientWa && (
+          <a
+            href={clientWa}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium hover:bg-emerald-500/10 hover:text-emerald-700"
+          >
+            <MessageCircle className="h-3.5 w-3.5 text-emerald-600" /> WhatsApp
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={() => changeTab('cobros')}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium hover:bg-muted',
+            overduePayments > 0 && 'border-red-500/40 text-red-700 dark:text-red-300'
+          )}
+        >
+          <Wallet className="h-3.5 w-3.5" />
+          {settled ? 'Liquidada' : overduePayments > 0 ? `Saldo ${money(remaining)} · ${overduePayments} vencido${overduePayments === 1 ? '' : 's'}` : `Saldo ${money(remaining)}`}
+        </button>
+        {supplierRows.length > 0 && (
+          <button
+            type="button"
+            onClick={() => changeTab('proveedores')}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium hover:bg-muted',
+              supplierPending > 0.01 && 'border-orange-500/40 text-orange-700 dark:text-orange-300'
             )}
-          </div>
-        </Card>
+          >
+            <Truck className="h-3.5 w-3.5" />
+            {supplierPending > 0.01 ? `Proveedores: debes ${money(supplierPending)}` : 'Proveedores pagados'}
+          </button>
+        )}
       </div>
 
-      {/* Supplier Info */}
-      {sale.supplier && (
-        <Card className="p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Truck className="w-5 h-5 text-orange-500" />
-            <h3 className="text-lg font-semibold">Proveedor</h3>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Nombre</p>
-              <p className="font-medium">{sale.supplier.name}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Tipo de Servicio</p>
-              <Badge variant="secondary">{sale.supplier.serviceType}</Badge>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Teléfono</p>
-              <p className="font-medium">{sale.supplier.phone}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Fecha Limite</p>
-              {editingDeadline ? (
-                <div className="flex items-center gap-2">
-                  <DatePicker
-                    value={deadlineValue}
-                    onChange={(date) => setDeadlineValue(date)}
-                  />
-                  <Button size="sm" variant="ghost" onClick={handleSaveDeadline} disabled={savingDeadline}>
-                    {savingDeadline ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 text-green-600" />}
-                  </Button>
-                </div>
-              ) : (
-                <p
-                  className="font-medium cursor-pointer hover:text-blue-600 flex items-center gap-1"
-                  onClick={() => {
-                    setDeadlineValue(sale.supplierDeadline ? new Date(sale.supplierDeadline) : undefined);
-                    setEditingDeadline(true);
-                  }}
-                >
-                  <CalendarClock className="w-4 h-4" />
-                  {sale.supplierDeadline ? formatDate(sale.supplierDeadline) : 'Sin fecha - click para agregar'}
-                </p>
-              )}
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {/* Booking Items / Services */}
-      {sale.items && sale.items.length > 0 && (() => {
-        const hotelItems = sale.items!.filter(i => i.type === 'HOTEL');
-        const flightItems = sale.items!.filter(i => i.type === 'FLIGHT');
-        const tourItems = sale.items!.filter(i => i.type === 'TOUR');
-        const otherItems = sale.items!.filter(i => !['HOTEL', 'FLIGHT', 'TOUR'].includes(i.type));
-        const totalItemsCost = sale.items!.reduce((sum, i) => sum + (i.cost || 0), 0);
-        const planLabels: Record<string, string> = { AI: 'All Inclusive', EP: 'Solo Hospedaje', MAP: 'Media Pensión', AP: 'Pensión Completa', BB: 'Bed & Breakfast' };
-        const formatTime = (d?: string) => d ? format(new Date(d), "HH:mm") : '';
-        const formatItemDate = (d?: string) => d ? format(new Date(d), "d MMM yyyy", { locale: es }) : '';
-
-        return (
-          <Card className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Package className="w-5 h-5 text-indigo-500" />
-                <h3 className="text-lg font-semibold">Servicios del Paquete</h3>
-              </div>
-              <Badge variant="secondary">{sale.items!.length} servicio{sale.items!.length !== 1 ? 's' : ''}</Badge>
-            </div>
-
-            <div className="space-y-4">
-              {/* Hotel Items */}
-              {hotelItems.length > 0 && (
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <Hotel className="w-4 h-4 text-blue-500" />
-                    <h4 className="font-medium text-blue-700 dark:text-blue-400">Hospedaje</h4>
-                  </div>
-                  {/* Mobile/tablet: stacked cards */}
-                  <div className="lg:hidden space-y-2">
-                    {hotelItems.map((item) => (
-                      <div key={item.id} className="p-3 rounded-lg border bg-blue-50/50 dark:bg-blue-950/20 space-y-1.5">
-                        <div className="flex justify-between items-start gap-2">
-                          <p className="font-medium">{item.hotel?.name || item.description || '-'}</p>
-                          <ItemPriceBlock item={item} />
-                        </div>
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                          <span>{item.roomType || '-'}</span>
-                          <span>{item.plan ? (planLabels[item.plan] || item.plan) : '-'}</span>
-                          <span>{item.numAdults || 0}A {(item.numChildren || 0) > 0 ? `+ ${item.numChildren}N` : ''}</span>
-                          <span>{item.numNights || '-'} noches</span>
-                          <span>${(item.pricePerNight || 0).toLocaleString('es-MX')}/noche</span>
-                        </div>
-                        {item.reservationNumber && (
-                          <span className="inline-block font-mono text-xs bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded">
-                            {item.reservationNumber}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {/* Desktop/tablet-landscape: full table */}
-                  <div className="hidden lg:block rounded-lg border overflow-hidden">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-blue-50 dark:bg-blue-950/30">
-                          <TableHead>Hotel</TableHead>
-                          <TableHead># Reservación</TableHead>
-                          <TableHead>Tipo Hab.</TableHead>
-                          <TableHead>Plan</TableHead>
-                          <TableHead className="text-center">Ocupación</TableHead>
-                          <TableHead className="text-center">Noches</TableHead>
-                          <TableHead className="text-right">$/Noche</TableHead>
-                          <ItemPriceHeads />
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {hotelItems.map((item) => (
-                          <TableRow key={item.id}>
-                            <TableCell className="font-medium">{item.hotel?.name || item.description || '-'}</TableCell>
-                            <TableCell>
-                              {item.reservationNumber
-                                ? <span className="font-mono text-xs bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded">{item.reservationNumber}</span>
-                                : <span className="text-muted-foreground text-xs">—</span>}
-                            </TableCell>
-                            <TableCell>{item.roomType || '-'}</TableCell>
-                            <TableCell>{item.plan ? (planLabels[item.plan] || item.plan) : '-'}</TableCell>
-                            <TableCell className="text-center">
-                              {item.numAdults || 0}A {(item.numChildren || 0) > 0 ? `+ ${item.numChildren}N` : ''}
-                            </TableCell>
-                            <TableCell className="text-center">{item.numNights || '-'}</TableCell>
-                            <TableCell className="text-right">${(item.pricePerNight || 0).toLocaleString('es-MX')}</TableCell>
-                            <ItemPriceCells item={item} />
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
-              )}
-
-              {/* Flight Items */}
-              {flightItems.length > 0 && (
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <Plane className="w-4 h-4 text-cyan-500" />
-                    <h4 className="font-medium text-cyan-700 dark:text-cyan-400">Vuelos</h4>
-                  </div>
-                  {/* Mobile/tablet: stacked cards */}
-                  <div className="lg:hidden space-y-2">
-                    {flightItems.map((item) => (
-                      <div key={item.id} className="p-3 rounded-lg border bg-cyan-50/50 dark:bg-cyan-950/20 space-y-1.5">
-                        <div className="flex justify-between items-start gap-2">
-                          <div className="flex items-center gap-2">
-                            <Badge variant={item.direction === 'IDA' ? 'default' : 'secondary'}>
-                              {item.direction === 'IDA' ? 'Ida' : 'Regreso'}
-                            </Badge>
-                            <p className="font-medium">{item.airline || '-'}</p>
-                          </div>
-                          <ItemPriceBlock item={item} />
-                        </div>
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                          <span>{item.origin} → {item.flightDestination}</span>
-                          <span>{item.flightNumber || '-'}</span>
-                          <span>
-                            {item.departureTime ? formatTime(item.departureTime) : '-'}
-                            {item.arrivalTime ? ` - ${formatTime(item.arrivalTime)}` : ''}
-                          </span>
-                          <span>{item.flightClass || '-'}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {/* Desktop/tablet-landscape: full table */}
-                  <div className="hidden lg:block rounded-lg border overflow-hidden">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-cyan-50 dark:bg-cyan-950/30">
-                          <TableHead>Dirección</TableHead>
-                          <TableHead>Aerolínea</TableHead>
-                          <TableHead>Vuelo</TableHead>
-                          <TableHead>Ruta</TableHead>
-                          <TableHead>Horario</TableHead>
-                          <TableHead>Clase</TableHead>
-                          <ItemPriceHeads />
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {flightItems.map((item) => (
-                          <TableRow key={item.id}>
-                            <TableCell>
-                              <Badge variant={item.direction === 'IDA' ? 'default' : 'secondary'}>
-                                {item.direction === 'IDA' ? 'Ida' : 'Regreso'}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="font-medium">{item.airline || '-'}</TableCell>
-                            <TableCell>{item.flightNumber || '-'}</TableCell>
-                            <TableCell>{item.origin} → {item.flightDestination}</TableCell>
-                            <TableCell>
-                              {item.departureTime ? formatTime(item.departureTime) : '-'}
-                              {item.arrivalTime ? ` - ${formatTime(item.arrivalTime)}` : ''}
-                            </TableCell>
-                            <TableCell>{item.flightClass || '-'}</TableCell>
-                            <ItemPriceCells item={item} />
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
-              )}
-
-              {/* Tour Items */}
-              {tourItems.length > 0 && (
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <MapPinned className="w-4 h-4 text-amber-500" />
-                    <h4 className="font-medium text-amber-700 dark:text-amber-400">Tours</h4>
-                  </div>
-                  {/* Mobile/tablet: stacked cards */}
-                  <div className="lg:hidden space-y-2">
-                    {tourItems.map((item) => (
-                      <div key={item.id} className="p-3 rounded-lg border bg-amber-50/50 dark:bg-amber-950/20 space-y-1.5">
-                        <div className="flex justify-between items-start gap-2">
-                          <p className="font-medium">{item.tourName || item.description || '-'}</p>
-                          <ItemPriceBlock item={item} />
-                        </div>
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                          <span>{item.tourDate ? formatItemDate(item.tourDate) : '-'}</span>
-                          <span>{item.numPeople || '-'} personas</span>
-                          <span>${(item.pricePerPerson || 0).toLocaleString('es-MX')}/persona</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {/* Desktop/tablet-landscape: full table */}
-                  <div className="hidden lg:block rounded-lg border overflow-hidden">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-amber-50 dark:bg-amber-950/30">
-                          <TableHead>Tour</TableHead>
-                          <TableHead>Fecha</TableHead>
-                          <TableHead className="text-center">Personas</TableHead>
-                          <TableHead className="text-right">$/Persona</TableHead>
-                          <ItemPriceHeads />
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {tourItems.map((item) => (
-                          <TableRow key={item.id}>
-                            <TableCell className="font-medium">{item.tourName || item.description || '-'}</TableCell>
-                            <TableCell>{item.tourDate ? formatItemDate(item.tourDate) : '-'}</TableCell>
-                            <TableCell className="text-center">{item.numPeople || '-'}</TableCell>
-                            <TableCell className="text-right">${(item.pricePerPerson || 0).toLocaleString('es-MX')}</TableCell>
-                            <ItemPriceCells item={item} />
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
-              )}
-
-              {/* Other Items */}
-              {otherItems.length > 0 && (
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <Package className="w-4 h-4 text-muted-foreground" />
-                    <h4 className="font-medium text-foreground/80">Otros</h4>
-                  </div>
-                  {/* Mobile/tablet: stacked cards */}
-                  <div className="lg:hidden space-y-2">
-                    {otherItems.map((item) => (
-                      <div key={item.id} className="p-3 rounded-lg border bg-muted/40 flex justify-between items-start gap-2">
-                        <p className="font-medium">{item.description || '-'}</p>
-                        <ItemPriceBlock item={item} />
-                      </div>
-                    ))}
-                  </div>
-                  {/* Desktop/tablet-landscape: full table */}
-                  <div className="hidden lg:block rounded-lg border overflow-hidden">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-muted/50">
-                          <TableHead>Descripción</TableHead>
-                          <ItemPriceHeads />
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {otherItems.map((item) => (
-                          <TableRow key={item.id}>
-                            <TableCell className="font-medium">{item.description || '-'}</TableCell>
-                            <ItemPriceCells item={item} />
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
-              )}
-
-              {/* Total */}
-              <div className="flex justify-end pt-2 border-t">
-                <div className="text-right">
-                  <p className="text-sm text-muted-foreground">Costo Neto Total de Servicios</p>
-                  <p className="text-xl font-bold">${totalItemsCost.toLocaleString('es-MX')}</p>
-                </div>
-              </div>
-            </div>
-          </Card>
-        );
-      })()}
-
-      {/* Profit Summary */}
-      {sale.netCost > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          <Card className="p-4 bg-muted/50 border-border">
-            <p className="text-sm text-muted-foreground font-medium">Costo Neto</p>
-            <p className="text-2xl font-bold text-foreground/80 mt-1">
-              ${sale.netCost?.toLocaleString('es-MX')}
-            </p>
-          </Card>
-          <Card className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800">
-            <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">Ganancia</p>
-            <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
-              ${(sale.totalPrice - sale.netCost).toLocaleString('es-MX')}
-            </p>
-          </Card>
-          <Card className="p-4 bg-cyan-50 dark:bg-cyan-950/20 border-cyan-200 dark:border-cyan-800">
-            <p className="text-sm text-cyan-600 dark:text-cyan-400 font-medium">Margen</p>
-            <p className="text-2xl font-bold text-cyan-700 dark:text-cyan-300 mt-1">
-              {sale.netCost > 0 ? ((sale.totalPrice - sale.netCost) / sale.netCost * 100).toFixed(1) : 0}%
-            </p>
-          </Card>
+      <Tabs value={tab} onValueChange={changeTab}>
+        <div data-tour="sale-tabs" className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+          <TabsList className="h-auto w-max gap-1 p-1">
+            <TabsTrigger value="resumen" className="gap-1.5">
+              <LayoutGrid className="h-4 w-4" /> Resumen
+            </TabsTrigger>
+            <TabsTrigger value="cobros" className="gap-1.5">
+              <Wallet className="h-4 w-4" /> Cobros
+              {overduePayments > 0 && <span className="ml-0.5 rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">{overduePayments}</span>}
+            </TabsTrigger>
+            <TabsTrigger value="proveedores" className="gap-1.5">
+              <Truck className="h-4 w-4" /> Proveedores
+              {supplierPending > 0.01 && <span className="ml-0.5 h-2 w-2 rounded-full bg-orange-500" aria-label="Con saldo pendiente" />}
+            </TabsTrigger>
+            <TabsTrigger value="documentos" className="gap-1.5">
+              <FolderOpen className="h-4 w-4" /> Documentos
+            </TabsTrigger>
+            <TabsTrigger value="historial" className="gap-1.5">
+              <HistoryIcon className="h-4 w-4" /> Historial
+            </TabsTrigger>
+          </TabsList>
         </div>
-      )}
 
-      {/* Anticipo / pago de contado: en que banco entro */}
-      <InitialPaymentBanner saleId={sale.id} cash={isCash} info={sale.initialPayment} onRegistered={fetchSale} />
-
-      {/* Pasaporte: cada etapa de la venta como un sello */}
-      <SalePassport
-        saleId={sale.id}
-        saleDate={sale.saleDate}
-        creatorName={sale.creatorName}
-        destination={sale.destination?.name ?? null}
-        departureDate={sale.departureDate ?? null}
-        settled={!isCash ? remaining <= 0.01 : true}
-        refreshKey={sale}
-      />
-
-      {/* Cobros registrados: corregir cuenta/proveedor o anular en un paso */}
-      <SaleCollections saleId={sale.id} clientName={sale.client?.fullName} accounts={bankAccounts} refreshKey={sale} onChanged={fetchSale} />
-
-      {/* Flujo disponible del expediente (interno) */}
-      {sale.cashFlow && <CashFlowCard total={sale.totalPrice || 0} flow={sale.cashFlow} />}
-
-      {/* Financial Summary */}
-      {isCash ? (
-        <Card className="p-6 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">Total del Viaje</p>
-              <p className="text-3xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
-                ${sale.totalPrice?.toLocaleString('es-MX')}
-              </p>
-            </div>
-            <Badge className="bg-emerald-600 text-white text-sm px-3 py-1">
-              <Check className="w-4 h-4 mr-1" />
-              Pagado de Contado
-            </Badge>
-          </div>
-        </Card>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Card className="p-6 bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800">
-              <p className="text-sm text-green-600 dark:text-green-400 font-medium">Total del Viaje</p>
-              <p className="text-3xl font-bold text-green-700 dark:text-green-300 mt-1">
-                ${sale.totalPrice?.toLocaleString('es-MX')}
-              </p>
-            </Card>
-            {sale.downPayment > 0 && (
-              <Card className="p-6 bg-purple-50 dark:bg-purple-950/20 border-purple-200 dark:border-purple-800">
-                <p className="text-sm text-purple-600 dark:text-purple-400 font-medium">Anticipo</p>
-                <p className="text-3xl font-bold text-purple-700 dark:text-purple-300 mt-1">
-                  ${sale.downPayment?.toLocaleString('es-MX')}
+        {/* ── Resumen ── */}
+        <TabsContent value="resumen" className="mt-4 space-y-6">
+          {/* Como va el dinero, de un vistazo */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="p-5">
+              <div className="flex items-baseline justify-between">
+                <p className="flex items-center gap-2 font-semibold">
+                  <Wallet className="h-4 w-4 text-blue-500" /> Cobro al cliente
                 </p>
-              </Card>
-            )}
-            <Card className="p-6 bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800">
-              <p className="text-sm text-blue-600 dark:text-blue-400 font-medium">Total Abonado</p>
-              <p className="text-3xl font-bold text-blue-700 dark:text-blue-300 mt-1">
-                ${totalPaid.toLocaleString('es-MX')}
-              </p>
+                <p className="text-sm text-muted-foreground">Total {money(sale.totalPrice || 0)}</p>
+              </div>
+              <div className="mt-3">
+                <SaleProgressBar progress={isCash ? 100 : progress} />
+              </div>
+              <div className="mt-2 flex justify-between text-sm">
+                <span className="text-emerald-600 dark:text-emerald-400">Cobrado {money(Math.min(totalPaid, sale.totalPrice || 0))}</span>
+                <span className="font-semibold">{settled ? 'Liquidada ✓' : `Saldo ${money(remaining)}`}</span>
+              </div>
+              {!settled && (
+                <button type="button" onClick={() => changeTab('cobros')} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                  {can('ventas', 'payments') ? 'Registrar abono' : 'Ver plan de pagos'} <ArrowRight className="h-3 w-3" />
+                </button>
+              )}
             </Card>
-            <Card className="p-6 bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800">
-              <p className="text-sm text-orange-600 dark:text-orange-400 font-medium">Saldo Pendiente</p>
-              <p className="text-3xl font-bold text-orange-700 dark:text-orange-300 mt-1">
-                ${remaining.toLocaleString('es-MX')}
-              </p>
+            <Card className="p-5">
+              <div className="flex items-baseline justify-between">
+                <p className="flex items-center gap-2 font-semibold">
+                  <Truck className="h-4 w-4 text-orange-500" /> Pagos a proveedores
+                </p>
+                {sale.netCost > 0 && <p className="text-sm text-muted-foreground">Ganancia {money(sale.totalPrice - sale.netCost)}</p>}
+              </div>
+              {supplierRows.length === 0 ? (
+                <p className="mt-3 text-sm text-muted-foreground">Sin proveedores con costo en esta venta.</p>
+              ) : (
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  {supplierRows.slice(0, 3).map((r) => (
+                    <li key={r.supplierId} className="flex justify-between gap-2">
+                      <span className="truncate">{r.name}</span>
+                      <span className={r.pending > 0.01 ? 'font-medium text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                        {r.pending > 0.01 ? `Debes ${money(r.pending)}` : 'Pagado ✓'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {supplierRows.length > 0 && (
+                <button type="button" onClick={() => changeTab('proveedores')} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                  {supplierPending > 0.01 ? 'Pagar a proveedores' : 'Ver pagos'} <ArrowRight className="h-3 w-3" />
+                </button>
+              )}
             </Card>
           </div>
 
-          {/* Progress Bar */}
-          <Card className="p-6">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-sm font-medium">Progreso de pago</span>
-              <span className="text-sm font-medium">{progress}%</span>
-            </div>
-            <SaleProgressBar progress={progress} />
-          </Card>
+          {/* Client & Trip Info */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card className="p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <User className="w-5 h-5 text-blue-500" />
+                <h3 className="text-lg font-semibold">Cliente</h3>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm text-muted-foreground">Nombre</p>
+                  <p className="font-medium">{sale.client?.fullName}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Teléfono</p>
+                    <p className="font-medium">{sale.client?.phone}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Email</p>
+                    <p className="font-medium">{sale.client?.email || '-'}</p>
+                  </div>
+                </div>
+              </div>
+            </Card>
 
-          {/* Payment Plan Table */}
-          <Card>
-            <div className="p-6 border-b">
-              <div className="flex items-center gap-2 flex-wrap">
-                <CreditCard className="w-5 h-5 text-purple-500" />
-                <h3 className="text-lg font-semibold">Plan de Pagos</h3>
-                {sale.paymentFrequency && (
-                  <Badge variant="outline" className="ml-1 text-xs">
-                    {frequencyLabel(sale.paymentFrequency)}
-                  </Badge>
+            <Card className="p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <MapPin className="w-5 h-5 text-green-500" />
+                <h3 className="text-lg font-semibold">Viaje</h3>
+              </div>
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <p className="font-medium">{sale.destination?.name}</p>
+                  {sale.destination?.season && (
+                    <span
+                      className="inline-block w-3 h-3 rounded-full"
+                      style={{ backgroundColor: sale.destination.season.color }}
+                      title={sale.destination.season.name}
+                    />
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Salida</p>
+                    <p className="font-medium">{sale.departureDate ? formatDate(sale.departureDate) : '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Regreso</p>
+                    <p className="font-medium">{sale.returnDate ? formatDate(sale.returnDate) : '—'}</p>
+                  </div>
+                </div>
+                {sale.destination?.season && (
+                  <div>
+                    <p className="text-sm text-muted-foreground">Temporada</p>
+                    <p className="font-medium">{sale.destination.season.name}</p>
+                  </div>
                 )}
               </div>
-            </div>
+            </Card>
+          </div>
 
-            {/* Mobile/tablet: stacked cards */}
-            <div className="lg:hidden divide-y">
-              {sale.payments?.map((payment) => {
-                const pending = Math.max(0, payment.amount - (payment.paidAmount || 0));
-                return (
-                  <div key={payment.id} className="p-4 space-y-2">
-                    <div className="flex justify-between items-center gap-2">
-                      <span className="text-sm text-muted-foreground">
-                        #{payment.paymentNumber} · {formatDate(payment.dueDate)}
-                      </span>
-                      {getStatusBadge(payment.status)}
+          {/* Booking Items / Services */}
+          {sale.items && sale.items.length > 0 && (() => {
+            const hotelItems = sale.items!.filter(i => i.type === 'HOTEL');
+            const flightItems = sale.items!.filter(i => i.type === 'FLIGHT');
+            const tourItems = sale.items!.filter(i => i.type === 'TOUR');
+            const otherItems = sale.items!.filter(i => !['HOTEL', 'FLIGHT', 'TOUR'].includes(i.type));
+            const totalItemsCost = sale.items!.reduce((sum, i) => sum + (i.cost || 0), 0);
+            const planLabels: Record<string, string> = { AI: 'All Inclusive', EP: 'Solo Hospedaje', MAP: 'Media Pensión', AP: 'Pensión Completa', BB: 'Bed & Breakfast' };
+            const formatTime = (d?: string) => d ? format(new Date(d), "HH:mm") : '';
+            const formatItemDate = (d?: string) => d ? format(new Date(d), "d MMM yyyy", { locale: es }) : '';
+
+            return (
+              <Card className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <Package className="w-5 h-5 text-indigo-500" />
+                    <h3 className="text-lg font-semibold">Servicios del Paquete</h3>
+                  </div>
+                  <Badge variant="secondary">{sale.items!.length} servicio{sale.items!.length !== 1 ? 's' : ''}</Badge>
+                </div>
+
+                <div className="space-y-4">
+                  {/* Hotel Items */}
+                  {hotelItems.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Hotel className="w-4 h-4 text-blue-500" />
+                        <h4 className="font-medium text-blue-700 dark:text-blue-400">Hospedaje</h4>
+                      </div>
+                      {/* Mobile/tablet: stacked cards */}
+                      <div className="lg:hidden space-y-2">
+                        {hotelItems.map((item) => (
+                          <div key={item.id} className="p-3 rounded-lg border bg-blue-50/50 dark:bg-blue-950/20 space-y-1.5">
+                            <div className="flex justify-between items-start gap-2">
+                              <p className="font-medium">{item.hotel?.name || item.description || '-'}</p>
+                              <ItemPriceBlock item={item} />
+                            </div>
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                              <span>{item.roomType || '-'}</span>
+                              <span>{item.plan ? (planLabels[item.plan] || item.plan) : '-'}</span>
+                              <span>{item.numAdults || 0}A {(item.numChildren || 0) > 0 ? `+ ${item.numChildren}N` : ''}</span>
+                              <span>{item.numNights || '-'} noches</span>
+                              <span>${(item.pricePerNight || 0).toLocaleString('es-MX')}/noche</span>
+                            </div>
+                            {item.reservationNumber && (
+                              <span className="inline-block font-mono text-xs bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded">
+                                {item.reservationNumber}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      {/* Desktop/tablet-landscape: full table */}
+                      <div className="hidden lg:block rounded-lg border overflow-hidden">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="bg-blue-50 dark:bg-blue-950/30">
+                              <TableHead>Hotel</TableHead>
+                              <TableHead># Reservación</TableHead>
+                              <TableHead>Tipo Hab.</TableHead>
+                              <TableHead>Plan</TableHead>
+                              <TableHead className="text-center">Ocupación</TableHead>
+                              <TableHead className="text-center">Noches</TableHead>
+                              <TableHead className="text-right">$/Noche</TableHead>
+                              <ItemPriceHeads />
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {hotelItems.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell className="font-medium">{item.hotel?.name || item.description || '-'}</TableCell>
+                                <TableCell>
+                                  {item.reservationNumber
+                                    ? <span className="font-mono text-xs bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded">{item.reservationNumber}</span>
+                                    : <span className="text-muted-foreground text-xs">—</span>}
+                                </TableCell>
+                                <TableCell>{item.roomType || '-'}</TableCell>
+                                <TableCell>{item.plan ? (planLabels[item.plan] || item.plan) : '-'}</TableCell>
+                                <TableCell className="text-center">
+                                  {item.numAdults || 0}A {(item.numChildren || 0) > 0 ? `+ ${item.numChildren}N` : ''}
+                                </TableCell>
+                                <TableCell className="text-center">{item.numNights || '-'}</TableCell>
+                                <TableCell className="text-right">${(item.pricePerNight || 0).toLocaleString('es-MX')}</TableCell>
+                                <ItemPriceCells item={item} />
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
                     </div>
-                    <div className="flex justify-between items-baseline">
-                      <span className="text-sm text-muted-foreground">Monto</span>
-                      <span className="font-semibold">${payment.amount.toLocaleString('es-MX')}</span>
+                  )}
+
+                  {/* Flight Items */}
+                  {flightItems.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Plane className="w-4 h-4 text-cyan-500" />
+                        <h4 className="font-medium text-cyan-700 dark:text-cyan-400">Vuelos</h4>
+                      </div>
+                      {/* Mobile/tablet: stacked cards */}
+                      <div className="lg:hidden space-y-2">
+                        {flightItems.map((item) => (
+                          <div key={item.id} className="p-3 rounded-lg border bg-cyan-50/50 dark:bg-cyan-950/20 space-y-1.5">
+                            <div className="flex justify-between items-start gap-2">
+                              <div className="flex items-center gap-2">
+                                <Badge variant={item.direction === 'IDA' ? 'default' : 'secondary'}>
+                                  {item.direction === 'IDA' ? 'Ida' : 'Regreso'}
+                                </Badge>
+                                <p className="font-medium">{item.airline || '-'}</p>
+                              </div>
+                              <ItemPriceBlock item={item} />
+                            </div>
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                              <span>{item.origin} → {item.flightDestination}</span>
+                              <span>{item.flightNumber || '-'}</span>
+                              <span>
+                                {item.departureTime ? formatTime(item.departureTime) : '-'}
+                                {item.arrivalTime ? ` - ${formatTime(item.arrivalTime)}` : ''}
+                              </span>
+                              <span>{item.flightClass || '-'}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {/* Desktop/tablet-landscape: full table */}
+                      <div className="hidden lg:block rounded-lg border overflow-hidden">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="bg-cyan-50 dark:bg-cyan-950/30">
+                              <TableHead>Dirección</TableHead>
+                              <TableHead>Aerolínea</TableHead>
+                              <TableHead>Vuelo</TableHead>
+                              <TableHead>Ruta</TableHead>
+                              <TableHead>Horario</TableHead>
+                              <TableHead>Clase</TableHead>
+                              <ItemPriceHeads />
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {flightItems.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell>
+                                  <Badge variant={item.direction === 'IDA' ? 'default' : 'secondary'}>
+                                    {item.direction === 'IDA' ? 'Ida' : 'Regreso'}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="font-medium">{item.airline || '-'}</TableCell>
+                                <TableCell>{item.flightNumber || '-'}</TableCell>
+                                <TableCell>{item.origin} → {item.flightDestination}</TableCell>
+                                <TableCell>
+                                  {item.departureTime ? formatTime(item.departureTime) : '-'}
+                                  {item.arrivalTime ? ` - ${formatTime(item.arrivalTime)}` : ''}
+                                </TableCell>
+                                <TableCell>{item.flightClass || '-'}</TableCell>
+                                <ItemPriceCells item={item} />
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
                     </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-blue-600 font-medium">
-                        Abonado: ${(payment.paidAmount || 0).toLocaleString('es-MX')}
-                      </span>
-                      <span className="text-orange-600 font-medium">
-                        Pendiente: ${pending.toLocaleString('es-MX')}
-                      </span>
+                  )}
+
+                  {/* Tour Items */}
+                  {tourItems.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <MapPinned className="w-4 h-4 text-amber-500" />
+                        <h4 className="font-medium text-amber-700 dark:text-amber-400">Tours</h4>
+                      </div>
+                      {/* Mobile/tablet: stacked cards */}
+                      <div className="lg:hidden space-y-2">
+                        {tourItems.map((item) => (
+                          <div key={item.id} className="p-3 rounded-lg border bg-amber-50/50 dark:bg-amber-950/20 space-y-1.5">
+                            <div className="flex justify-between items-start gap-2">
+                              <p className="font-medium">{item.tourName || item.description || '-'}</p>
+                              <ItemPriceBlock item={item} />
+                            </div>
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                              <span>{item.tourDate ? formatItemDate(item.tourDate) : '-'}</span>
+                              <span>{item.numPeople || '-'} personas</span>
+                              <span>${(item.pricePerPerson || 0).toLocaleString('es-MX')}/persona</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {/* Desktop/tablet-landscape: full table */}
+                      <div className="hidden lg:block rounded-lg border overflow-hidden">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="bg-amber-50 dark:bg-amber-950/30">
+                              <TableHead>Tour</TableHead>
+                              <TableHead>Fecha</TableHead>
+                              <TableHead className="text-center">Personas</TableHead>
+                              <TableHead className="text-right">$/Persona</TableHead>
+                              <ItemPriceHeads />
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {tourItems.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell className="font-medium">{item.tourName || item.description || '-'}</TableCell>
+                                <TableCell>{item.tourDate ? formatItemDate(item.tourDate) : '-'}</TableCell>
+                                <TableCell className="text-center">{item.numPeople || '-'}</TableCell>
+                                <TableCell className="text-right">${(item.pricePerPerson || 0).toLocaleString('es-MX')}</TableCell>
+                                <ItemPriceCells item={item} />
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
                     </div>
-                    {payment.status !== 'PAID' && can('ventas', 'payments') && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full"
-                        onClick={() => openPaymentModal(payment)}
-                      >
-                        <Plus className="w-4 h-4 mr-1" />
-                        Abonar
-                      </Button>
+                  )}
+
+                  {/* Other Items */}
+                  {otherItems.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Package className="w-4 h-4 text-muted-foreground" />
+                        <h4 className="font-medium text-foreground/80">Otros</h4>
+                      </div>
+                      {/* Mobile/tablet: stacked cards */}
+                      <div className="lg:hidden space-y-2">
+                        {otherItems.map((item) => (
+                          <div key={item.id} className="p-3 rounded-lg border bg-muted/40 flex justify-between items-start gap-2">
+                            <p className="font-medium">{item.description || '-'}</p>
+                            <ItemPriceBlock item={item} />
+                          </div>
+                        ))}
+                      </div>
+                      {/* Desktop/tablet-landscape: full table */}
+                      <div className="hidden lg:block rounded-lg border overflow-hidden">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="bg-muted/50">
+                              <TableHead>Descripción</TableHead>
+                              <ItemPriceHeads />
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {otherItems.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell className="font-medium">{item.description || '-'}</TableCell>
+                                <ItemPriceCells item={item} />
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Total */}
+                  <div className="flex justify-end pt-2 border-t">
+                    <div className="text-right">
+                      <p className="text-sm text-muted-foreground">Costo Neto Total de Servicios</p>
+                      <p className="text-xl font-bold">${totalItemsCost.toLocaleString('es-MX')}</p>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            );
+          })()}
+
+          {/* Pasaporte: cada etapa de la venta como un sello */}
+          <SalePassport
+            saleId={sale.id}
+            saleDate={sale.saleDate}
+            creatorName={sale.creatorName}
+            destination={sale.destination?.name ?? null}
+            departureDate={sale.departureDate ?? null}
+            settled={!isCash ? remaining <= 0.01 : true}
+            refreshKey={sale}
+          />
+
+          {/* Notes */}
+          {sale.notes && (
+            <Card className="p-6">
+              <h3 className="text-lg font-semibold mb-2">Notas</h3>
+              <p className="text-muted-foreground">{sale.notes}</p>
+            </Card>
+          )}
+
+        </TabsContent>
+
+        {/* ── Cobros del cliente ── */}
+        <TabsContent value="cobros" className="mt-4 space-y-6">
+          {/* Anticipo / pago de contado: en que banco entro */}
+          <InitialPaymentBanner saleId={sale.id} cash={isCash} info={sale.initialPayment} onRegistered={fetchSale} />
+
+          {/* Financial Summary */}
+          {isCash ? (
+            <Card className="p-6 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">Total del Viaje</p>
+                  <p className="text-3xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
+                    ${sale.totalPrice?.toLocaleString('es-MX')}
+                  </p>
+                </div>
+                <Badge className="bg-emerald-600 text-white text-sm px-3 py-1">
+                  <Check className="w-4 h-4 mr-1" />
+                  Pagado de Contado
+                </Badge>
+              </div>
+            </Card>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <Card className="p-6 bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800">
+                  <p className="text-sm text-green-600 dark:text-green-400 font-medium">Total del Viaje</p>
+                  <p className="text-3xl font-bold text-green-700 dark:text-green-300 mt-1">
+                    ${sale.totalPrice?.toLocaleString('es-MX')}
+                  </p>
+                </Card>
+                {sale.downPayment > 0 && (
+                  <Card className="p-6 bg-purple-50 dark:bg-purple-950/20 border-purple-200 dark:border-purple-800">
+                    <p className="text-sm text-purple-600 dark:text-purple-400 font-medium">Anticipo</p>
+                    <p className="text-3xl font-bold text-purple-700 dark:text-purple-300 mt-1">
+                      ${sale.downPayment?.toLocaleString('es-MX')}
+                    </p>
+                  </Card>
+                )}
+                <Card className="p-6 bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800">
+                  <p className="text-sm text-blue-600 dark:text-blue-400 font-medium">Total Abonado</p>
+                  <p className="text-3xl font-bold text-blue-700 dark:text-blue-300 mt-1">
+                    ${totalPaid.toLocaleString('es-MX')}
+                  </p>
+                </Card>
+                <Card className="p-6 bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800">
+                  <p className="text-sm text-orange-600 dark:text-orange-400 font-medium">Saldo Pendiente</p>
+                  <p className="text-3xl font-bold text-orange-700 dark:text-orange-300 mt-1">
+                    ${remaining.toLocaleString('es-MX')}
+                  </p>
+                </Card>
+              </div>
+
+              {/* Progress Bar */}
+              <Card className="p-6">
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-sm font-medium">Progreso de pago</span>
+                  <span className="text-sm font-medium">{progress}%</span>
+                </div>
+                <SaleProgressBar progress={progress} />
+              </Card>
+
+              {/* Payment Plan Table */}
+              <Card id="pagos" className="scroll-mt-20">
+                <div className="p-6 border-b">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <CreditCard className="w-5 h-5 text-purple-500" />
+                    <h3 className="text-lg font-semibold">Plan de Pagos</h3>
+                    {sale.paymentFrequency && (
+                      <Badge variant="outline" className="ml-1 text-xs">
+                        {frequencyLabel(sale.paymentFrequency)}
+                      </Badge>
                     )}
                   </div>
-                );
-              })}
-            </div>
+                </div>
 
-            {/* Desktop/tablet-landscape: full table */}
-            <div className="hidden lg:block">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-16">#</TableHead>
-                  <TableHead>Fecha de Vencimiento</TableHead>
-                  <TableHead className="text-right">Monto</TableHead>
-                  <TableHead className="text-right">Abonado</TableHead>
-                  <TableHead className="text-right">Pendiente</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sale.payments?.map((payment) => {
-                  const pending = Math.max(0, payment.amount - (payment.paidAmount || 0));
-                  return (
-                    <TableRow key={payment.id}>
-                      <TableCell className="font-medium">{payment.paymentNumber}</TableCell>
-                      <TableCell>{formatDate(payment.dueDate)}</TableCell>
-                      <TableCell className="text-right">
-                        ${payment.amount.toLocaleString('es-MX')}
-                      </TableCell>
-                      <TableCell className="text-right text-blue-600 font-medium">
-                        ${(payment.paidAmount || 0).toLocaleString('es-MX')}
-                      </TableCell>
-                      <TableCell className="text-right text-orange-600 font-medium">
-                        ${pending.toLocaleString('es-MX')}
-                      </TableCell>
-                      <TableCell>{getStatusBadge(payment.status)}</TableCell>
-                      <TableCell className="text-right">
+                {/* Mobile/tablet: stacked cards */}
+                <div className="lg:hidden divide-y">
+                  {sale.payments?.map((payment) => {
+                    const pending = Math.max(0, payment.amount - (payment.paidAmount || 0));
+                    return (
+                      <div key={payment.id} className="p-4 space-y-2">
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="text-sm text-muted-foreground">
+                            #{payment.paymentNumber} · {formatDate(payment.dueDate)}
+                          </span>
+                          {getStatusBadge(payment.status)}
+                        </div>
+                        <div className="flex justify-between items-baseline">
+                          <span className="text-sm text-muted-foreground">Monto</span>
+                          <span className="font-semibold">${payment.amount.toLocaleString('es-MX')}</span>
+                        </div>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-blue-600 font-medium">
+                            Abonado: ${(payment.paidAmount || 0).toLocaleString('es-MX')}
+                          </span>
+                          <span className="text-orange-600 font-medium">
+                            Pendiente: ${pending.toLocaleString('es-MX')}
+                          </span>
+                        </div>
                         {payment.status !== 'PAID' && can('ventas', 'payments') && (
                           <Button
                             size="sm"
                             variant="outline"
+                            className="w-full"
                             onClick={() => openPaymentModal(payment)}
                           >
                             <Plus className="w-4 h-4 mr-1" />
                             Abonar
                           </Button>
                         )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-            </div>
-          </Card>
-        </>
-      )}
+                      </div>
+                    );
+                  })}
+                </div>
 
-      {/* Notes */}
-      {sale.notes && (
-        <Card className="p-6">
-          <h3 className="text-lg font-semibold mb-2">Notas</h3>
-          <p className="text-muted-foreground">{sale.notes}</p>
-        </Card>
-      )}
+                {/* Desktop/tablet-landscape: full table */}
+                <div className="hidden lg:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-16">#</TableHead>
+                      <TableHead>Fecha de Vencimiento</TableHead>
+                      <TableHead className="text-right">Monto</TableHead>
+                      <TableHead className="text-right">Abonado</TableHead>
+                      <TableHead className="text-right">Pendiente</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sale.payments?.map((payment) => {
+                      const pending = Math.max(0, payment.amount - (payment.paidAmount || 0));
+                      return (
+                        <TableRow key={payment.id}>
+                          <TableCell className="font-medium">{payment.paymentNumber}</TableCell>
+                          <TableCell>{formatDate(payment.dueDate)}</TableCell>
+                          <TableCell className="text-right">
+                            ${payment.amount.toLocaleString('es-MX')}
+                          </TableCell>
+                          <TableCell className="text-right text-blue-600 font-medium">
+                            ${(payment.paidAmount || 0).toLocaleString('es-MX')}
+                          </TableCell>
+                          <TableCell className="text-right text-orange-600 font-medium">
+                            ${pending.toLocaleString('es-MX')}
+                          </TableCell>
+                          <TableCell>{getStatusBadge(payment.status)}</TableCell>
+                          <TableCell className="text-right">
+                            {payment.status !== 'PAID' && can('ventas', 'payments') && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => openPaymentModal(payment)}
+                              >
+                                <Plus className="w-4 h-4 mr-1" />
+                                Abonar
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                </div>
+              </Card>
+            </>
+          )}
+
+          {/* Cobros registrados: corregir cuenta/proveedor o anular en un paso */}
+          <SaleCollections saleId={sale.id} clientName={sale.client?.fullName} accounts={bankAccounts} refreshKey={sale} onChanged={fetchSale} />
+
+        </TabsContent>
+
+        {/* ── Proveedores: deuda, pagos y "Pagar" sin ir a Deudas ── */}
+        <TabsContent value="proveedores" className="mt-4 space-y-6">
+          <SaleSuppliers
+            saleId={sale.id}
+            data={suppliersState.data}
+            error={suppliersState.error}
+            accounts={bankAccounts}
+            onChanged={() => {
+              fetchSale();
+              loadAccounts();
+            }}
+          />
+          {/* Supplier Info */}
+          {sale.supplier && (
+            <Card className="p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <Truck className="w-5 h-5 text-orange-500" />
+                <h3 className="text-lg font-semibold">Proveedor</h3>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">Nombre</p>
+                  <p className="font-medium">{sale.supplier.name}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Tipo de Servicio</p>
+                  <Badge variant="secondary">{sale.supplier.serviceType}</Badge>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Teléfono</p>
+                  <p className="font-medium">{sale.supplier.phone}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Fecha Limite</p>
+                  {editingDeadline ? (
+                    <div className="flex items-center gap-2">
+                      <DatePicker
+                        value={deadlineValue}
+                        onChange={(date) => setDeadlineValue(date)}
+                      />
+                      <Button size="sm" variant="ghost" onClick={handleSaveDeadline} disabled={savingDeadline}>
+                        {savingDeadline ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 text-green-600" />}
+                      </Button>
+                    </div>
+                  ) : (
+                    <p
+                      className="font-medium cursor-pointer hover:text-blue-600 flex items-center gap-1"
+                      onClick={() => {
+                        setDeadlineValue(sale.supplierDeadline ? new Date(sale.supplierDeadline) : undefined);
+                        setEditingDeadline(true);
+                      }}
+                    >
+                      <CalendarClock className="w-4 h-4" />
+                      {sale.supplierDeadline ? formatDate(sale.supplierDeadline) : 'Sin fecha - click para agregar'}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* Profit Summary */}
+          {sale.netCost > 0 && (
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <Card className="p-4 bg-muted/50 border-border">
+                <p className="text-sm text-muted-foreground font-medium">Costo Neto</p>
+                <p className="text-2xl font-bold text-foreground/80 mt-1">
+                  ${sale.netCost?.toLocaleString('es-MX')}
+                </p>
+              </Card>
+              <Card className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800">
+                <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">Ganancia</p>
+                <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
+                  ${(sale.totalPrice - sale.netCost).toLocaleString('es-MX')}
+                </p>
+              </Card>
+              <Card className="p-4 bg-cyan-50 dark:bg-cyan-950/20 border-cyan-200 dark:border-cyan-800">
+                <p className="text-sm text-cyan-600 dark:text-cyan-400 font-medium">Margen</p>
+                <p className="text-2xl font-bold text-cyan-700 dark:text-cyan-300 mt-1">
+                  {sale.netCost > 0 ? ((sale.totalPrice - sale.netCost) / sale.netCost * 100).toFixed(1) : 0}%
+                </p>
+              </Card>
+            </div>
+          )}
+
+          {/* Flujo disponible del expediente (interno) */}
+          {sale.cashFlow && <CashFlowCard total={sale.totalPrice || 0} flow={sale.cashFlow} />}
+
+        </TabsContent>
+
+        {/* ── Documentos ── */}
+        <TabsContent value="documentos" className="mt-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="flex flex-col p-5">
+              <p className="flex items-center gap-2 font-semibold">
+                <FileText className="h-4 w-4 text-blue-500" /> Estado de cuenta
+              </p>
+              <p className="mt-1 flex-1 text-sm text-muted-foreground">PDF con el viaje, los servicios, el plan de pagos y lo abonado. Listo para mandarlo al cliente.</p>
+              <Button onClick={handleDownloadReceipt} disabled={generatingPdf} variant="gradient" className="mt-4 w-fit">
+                {generatingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                Descargar PDF
+              </Button>
+            </Card>
+            <Card className="flex flex-col p-5">
+              <p className="flex items-center gap-2 font-semibold">
+                <Link2 className="h-4 w-4 text-violet-500" /> Link del viaje para el cliente
+              </p>
+              <p className="mt-1 flex-1 text-sm text-muted-foreground">Su viaje y sus pagos siempre actualizados, protegido con PIN. Te avisamos cuando lo abre.</p>
+              <div className="mt-4">
+                <ClientLinkButton saleId={sale.id} />
+              </div>
+            </Card>
+            <Card className="p-5 md:col-span-2">
+              <p className="flex items-center gap-2 font-semibold">
+                <Hotel className="h-4 w-4 text-indigo-500" /> Números de reservación
+              </p>
+              {reservations.length === 0 ? (
+                <p className="mt-1 text-sm text-muted-foreground">Aún no hay números de reservación. Se capturan al editar la venta, en cada servicio.</p>
+              ) : (
+                <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {reservations.map((r, i) => (
+                    <li key={`${r.value}-${i}`} className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
+                      <span className="truncate text-sm">{r.label}</span>
+                      <button
+                        type="button"
+                        title="Copiar"
+                        onClick={() => navigator.clipboard?.writeText(r.value).then(() => toast({ title: 'Copiado', description: r.value }))}
+                        className="shrink-0 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+                      >
+                        {r.value}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* ── Historial: quien hizo que ── */}
+        <TabsContent value="historial" className="mt-4">
+          <Card className="p-5 sm:p-6">
+            <p className="mb-4 flex items-center gap-2 font-semibold">
+              <HistoryIcon className="h-4 w-4 text-blue-500" /> Quién creó y modificó esta venta
+            </p>
+            <RecordHistoryPanel entity="sales" entityId={sale.id} />
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       {/* Payment Modal */}
       <Dialog open={isPaymentModalOpen} onOpenChange={setIsPaymentModalOpen}>
@@ -1204,6 +1505,14 @@ export default function SaleDetailPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function RelatedChip({ href, icon: Icon, children }: { href: string; icon: typeof User; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium hover:bg-muted">
+      <Icon className="h-3.5 w-3.5" /> {children}
+    </Link>
   );
 }
 

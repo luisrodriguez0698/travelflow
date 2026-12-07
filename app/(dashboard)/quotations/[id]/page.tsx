@@ -25,7 +25,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  ArrowLeft,
   Loader2,
   Download,
   User,
@@ -53,6 +52,8 @@ import { InitialPaymentAccount } from '@/components/initial-payment-account';
 import { frequencyLabel } from '@/lib/payment-plan';
 import { DEFAULT_PAYMENT_METHOD } from '@/lib/payment-methods';
 import { SupplierAllocation, useSupplierDebts, type AllocationValue } from '@/components/supplier-allocation';
+import { BackButton, useCrumbLabel } from '@/components/nav-trail';
+import { EntityIcon } from '@/components/entity-link';
 
 interface PaymentPlan {
   id: string;
@@ -175,6 +176,7 @@ export default function QuotationDetailPage() {
   const [quotation, setQuotation] = useState<Quotation | null>(null);
   const [loading, setLoading] = useState(true);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  useCrumbLabel(quotation ? `Cotización ${quotation.id.slice(-8).toUpperCase()}` : null);
   const [converting, setConverting] = useState(false);
   const [convertBankAccountId, setConvertBankAccountId] = useState('');
   const [convertNote, setConvertNote] = useState('');
@@ -322,14 +324,10 @@ export default function QuotationDetailPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex items-center space-x-4">
-          <Link href="/quotations">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
+          <BackButton fallback="/quotations" fallbackLabel="Cotizaciones" />
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-bold">Detalle de Cotización</h1>
+              <h1 className="flex items-center gap-2 text-3xl font-bold"><EntityIcon kind="quote" className="h-8 w-8 rounded-lg [&>svg]:h-4 [&>svg]:w-4" /> Detalle de Cotización</h1>
               {getExpirationBadge()}
             </div>
             <div className="flex items-center gap-3 mt-1">

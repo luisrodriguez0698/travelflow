@@ -66,6 +66,7 @@ import {
   type EventGuestRow,
 } from '@/components/events/event-types';
 import { cn } from '@/lib/utils';
+import { openWhatsApp } from '@/lib/whatsapp-open';
 
 const TZ = 'America/Mexico_City';
 const shortDate = (iso: string) =>
@@ -158,7 +159,7 @@ export default function EventDetailPage() {
 
   const sendWhatsApp = (guest: EventGuestRow) => {
     if (!event) return;
-    window.open(whatsappTo(guest.phone, invitationMessage(event, guest)), '_blank', 'noopener,noreferrer');
+    openWhatsApp(whatsappTo(guest.phone, invitationMessage(event, guest)));
     if (!guest.sentAt && can('eventos', 'edit')) patchGuest(guest, { action: 'sent' });
   };
 

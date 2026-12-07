@@ -1,100 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import {
-  LayoutDashboard,
-  Users,
-  MapPin,
-  ShoppingCart,
-  ChevronLeft,
-  ChevronRight,
-  ChevronDown,
-  Plane,
-  Menu,
-  X,
-  CalendarDays,
-  Settings,
-  Truck,
-  Landmark,
-  UserCog,
-  FileText,
-  Wallet,
-  Hotel,
-  Target,
-  LayoutTemplate,
-  ReceiptText,
-  HandCoins,
-  Ticket,
-  History,
-  PartyPopper,
-  UserPlus,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Plane } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { useSidebar } from './sidebar-context';
+import { destinationFor, menuGroups, visibleGroups, visibleTabs, type MenuItem } from '@/lib/navigation';
 
-export type MenuItem = {
-  title: string;
-  icon: React.ElementType;
-  href: string;
-  module?: string; // sin modulo = visible para todos los roles
-};
-
-export type MenuGroup = {
-  label?: string;
-  items: MenuItem[];
-};
-
-export const menuGroups: MenuGroup[] = [
-  {
-    items: [
-      { title: 'Dashboard', icon: LayoutDashboard, href: '/dashboard', module: 'dashboard' },
-    ],
-  },
-  {
-    label: 'Comercial',
-    items: [
-      { title: 'Prospectos', icon: UserPlus, href: '/leads', module: 'prospectos' },
-      { title: 'Clientes', icon: Users, href: '/clients', module: 'clientes' },
-      { title: 'Ventas', icon: ShoppingCart, href: '/sales', module: 'ventas' },
-      { title: 'Metas', icon: Target, href: '/sales/goals', module: 'ventas' },
-      { title: 'Cotizaciones', icon: FileText, href: '/quotations', module: 'cotizaciones' },
-      { title: 'Plantillas', icon: LayoutTemplate, href: '/templates' },
-      { title: 'Rifas', icon: Ticket, href: '/raffles', module: 'rifas' },
-      { title: 'Eventos', icon: PartyPopper, href: '/events', module: 'eventos' },
-    ],
-  },
-  {
-    label: 'Catálogo',
-    items: [
-      { title: 'Destinos', icon: MapPin, href: '/destinations', module: 'destinos' },
-      { title: 'Hoteles', icon: Hotel, href: '/hotels', module: 'destinos' },
-      { title: 'Servicios', icon: Plane, href: '/services', module: 'destinos' },
-      { title: 'Temporadas', icon: CalendarDays, href: '/seasons', module: 'temporadas' },
-    ],
-  },
-  {
-    label: 'Finanzas',
-    items: [
-      { title: 'Proveedores', icon: Truck, href: '/suppliers', module: 'proveedores' },
-      { title: 'Deudas', icon: Wallet, href: '/suppliers/debts', module: 'proveedores' },
-      { title: 'Bancos', icon: Landmark, href: '/banks', module: 'bancos' },
-      { title: 'Gastos fijos', icon: ReceiptText, href: '/expenses', module: 'gastos' },
-      { title: 'Comisiones', icon: HandCoins, href: '/commissions', module: 'comisiones' },
-    ],
-  },
-  {
-    label: 'Administración',
-    items: [
-      { title: 'Usuarios', icon: UserCog, href: '/users', module: 'usuarios' },
-      { title: 'Bitácora', icon: History, href: '/audit', module: 'usuarios' },
-      { title: 'Configuración', icon: Settings, href: '/settings', module: 'configuracion' },
-    ],
-  },
-];
+// El menu vive en lib/navigation.ts (ordenado por tarea, con pestañas por seccion)
+export { menuGroups, type MenuGroup, type MenuItem } from '@/lib/navigation';
 
 export function Sidebar() {
   const { collapsed, setCollapsed, mobileOpen, setMobileOpen } = useSidebar();
@@ -102,21 +19,13 @@ export function Sidebar() {
   const { data: session } = useSession();
 
   const permissions = (session?.user as any)?.permissions as string[] | undefined;
-  const userRole = (session?.user as any)?.role;
 
-  const filterItems = (items: MenuItem[]) =>
-    items.filter((item) => {
-      if (!item.module) return true;
-      if (!permissions && userRole === 'ADMIN') return true;
-      if (!permissions) return true;
-      return permissions.includes(item.module);
-    });
+  // Sin permisos cargados todavia (o admin anterior) se muestra todo; el servidor valida
+  const canSee = useCallback((module: string) => !permissions || permissions.includes(module), [permissions]);
+  const filteredGroups = visibleGroups(canSee);
 
-  const filteredGroups = menuGroups
-    .map((group) => ({ ...group, items: filterItems(group.items) }))
-    .filter((group) => group.items.length > 0);
-
-  const allItems = filteredGroups.flatMap((g) => g.items);
+  // Apartado activo: el de la pagina del menu mas especifica (Metas -> Ventas)
+  const activeParent = pathname ? destinationFor(pathname)?.parent : undefined;
 
   // All labeled groups start open
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
@@ -127,14 +36,12 @@ export function Sidebar() {
   useEffect(() => {
     menuGroups.forEach((group) => {
       if (!group.label) return;
-      const hasActive = group.items.some(
-        (item) => pathname === item.href || pathname?.startsWith(item.href + '/'),
-      );
+      const hasActive = !!activeParent && group.items.some((item) => item.title === activeParent.title);
       if (hasActive) {
         setOpenGroups((prev) => ({ ...prev, [group.label!]: true }));
       }
     });
-  }, [pathname]);
+  }, [pathname, activeParent]);
 
   // Close mobile menu on navigation
   useEffect(() => {
@@ -144,19 +51,11 @@ export function Sidebar() {
   const toggleGroup = (label: string) =>
     setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
 
-  const isItemActive = (item: MenuItem) =>
-    pathname === item.href ||
-    (pathname?.startsWith(item.href + '/') &&
-      !allItems.some(
-        (other) =>
-          other.href !== item.href &&
-          other.href.startsWith(item.href + '/') &&
-          (pathname === other.href || pathname?.startsWith(other.href + '/')),
-      ));
+  const isItemActive = (item: MenuItem) => !!activeParent && activeParent.title === item.title;
 
   const NavItem = ({ item, isMobile }: { item: MenuItem; isMobile: boolean }) => {
     const isActive = isItemActive(item);
-    return (
+    const link = (
       <Link
         href={item.href}
         data-tour={`nav-${item.href}`}
@@ -172,6 +71,32 @@ export function Sidebar() {
         <item.icon className="w-5 h-5 flex-shrink-0" />
         {(!collapsed || isMobile) && <span className="font-medium">{item.title}</span>}
       </Link>
+    );
+    const tabs = visibleTabs(item, canSee);
+    // Apartado abierto con varias paginas: se muestran debajo para saber donde estas
+    if (!isActive || tabs.length < 2 || (collapsed && !isMobile)) return link;
+    return (
+      <div>
+        {link}
+        <div className="ml-5 mt-1 mb-1.5 space-y-0.5 border-l border-border pl-3">
+          {tabs.map((t) => {
+            const on = pathname === t.href || (pathname?.startsWith(t.href + '/') && !tabs.some((o) => o.href !== t.href && o.href.length > t.href.length && pathname?.startsWith(o.href)));
+            return (
+              <Link
+                key={t.href}
+                href={t.href}
+                className={cn(
+                  'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm',
+                  on ? 'font-semibold text-blue-600 dark:text-blue-400' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                <t.icon className="h-3.5 w-3.5 shrink-0" />
+                {t.title}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
     );
   };
 

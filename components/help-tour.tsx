@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { driver, type DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { PlayCircle, Compass, BookOpen, Sparkles } from 'lucide-react';
+import { PlayCircle, Compass, BookOpen, Sparkles, Search, Map as MapIcon } from 'lucide-react';
 import { openWhatsNew } from './app-updates';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PlaneMascot } from './plane-mascot';
@@ -18,7 +18,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
-import { ALL_TOURS, GENERAL_TOUR, SECTION_TOURS, tourForPath, type TourDef } from '@/lib/tours';
+import { ALL_TOURS, GENERAL_TOUR, NAV_TOUR, SECTION_TOURS, tourForPath, tourRunsOn, type TourDef } from '@/lib/tours';
+import { groupLabelFor, menuGroups } from '@/lib/navigation';
+import { openCommandPalette } from './command-palette';
+import { Fragment } from 'react';
 
 const seenKey = (userId: string) => `tf-tour-general-seen:${userId}`;
 
@@ -123,7 +126,7 @@ export function HelpMenu() {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('tour');
     if (!id) return;
-    const tour = ALL_TOURS.find((t) => t.id === id && t.path === pathname);
+    const tour = ALL_TOURS.find((t) => t.id === id && tourRunsOn(t, pathname));
     router.replace(pathname);
     if (tour) runWhenReady(tour, tour.id === 'general' ? markGeneralSeen : undefined);
   }, [pathname, router, markGeneralSeen]);
@@ -137,15 +140,39 @@ export function HelpMenu() {
     runWhenReady(GENERAL_TOUR, markGeneralSeen);
   }, [user?.id, pathname, markGeneralSeen]);
 
-  const startTour = (tour: TourDef) => {
+  const startTour = useCallback(
+    (tour: TourDef) => {
     const onFinish = tour.id === 'general' ? markGeneralSeen : undefined;
     // Pequena espera para que el menu termine de cerrarse antes de resaltar
-    if (tour.path === pathname) setTimeout(() => runTour(tour, onFinish), 150);
+    if (tourRunsOn(tour, pathname)) setTimeout(() => runTour(tour, onFinish), 150);
     else router.push(`${tour.path}?tour=${tour.id}`);
-  };
+    },
+    [pathname, router, markGeneralSeen]
+  );
+
+  // Desde Novedades u otras pantallas: window.dispatchEvent(new CustomEvent('tf:start-tour', { detail: 'nav' }))
+  useEffect(() => {
+    const onStart = (e: Event) => {
+      const tour = ALL_TOURS.find((t) => t.id === (e as CustomEvent<string>).detail);
+      if (tour && canSee(tour)) startTour(tour);
+    };
+    window.addEventListener('tf:start-tour', onStart);
+    return () => window.removeEventListener('tf:start-tour', onStart);
+  }, [startTour, canSee]);
 
   const current = tourForPath(pathname);
-  const sections = SECTION_TOURS.filter(canSee);
+  // Guias agrupadas igual que el menu (Vender, Dinero, Agencia) para ubicarse
+  const sections = SECTION_TOURS.filter((t) => t.listed !== false && canSee(t));
+  const groupOrder = menuGroups.map((g) => g.label ?? 'Inicio');
+  const grouped = [...groupOrder, 'Otros']
+    .map((label) => ({
+      label,
+      tours: sections.filter((t) => {
+        const g = groupLabelFor(t.path) ?? (t.path === '/dashboard' ? 'Inicio' : 'Otros');
+        return g === label;
+      }),
+    }))
+    .filter((g) => g.tours.length > 0);
 
   return (
     <DropdownMenu modal={false} onOpenChange={(o) => o && setBubble(false)}>
@@ -200,6 +227,15 @@ export function HelpMenu() {
           <Compass className="mr-2 h-4 w-4 text-cyan-500" />
           <span>Recorrido general</span>
         </DropdownMenuItem>
+        <DropdownMenuItem className="cursor-pointer" onClick={() => startTour(NAV_TOUR)}>
+          <MapIcon className="mr-2 h-4 w-4 text-emerald-500" />
+          <span>Cómo moverte (menú nuevo)</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="cursor-pointer" onClick={() => setTimeout(openCommandPalette, 100)}>
+          <Search className="mr-2 h-4 w-4 text-amber-500" />
+          <span className="flex-1">¿Dónde está…?</span>
+          <kbd className="ml-2 rounded border bg-muted px-1.5 text-[10px] text-muted-foreground">Ctrl K</kbd>
+        </DropdownMenuItem>
         <DropdownMenuItem className="cursor-pointer" onClick={openWhatsNew}>
           <Sparkles className="mr-2 h-4 w-4 text-indigo-500" />
           <span>Novedades</span>
@@ -208,10 +244,15 @@ export function HelpMenu() {
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground flex items-center gap-1.5">
           <BookOpen className="h-3.5 w-3.5" /> Guías por apartado
         </DropdownMenuLabel>
-        {sections.map((tour) => (
-          <DropdownMenuItem key={tour.id} className="cursor-pointer pl-8" onClick={() => startTour(tour)}>
-            {tour.title}
-          </DropdownMenuItem>
+        {grouped.map((g) => (
+          <Fragment key={g.label}>
+            <p className="px-2 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">{g.label}</p>
+            {g.tours.map((tour) => (
+              <DropdownMenuItem key={tour.id} className="cursor-pointer pl-6" onClick={() => startTour(tour)}>
+                {tour.title}
+              </DropdownMenuItem>
+            ))}
+          </Fragment>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

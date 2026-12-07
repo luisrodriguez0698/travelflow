@@ -19,7 +19,7 @@ import {
   DollarSign,
   Plane,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { openSalePeek } from '@/components/sale-peek';
 import {
   startOfMonth,
   startOfWeek,
@@ -65,7 +65,6 @@ const formatCurrency = (amount: number) =>
 // ─── Page ────────────────────────────────────────────
 
 export default function CalendarPage() {
-  const router = useRouter();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -248,7 +247,7 @@ export default function CalendarPage() {
               calendarDays={calendarDays}
               currentDate={currentDate}
               eventsByDay={eventsByDay}
-              onEventClick={(id) => router.push(`/sales/${id}`)}
+              onEventClick={openSalePeek}
               onMoreClick={(day) => { setCurrentDate(day); setViewMode('day'); }}
             />
           )}
@@ -256,14 +255,14 @@ export default function CalendarPage() {
             <WeekView
               weekDays={weekDays}
               eventsByDay={eventsByDay}
-              onEventClick={(id) => router.push(`/sales/${id}`)}
+              onEventClick={openSalePeek}
             />
           )}
           {viewMode === 'day' && (
             <DayView
               day={currentDate}
               eventsByDay={eventsByDay}
-              onEventClick={(id) => router.push(`/sales/${id}`)}
+              onEventClick={openSalePeek}
             />
           )}
         </>

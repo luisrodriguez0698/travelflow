@@ -50,6 +50,7 @@ import {
   type EarnedWhen,
   type SalaryFrequency,
 } from '@/lib/commission-rules';
+import { EntityLink } from '@/components/entity-link';
 
 const money = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City' });
@@ -966,9 +967,9 @@ export default function CommissionsPage() {
                       {filteredRows.map((r) => (
                         <tr key={r.bookingId} className="border-b last:border-0 hover:bg-muted/40">
                           <td className="p-3">
-                            <Link href={`/sales/${r.bookingId}`} className="font-medium hover:underline">
+                            <EntityLink kind="sale" id={r.bookingId} className="font-medium">
                               {r.client}
-                            </Link>
+                            </EntityLink>
                             <p className="text-[11px] text-muted-foreground">
                               {r.folio} · {shortDate(r.saleDate)}
                             </p>
@@ -1060,9 +1061,9 @@ export default function CommissionsPage() {
                           <ul className="mt-1 space-y-0.5 pl-3">
                             {p.items.map((i) => (
                               <li key={i.bookingId} className="flex justify-between gap-2">
-                                <Link href={`/sales/${i.bookingId}`} className="truncate hover:underline">
+                                <EntityLink kind="sale" id={i.bookingId} className="truncate">
                                   {i.client}
-                                </Link>
+                                </EntityLink>
                                 <span className="tabular-nums">{money(i.amount)}</span>
                               </li>
                             ))}

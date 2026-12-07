@@ -26,7 +26,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Plus, Search, Pencil, Trash2, ShoppingCart, Loader2, Eye, Receipt, Users, UserCheck, Radar, TrendingUp, Check, ChevronsUpDown, ChevronDown, DollarSign, X, Filter, Hotel, UserPlus, Target, Plane, MapPin } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, ShoppingCart, Loader2, Eye, Receipt, Users, UserCheck, Check, ChevronsUpDown, ChevronDown, DollarSign, X, Filter, Hotel, UserPlus, Plane, MapPin } from 'lucide-react';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { PeriodSelect, SortableHead, SortSelect, useListSort } from '@/components/list-controls';
 import { SaleLinkMenu } from '@/components/sale-link-menu';
@@ -45,6 +45,7 @@ import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useLiveList } from '@/hooks/use-live-list';
+import { EntityLink } from '@/components/entity-link';
 
 interface Client {
   id: string;
@@ -752,24 +753,6 @@ export default function SalesPage() {
           <p className="text-muted-foreground mt-1">Gestiona tus ventas y pagos</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/sales/tower">
-            <Button variant="outline" className="border-sky-500/40 text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-950/30">
-              <Radar className="w-4 h-4 mr-2" />
-              Torre de control
-            </Button>
-          </Link>
-          <Link href="/sales/goals">
-            <Button variant="outline">
-              <Target className="w-4 h-4 mr-2" />
-              Metas
-            </Button>
-          </Link>
-          <Link href="/sales/margins">
-            <Button variant="outline">
-              <TrendingUp className="w-4 h-4 mr-2" />
-              Márgenes
-            </Button>
-          </Link>
           {can('ventas', 'create') && (<Link href="/sales/new">
             <Button data-tour="page-action" variant="gradient">
               <Plus className="w-4 h-4 mr-2" />
@@ -864,9 +847,9 @@ export default function SalesPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <span className="font-mono text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                      <EntityLink kind="sale" id={sale.id} showIcon className="font-mono text-xs text-blue-700 dark:text-blue-300">
                         {sale.id.slice(-8).toUpperCase()}
-                      </span>
+                      </EntityLink>
                       {reservationsOf(sale).length > 0 && (
                         <span className="font-mono text-xs font-semibold">Res. {reservationsOf(sale).join(', ')}</span>
                       )}
@@ -874,7 +857,9 @@ export default function SalesPage() {
                         {sale.paymentType === 'CASH' ? 'Contado' : 'Crédito'}
                       </Badge>
                     </div>
-                    <p className="font-medium truncate">{sale.client?.fullName}</p>
+                    <p className="font-medium truncate">
+                      {sale.clientId ? <EntityLink kind="client" id={sale.clientId}>{sale.client?.fullName}</EntityLink> : sale.client?.fullName}
+                    </p>
                   </div>
                   {getStatusBadge(sale.status)}
                 </div>
@@ -937,9 +922,9 @@ export default function SalesPage() {
               {paginatedSales.map((sale) => (
                 <TableRow key={sale.id} className={live.isHighlighted(sale.id) ? 'live-highlight' : undefined}>
                   <TableCell>
-                    <span className="font-mono text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                    <EntityLink kind="sale" id={sale.id} showIcon className="font-mono text-xs text-blue-700 dark:text-blue-300">
                       {sale.id.slice(-8).toUpperCase()}
-                    </span>
+                    </EntityLink>
                   </TableCell>
                   <TableCell>
                     {(() => {
@@ -956,7 +941,9 @@ export default function SalesPage() {
                   <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                     {sale.createdAt ? format(new Date(sale.createdAt), "d MMM yyyy", { locale: es }) : '—'}
                   </TableCell>
-                  <TableCell className="font-medium">{sale.client?.fullName}</TableCell>
+                  <TableCell className="font-medium">
+                    {sale.clientId ? <EntityLink kind="client" id={sale.clientId}>{sale.client?.fullName}</EntityLink> : sale.client?.fullName}
+                  </TableCell>
                   <TableCell>
                     {(() => {
                       const types = [...new Set((sale.items || []).map((i) => i.type))];

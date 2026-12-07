@@ -224,10 +224,25 @@ export function WhatsNew() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{item.title}</p>
                   <p className="text-xs text-muted-foreground">{item.description}</p>
-                  {item.href && item.href !== pathname && (
-                    <Link href={item.href} onClick={() => close(false)} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-                      Ver <ArrowRight className="h-3 w-3" />
-                    </Link>
+                  {item.tour ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        close(false);
+                        // Pilo arranca la guia (espera a que cierre la ventana)
+                        setTimeout(() => window.dispatchEvent(new CustomEvent('tf:start-tour', { detail: item.tour })), 250);
+                      }}
+                      className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                    >
+                      Ver con Pilo <ArrowRight className="h-3 w-3" />
+                    </button>
+                  ) : (
+                    item.href &&
+                    item.href !== pathname && (
+                      <Link href={item.href} onClick={() => close(false)} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                        Ver <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    )
                   )}
                 </div>
               </motion.li>

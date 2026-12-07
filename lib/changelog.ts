@@ -17,6 +17,8 @@ export interface ReleaseItem {
   href?: string;
   /** Solo se muestra a quien tiene acceso a este modulo */
   module?: string;
+  /** Boton para iniciar una guia de Pilo (id de lib/tours) */
+  tour?: string;
 }
 
 export interface Release {
@@ -30,6 +32,57 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  {
+    id: '2026-12-venta-centro',
+    date: '2026-12-08',
+    title: 'Menú nuevo y la venta, todo en un lugar',
+    summary: 'Menú por tareas, venta con pestañas y botón Pagar a proveedores, tarjetas al pasar el mouse y emojis bien en WhatsApp Web. Toca para ver.',
+    items: [
+      {
+        icon: 'rocket',
+        title: 'Menú más corto, por tareas',
+        description: 'Vender, Dinero y Agencia. Las páginas relacionadas ahora son pestañas (Ventas · Torre de control · Metas…), y Pilo te enseña dónde quedó cada cosa.',
+        tour: 'nav',
+      },
+      {
+        icon: 'search',
+        title: 'Cada cosa con su color',
+        description: 'Venta azul, cotización morada, cliente verde, proveedor naranja. Pasa el mouse por un nombre o folio y ve su tarjeta sin abrir nada.',
+      },
+      {
+        icon: 'sparkles',
+        title: 'Pestañas en la venta',
+        description: 'Resumen, Cobros, Proveedores, Documentos e Historial: entres por donde entres, todo lo de la venta está ahí.',
+        href: '/sales',
+        module: 'ventas',
+      },
+      {
+        icon: 'commissions',
+        title: 'Paga al proveedor desde la venta',
+        description: 'En la pestaña Proveedores ves cuánto le debes a cada uno por esa venta, sus pagos y el botón Pagar, sin ir a Deudas.',
+        href: '/sales',
+        module: 'ventas',
+      },
+      {
+        icon: 'leads',
+        title: 'Todo relacionado a un clic',
+        description: 'Arriba de la venta: cliente, prospecto, WhatsApp, saldo y proveedores. Y el botón Editar ya está en el detalle.',
+        href: '/sales',
+        module: 'ventas',
+      },
+      {
+        icon: 'sparkles',
+        title: 'Ya no te pierdes',
+        description: 'Arriba ves el camino que seguiste (Deudas › Proveedor › Venta) y la flecha te regresa a donde estabas. En Deudas y el calendario, la venta se abre en un panel lateral sin salir de la pantalla.',
+      },
+      {
+        icon: 'whatsapp',
+        title: 'Emojis bien en la computadora',
+        description: 'En computadora los mensajes se abren en WhatsApp Web, para que los emojis no lleguen como «�». Puedes cambiarlo en Mi perfil.',
+        href: '/profile',
+      },
+    ],
+  },
   {
     id: '2026-12-prospectos',
     date: '2026-12-08',

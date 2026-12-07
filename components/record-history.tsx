@@ -141,6 +141,56 @@ export function AuditTimeline({ entries, showRecord = false }: { entries: AuditE
   );
 }
 
+/** Carga la linea de tiempo de un registro cuando `enabled`. */
+function useAuditEntries(entity: string, entityId: string, enabled: boolean) {
+  const [entries, setEntries] = useState<AuditEntry[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!enabled) return;
+    setLoading(true);
+    setError('');
+    fetch(`/api/audit?entity=${encodeURIComponent(entity)}&entityId=${encodeURIComponent(entityId)}&limit=100`)
+      .then(async (r) => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error);
+        setEntries(data.data);
+      })
+      .catch((err) => setError(err.message || 'Error al cargar el historial'))
+      .finally(() => setLoading(false));
+  }, [enabled, entity, entityId]);
+
+  return { entries, loading, error };
+}
+
+function AuditBody({ entries, loading, error }: { entries: AuditEntry[]; loading: boolean; error: string }) {
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <RowsSkeleton rows={3} />
+      </div>
+    );
+  }
+  if (error) return <p className="text-sm text-red-500 text-center py-8">{error}</p>;
+  if (entries.length === 0) {
+    return (
+      <div className="text-center py-12 text-muted-foreground">
+        <History className="w-10 h-10 mx-auto mb-3 opacity-30" />
+        <p className="text-sm">Sin movimientos registrados</p>
+        <p className="text-xs mt-1">Los cambios se registran a partir de esta versión del sistema.</p>
+      </div>
+    );
+  }
+  return <AuditTimeline entries={entries} />;
+}
+
+/** Linea de tiempo dentro de la pagina (p. ej. pestaña "Historial" de la venta). */
+export function RecordHistoryPanel({ entity, entityId }: { entity: string; entityId: string }) {
+  const state = useAuditEntries(entity, entityId, true);
+  return <AuditBody {...state} />;
+}
+
 /** Panel lateral con la linea de tiempo de un registro. */
 export function RecordHistorySheet({
   entity,
@@ -155,23 +205,7 @@ export function RecordHistorySheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [entries, setEntries] = useState<AuditEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!open) return;
-    setLoading(true);
-    setError('');
-    fetch(`/api/audit?entity=${encodeURIComponent(entity)}&entityId=${encodeURIComponent(entityId)}&limit=100`)
-      .then(async (r) => {
-        const data = await r.json();
-        if (!r.ok) throw new Error(data.error);
-        setEntries(data.data);
-      })
-      .catch((err) => setError(err.message || 'Error al cargar el historial'))
-      .finally(() => setLoading(false));
-  }, [open, entity, entityId]);
+  const state = useAuditEntries(entity, entityId, open);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -184,21 +218,7 @@ export function RecordHistorySheet({
           <SheetDescription>{title || 'Quién creó y modificó este registro'}</SheetDescription>
         </SheetHeader>
 
-        {loading ? (
-          <div className="flex justify-center py-12">
-            <RowsSkeleton rows={3} />
-          </div>
-        ) : error ? (
-          <p className="text-sm text-red-500 text-center py-8">{error}</p>
-        ) : entries.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground">
-            <History className="w-10 h-10 mx-auto mb-3 opacity-30" />
-            <p className="text-sm">Sin movimientos registrados</p>
-            <p className="text-xs mt-1">Los cambios se registran a partir de esta versión del sistema.</p>
-          </div>
-        ) : (
-          <AuditTimeline entries={entries} />
-        )}
+        <AuditBody {...state} />
       </SheetContent>
     </Sheet>
   );

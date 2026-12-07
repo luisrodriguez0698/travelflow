@@ -24,8 +24,9 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
-import { menuGroups } from '@/components/sidebar';
+import { NAV_DESTINATIONS } from '@/lib/navigation';
 import type { SearchHit, SearchKind } from '@/app/api/search/route';
+import { ENTITY } from '@/lib/entity-identity';
 
 // Buscador global: Ctrl+K (Cmd+K en Mac) desde cualquier pantalla, o el boton
 // de la barra. Busca clientes, ventas, cotizaciones, prospectos y catalogo, y
@@ -37,14 +38,15 @@ const MAX_RECENT = 6;
 
 export const openCommandPalette = () => window.dispatchEvent(new Event(OPEN_EVENT));
 
-const KIND: Record<SearchKind, { label: string; icon: typeof Users }> = {
-  lead: { label: 'Prospectos', icon: UserPlus },
-  client: { label: 'Clientes', icon: Users },
-  sale: { label: 'Ventas', icon: ShoppingCart },
-  quote: { label: 'Cotizaciones', icon: FileText },
+// Mismo icono y color que en el resto del sistema (lib/entity-identity)
+const KIND: Record<SearchKind, { label: string; icon: typeof Users; tone?: string }> = {
+  lead: { label: 'Prospectos', icon: ENTITY.lead.icon, tone: ENTITY.lead.chip },
+  client: { label: 'Clientes', icon: ENTITY.client.icon, tone: ENTITY.client.chip },
+  sale: { label: 'Ventas', icon: ENTITY.sale.icon, tone: ENTITY.sale.chip },
+  quote: { label: 'Cotizaciones', icon: ENTITY.quote.icon, tone: ENTITY.quote.chip },
   destination: { label: 'Destinos', icon: MapPin },
   hotel: { label: 'Hoteles', icon: Hotel },
-  supplier: { label: 'Proveedores', icon: Truck },
+  supplier: { label: 'Proveedores', icon: ENTITY.supplier.icon, tone: ENTITY.supplier.chip },
 };
 const KIND_ORDER: SearchKind[] = ['lead', 'client', 'sale', 'quote', 'destination', 'hotel', 'supplier'];
 
@@ -174,11 +176,15 @@ export function CommandPalette() {
 
   const pages = useMemo<StaticItem[]>(
     () =>
-      menuGroups.flatMap((g) =>
-        g.items
-          .filter((i) => !i.module || can(i.module))
-          .map((i) => ({ id: `nav-${i.href}`, title: i.title, hint: g.label, href: i.href, icon: i.icon as typeof Users, keywords: 'ir a ver' }))
-      ),
+      NAV_DESTINATIONS.filter((d) => !d.module || can(d.module)).map((d) => ({
+        id: `nav-${d.href}`,
+        title: d.title,
+        // "Ventas › Metas": se ve en que apartado del menu esta
+        hint: d.parent.title !== d.title ? `${d.group ? `${d.group} › ` : ''}${d.parent.title}` : d.group,
+        href: d.href,
+        icon: d.icon as typeof Users,
+        keywords: `ir a ver ${d.parent.title} ${d.parent.hint ?? ''}`,
+      })),
     [can]
   );
 
@@ -239,7 +245,7 @@ export function CommandPalette() {
               {!term && recent.length > 0 && (
                 <Group heading="Recientes">
                   {recent.map((h) => (
-                    <Item key={`r-${h.href}`} value={`r-${h.href}`} onSelect={() => pickHit(h)} icon={Clock} title={h.title} subtitle={h.subtitle} />
+                    <Item key={`r-${h.href}`} value={`r-${h.href}`} onSelect={() => pickHit(h)} icon={KIND[h.kind]?.icon ?? Clock} tone={KIND[h.kind]?.tone} title={h.title} subtitle={h.subtitle} />
                   ))}
                 </Group>
               )}
@@ -247,7 +253,7 @@ export function CommandPalette() {
               {grouped.map((g) => (
                 <Group key={g.kind} heading={KIND[g.kind].label}>
                   {g.items.map((h) => (
-                    <Item key={`${h.kind}-${h.id}`} value={`${h.kind}-${h.id}`} onSelect={() => pickHit(h)} icon={KIND[h.kind].icon} title={h.title} subtitle={h.subtitle} />
+                    <Item key={`${h.kind}-${h.id}`} value={`${h.kind}-${h.id}`} onSelect={() => pickHit(h)} icon={KIND[h.kind].icon} tone={KIND[h.kind].tone} title={h.title} subtitle={h.subtitle} />
                   ))}
                 </Group>
               ))}
@@ -317,6 +323,7 @@ function Item({
   subtitle,
   trailing,
   accent = false,
+  tone,
 }: {
   value: string;
   onSelect: () => void;
@@ -325,6 +332,8 @@ function Item({
   subtitle?: string;
   trailing?: React.ReactNode;
   accent?: boolean;
+  /** Color de identidad del tipo (venta, cliente...) */
+  tone?: string;
 }) {
   return (
     <CommandPrimitive.Item
@@ -335,7 +344,8 @@ function Item({
       <span
         className={cn(
           'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground group-data-[selected=true]:bg-primary group-data-[selected=true]:text-primary-foreground',
-          accent && 'bg-primary/10 text-primary'
+          accent && 'bg-primary/10 text-primary',
+          tone && !accent && tone
         )}
       >
         <Icon className="h-4 w-4" />

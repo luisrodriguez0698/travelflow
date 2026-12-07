@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { DebtsTrafficLight, type DebtDeadline } from '@/components/debts-traffic-light';
 import { Card } from '@/components/ui/card';
@@ -65,11 +66,13 @@ import {
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
-import Link from 'next/link';
 import { toast } from 'sonner';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton, RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
+import { useCrumbLabel } from '@/components/nav-trail';
+import { openSalePeek } from '@/components/sale-peek';
+import { EntityLink } from '@/components/entity-link';
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -159,7 +162,24 @@ const TRAFFIC_LIGHT_STYLES: Record<string, { bg: string; label: string }> = {
 // ─── Component ───────────────────────────────────────────
 
 export default function SupplierDebtsPage() {
+  return (
+    <Suspense fallback={<PageSkeleton variant="list" />}>
+      <SupplierDebtsContent />
+    </Suspense>
+  );
+}
+
+function SupplierDebtsContent() {
   const can = useCan();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // El proveedor abierto va en la URL (?proveedor=): "atras" y las migas regresan a el
+  const supplierParam = searchParams.get('proveedor');
+  // ?pagar=<venta>: viene del vistazo de la venta, abre el pago a ese proveedor
+  const payParam = searchParams.get('pagar');
+  const handledPay = useRef<string | null>(null);
+  const prevSupplierParam = useRef<string | null>(null);
   // Level 1 state
   const [suppliers, setSuppliers] = useState<SupplierSummary[]>([]);
   const [totals, setTotals] = useState({ totalDebt: 0, totalPaid: 0, totalRemaining: 0 });
@@ -246,15 +266,40 @@ export default function SupplierDebtsPage() {
   // ─── Actions ─────────────────────────────────────────
 
   const viewSupplierDebts = (supplierId: string) => {
-    setExpandedSaleId(null);
-    fetchSupplierDetail(supplierId);
+    router.push(`${pathname}?proveedor=${encodeURIComponent(supplierId)}`, { scroll: true });
   };
 
   const backToList = () => {
-    setSelectedSupplier(null);
-    setExpandedSaleId(null);
-    fetchSuppliersSummary();
+    router.push(pathname);
   };
+
+  // La URL manda: abrir o cerrar el detalle del proveedor
+  useEffect(() => {
+    setExpandedSaleId(null);
+    const wasOpen = prevSupplierParam.current;
+    prevSupplierParam.current = supplierParam;
+    if (supplierParam) {
+      fetchSupplierDetail(supplierParam);
+    } else {
+      setSelectedSupplier(null);
+      // De regreso a la lista: totales al dia (pudo haber pagos)
+      if (wasOpen) fetchSuppliersSummary();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supplierParam]);
+
+  // ?pagar=<venta>: con el detalle ya cargado, abre el pago de esa venta una sola vez
+  useEffect(() => {
+    if (!payParam || handledPay.current === payParam || !selectedSupplier || selectedSupplier.supplier.id !== supplierParam) return;
+    handledPay.current = payParam;
+    const sale = selectedSupplier.sales.find((s) => s.id === payParam);
+    if (sale && sale.remaining > 0 && can('proveedores', 'payments')) openPaymentModal(sale);
+    else if (sale) toast.info('Esta venta ya no tiene saldo pendiente con este proveedor');
+    router.replace(`${pathname}?proveedor=${encodeURIComponent(supplierParam)}`, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payParam, selectedSupplier, supplierParam]);
+
+  useCrumbLabel(selectedSupplier && selectedSupplier.supplier.id === supplierParam ? selectedSupplier.supplier.name : null);
 
   const handleLimitChange = (n: number) => {
     setLimit(n);
@@ -438,7 +483,9 @@ export default function SupplierDebtsPage() {
                       <div key={sale.id} className="p-4 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="font-mono text-xs text-muted-foreground">{sale.id.slice(-8).toUpperCase()}</p>
+                            <EntityLink kind="sale" id={sale.id} showIcon onClick={() => openSalePeek(sale.id)} className="font-mono text-xs text-blue-700 dark:text-blue-300">
+                              {sale.id.slice(-8).toUpperCase()}
+                            </EntityLink>
                             <p className="font-medium truncate">{sale.client?.fullName || '—'}</p>
                             <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
                               {sale.destination?.season && (
@@ -493,9 +540,9 @@ export default function SupplierDebtsPage() {
                               Abonar
                             </Button>
                           )}
-                          <Link href={`/sales/${sale.id}`}>
-                            <Button variant="outline" size="sm"><Eye className="w-4 h-4" /></Button>
-                          </Link>
+                          <Button variant="outline" size="sm" title="Ver venta" onClick={() => openSalePeek(sale.id)}>
+                            <Eye className="w-4 h-4" />
+                          </Button>
                         </div>
 
                         {isExpanded && sale.payments.length > 0 && (
@@ -570,7 +617,9 @@ export default function SupplierDebtsPage() {
                         <>
                           <TableRow key={sale.id}>
                             <TableCell className="font-mono text-xs">
-                              {sale.id.slice(-8).toUpperCase()}
+                              <EntityLink kind="sale" id={sale.id} showIcon onClick={() => openSalePeek(sale.id)} className="text-blue-700 dark:text-blue-300">
+                                {sale.id.slice(-8).toUpperCase()}
+                              </EntityLink>
                             </TableCell>
                             <TableCell className="font-medium">
                               {sale.client?.fullName || '—'}
@@ -646,11 +695,9 @@ export default function SupplierDebtsPage() {
                                     Abonar
                                   </Button>
                                 )}
-                                <Link href={`/sales/${sale.id}`}>
-                                  <Button variant="outline" size="sm" title="Ver venta">
-                                    <Eye className="w-4 h-4" />
-                                  </Button>
-                                </Link>
+                                <Button variant="outline" size="sm" title="Ver venta" onClick={() => openSalePeek(sale.id)}>
+                                  <Eye className="w-4 h-4" />
+                                </Button>
                               </div>
                             </TableCell>
                           </TableRow>
@@ -968,7 +1015,11 @@ export default function SupplierDebtsPage() {
             ) : (
               suppliers.map((supplier) => (
                 <TableRow key={supplier.id}>
-                  <TableCell className="font-medium">{supplier.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <EntityLink kind="supplier" id={supplier.id} showIcon onClick={() => viewSupplierDebts(supplier.id)}>
+                      {supplier.name}
+                    </EntityLink>
+                  </TableCell>
                   <TableCell>
                     <Badge variant="secondary" className={SERVICE_COLORS[supplier.serviceType] || SERVICE_COLORS.OTRO}>
                       {SERVICE_LABELS[supplier.serviceType] || supplier.serviceType}
