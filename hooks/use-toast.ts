@@ -2,6 +2,7 @@
 
 // Inspired by react-hot-toast library
 import * as React from 'react';
+import { friendlyError } from '@/lib/friendly-error';
 
 import type { ToastActionElement, ToastProps } from '@/components/ui/toast';
 
@@ -139,7 +140,16 @@ function dispatch(action: Action) {
 
 type Toast = Omit<ToasterToast, 'id'>;
 
-function toast({ ...props }: Toast) {
+function toast({ ...input }: Toast) {
+  // Errores en palabras claras (ver lib/friendly-error)
+  const props: Toast =
+    input.variant === 'destructive'
+      ? {
+          ...input,
+          title: input.title === 'Error' ? 'No se pudo completar' : input.title,
+          description: typeof input.description === 'string' ? friendlyError(input.description) : input.description,
+        }
+      : input;
   const id = genId();
 
   const update = (props: ToasterToast) =>

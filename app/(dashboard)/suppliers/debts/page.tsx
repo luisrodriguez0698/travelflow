@@ -66,13 +66,14 @@ import {
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton, RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useCrumbLabel } from '@/components/nav-trail';
 import { openSalePeek } from '@/components/sale-peek';
 import { EntityLink } from '@/components/entity-link';
+import { InfoHint } from '@/components/info-hint';
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -440,6 +441,7 @@ function SupplierDebtsContent() {
                 <div className="flex items-center gap-2 mb-1">
                   <DollarSign className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   <p className="text-sm font-medium text-blue-600 dark:text-blue-400">Deuda Total</p>
+<InfoHint title="Deuda Total"><p>Todo lo que cuestan los servicios de proveedores en tus ventas (el <b>costo</b>, no el precio al cliente).</p></InfoHint>
                 </div>
                 <p className="text-2xl font-bold text-blue-700 dark:text-blue-300">
                   {formatCurrency(summary.totalDebt)}
@@ -450,6 +452,7 @@ function SupplierDebtsContent() {
                 <div className="flex items-center gap-2 mb-1">
                   <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">Total Pagado</p>
+<InfoHint title="Total Pagado"><p>Lo que ya les pagaste. Cada pago sale de una de tus cuentas en <b>Bancos</b>.</p></InfoHint>
                 </div>
                 <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
                   {formatCurrency(summary.totalPaid)}
@@ -460,6 +463,7 @@ function SupplierDebtsContent() {
                 <div className="flex items-center gap-2 mb-1">
                   <TrendingDown className="w-4 h-4 text-red-600 dark:text-red-400" />
                   <p className="text-sm font-medium text-red-600 dark:text-red-400">Pendiente</p>
+<InfoHint title="Pendiente"><p>Lo que aún debes. Revisa la <b>fecha límite</b> de cada venta para no pagar tarde.</p></InfoHint>
                 </div>
                 <p className="text-2xl font-bold text-red-700 dark:text-red-300">
                   {formatCurrency(summary.totalRemaining)}
@@ -912,6 +916,7 @@ function SupplierDebtsContent() {
           <div className="flex items-center gap-2 mb-1">
             <DollarSign className="w-4 h-4 text-blue-600 dark:text-blue-400" />
             <p className="text-sm font-medium text-blue-600 dark:text-blue-400">Deuda Total</p>
+<InfoHint title="Deuda Total"><p>Todo lo que cuestan los servicios de proveedores en tus ventas (el <b>costo</b>, no el precio al cliente).</p></InfoHint>
           </div>
           <p className="text-2xl font-bold text-blue-700 dark:text-blue-300">
             {formatCurrency(totals.totalDebt)}
@@ -922,6 +927,7 @@ function SupplierDebtsContent() {
           <div className="flex items-center gap-2 mb-1">
             <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">Total Pagado</p>
+<InfoHint title="Total Pagado"><p>Lo que ya les pagaste. Cada pago sale de una de tus cuentas en <b>Bancos</b>.</p></InfoHint>
           </div>
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
             {formatCurrency(totals.totalPaid)}
@@ -932,6 +938,7 @@ function SupplierDebtsContent() {
           <div className="flex items-center gap-2 mb-1">
             <TrendingDown className="w-4 h-4 text-red-600 dark:text-red-400" />
             <p className="text-sm font-medium text-red-600 dark:text-red-400">Total Pendiente</p>
+<InfoHint title="Total Pendiente"><p>Lo que aún debes. Revisa la <b>fecha límite</b> de cada venta para no pagar tarde.</p></InfoHint>
           </div>
           <p className="text-2xl font-bold text-red-700 dark:text-red-300">
             {formatCurrency(totals.totalRemaining)}

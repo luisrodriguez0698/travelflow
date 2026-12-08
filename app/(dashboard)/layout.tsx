@@ -14,7 +14,9 @@ import { UpdateBanner, WhatsNew } from '@/components/app-updates';
 import { WhatsAppLinkHandler } from '@/components/whatsapp-link-handler';
 import { Breadcrumbs, NavTrailTracker } from '@/components/nav-trail';
 import { SalePeekHost } from '@/components/sale-peek';
+import { HelpFeedbackHost } from '@/components/help-feedback';
 import { SectionTabs } from '@/components/section-tabs';
+import { PageIntro } from '@/components/page-intro';
 
 export default async function DashboardLayout({
   children,
@@ -48,6 +50,8 @@ export default async function DashboardLayout({
             <Breadcrumbs />
             {/* Pestañas de la seccion (Ventas · Torre de control · Metas...) */}
             <SectionTabs />
+            {/* Pilo: "¿Qué ves aquí?" la primera vez en cada pantalla */}
+            <PageIntro />
             {children}
           </main>
         </DashboardContent>
@@ -62,6 +66,7 @@ export default async function DashboardLayout({
         <WhatsAppLinkHandler />
         {/* Vistazo rapido de una venta (panel lateral) */}
         <SalePeekHost />
+        <HelpFeedbackHost />
         <Suspense fallback={null}>
           <NavTrailTracker />
         </Suspense>

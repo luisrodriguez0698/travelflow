@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Landmark } from 'lucide-react';
 import { Label } from '@/components/ui/label';
+import { FormHint } from '@/components/form-hints';
 import { Input } from '@/components/ui/input';
 import { PaymentMethodSelect } from '@/components/payment-method-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -89,6 +90,7 @@ export function InitialPaymentAccount({
       <Label className="flex items-center gap-1.5">
         <Landmark className="w-4 h-4 text-primary" />
         Cuenta donde entra {what} (${amount.toLocaleString('es-MX')}) *
+        <FormHint k="account" />
       </Label>
       <Select value={value || undefined} onValueChange={onChange}>
         <SelectTrigger className={!value ? 'border-amber-500/50' : undefined}>

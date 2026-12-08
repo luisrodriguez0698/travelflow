@@ -7,6 +7,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { CalendarClock, Crown, Filter, MapPin, Wallet, Hotel as HotelIcon } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { InfoHint } from '@/components/info-hint';
 import type { AgentRank, ForecastWeek, PaymentMix, QuoteFunnel, TopItem } from '@/lib/dashboard-insights';
 
 if (typeof window !== 'undefined') gsap.registerPlugin(ScrollTrigger);
@@ -64,7 +65,7 @@ export function useReveal(key: string) {
   return ref;
 }
 
-export function Section({ icon, title, subtitle, children, action, className }: { icon: ReactNode; title: string; subtitle?: string; children: ReactNode; action?: ReactNode; className?: string }) {
+export function Section({ icon, title, subtitle, children, action, className, hint }: { icon: ReactNode; title: string; subtitle?: string; children: ReactNode; action?: ReactNode; className?: string; hint?: ReactNode }) {
   return (
     <Card className={cn('p-4 sm:p-6', className)}>
       <div className="mb-4 flex items-start justify-between gap-2">
@@ -72,6 +73,7 @@ export function Section({ icon, title, subtitle, children, action, className }: 
           <h3 className="flex items-center gap-2 font-semibold">
             {icon}
             {title}
+            {hint && <InfoHint title={title}>{hint}</InfoHint>}
           </h3>
           {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
         </div>
@@ -95,6 +97,12 @@ export function CollectionForecast({ weeks }: { weeks: ForecastWeek[] }) {
     <Section
       icon={<CalendarClock className="h-4 w-4 text-primary" />}
       title="Cobranza que viene"
+      hint={
+        <>
+          <p>Lo que tus clientes deben pagarte cada semana (barra clara) y lo que ya pagaron (barra fuerte).</p>
+          <p>Las semanas pasadas te dicen qué tan bien cobraste; las que vienen, cuánto dinero esperas.</p>
+        </>
+      }
       subtitle="Por semana: lo que vence (claro) contra lo ya cobrado (fuerte)."
       action={
         <Link href="/sales/tower" className="shrink-0 text-xs font-medium text-primary hover:underline">
@@ -385,6 +393,16 @@ export function QuoteFunnelCard({ funnel }: { funnel: QuoteFunnel }) {
     <Section
       icon={<Filter className="h-4 w-4 text-primary" />}
       title="Embudo de cotizaciones"
+      hint={
+        <>
+          <p>
+            Cuántas cotizaciones hiciste este mes y cuántas se volvieron venta. La <b>conversión</b> es el porcentaje que cerraste.
+          </p>
+          <p>
+            <b>Abiertas</b>: cotizaciones que siguen esperando respuesta y cuánto suman. ¡Dales seguimiento!
+          </p>
+        </>
+      }
       subtitle="Cuántas cotizaciones se vuelven venta."
       action={
         <Link href="/quotations" className="text-xs font-medium text-primary hover:underline">

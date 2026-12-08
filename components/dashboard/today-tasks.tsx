@@ -6,6 +6,7 @@ import gsap from 'gsap';
 import { AlertCircle, Building2, Check, ClipboardList, Eye, FileText, HandHeart, Luggage, MessageCircle, PlaneTakeoff, Star, UserPlus, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { InfoHint } from '@/components/info-hint';
 import type { TodayKind, TodayTask } from '@/lib/dashboard-today';
 
 // "Que hago hoy": lista de acciones del dia. Se pueden palomear (se recuerda en
@@ -122,6 +123,13 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
           <h3 className="flex items-center gap-2 font-semibold">
             <ClipboardList className="h-4 w-4 text-primary" />
             Qué hago hoy
+            <InfoHint title="Qué hago hoy">
+              <p>
+                Tu lista del día, armada sola: a quién <b>cobrar</b>, qué <b>proveedor pagar</b>, quién vio o aceptó su <b>cotización</b>, qué
+                <b> prospecto</b> espera respuesta, quién sale de viaje y a quién pedirle reseña.
+              </p>
+              <p>Toca una tarea: el WhatsApp ya va escrito. Se palomea al hacerla.</p>
+            </InfoHint>
           </h3>
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
             {allDone ? '¡Listo por hoy! 🙌' : `${doneCount} de ${tasks.length} hechas`}

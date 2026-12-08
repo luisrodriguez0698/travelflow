@@ -26,6 +26,7 @@ import {
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { BookingItemsForm, BookingItemData } from '@/components/booking-items-form';
+import { FormHint } from '@/components/form-hints';
 import { useToast } from '@/hooks/use-toast';
 import { PageSkeleton } from '@/components/skeletons';
 import { AgentSelect } from '@/components/agent-select';
@@ -288,7 +289,7 @@ export default function EditQuotationPage() {
 
             {/* Client */}
             <div className="space-y-2">
-              <Label>Cliente *</Label>
+              <Label className="flex items-center gap-1.5">Cliente * <FormHint k="client" /></Label>
               <div className="flex gap-2">
                 <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
                   <PopoverTrigger asChild>
@@ -330,7 +331,7 @@ export default function EditQuotationPage() {
             {/* Dates */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Fecha de Salida</Label>
+                <Label className="flex items-center gap-1.5">Fecha de Salida <FormHint k="dates" /></Label>
                 <DatePicker
                   value={formData.departureDate || undefined}
                   maxDate={formData.returnDate || undefined}
@@ -361,7 +362,7 @@ export default function EditQuotationPage() {
             {/* Sale Price + Profit */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Precio Cotizado ($) *</Label>
+                <Label className="flex items-center gap-1.5">Precio Cotizado ($) * <FormHint k="price" /></Label>
                 <Input
                   type="number"
                   value={formData.totalPrice || ''}
@@ -380,7 +381,7 @@ export default function EditQuotationPage() {
               </div>
               {netCost > 0 && formData.totalPrice > 0 && (
                 <div className="space-y-2">
-                  <Label>Ganancia</Label>
+                  <Label className="flex items-center gap-1.5">Ganancia <FormHint k="profit" /></Label>
                   <div className={`flex items-center h-10 px-3 rounded-md border font-semibold text-lg ${profit >= 0 ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' : 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800'}`}>
                     ${profit.toLocaleString('es-MX')}
                   </div>
@@ -391,7 +392,7 @@ export default function EditQuotationPage() {
 
             {/* Payment Type */}
             <div className="space-y-2">
-              <Label>Tipo de Pago *</Label>
+              <Label className="flex items-center gap-1.5">Tipo de Pago * <FormHint k="paymentType" /></Label>
               <Select value={formData.paymentType} onValueChange={(v: 'CASH' | 'CREDIT') => setFormData(p => ({ ...p, paymentType: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="CASH">Contado</SelectItem><SelectItem value="CREDIT">Credito</SelectItem></SelectContent>
@@ -402,18 +403,18 @@ export default function EditQuotationPage() {
             {formData.paymentType === 'CREDIT' && (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2"><Label>Anticipo</Label><Input type="number" min={0} value={formData.downPayment || ''} onChange={(e) => setFormData(p => ({ ...p, downPayment: parseFloat(e.target.value) || 0 }))} /></div>
-                  <div className="space-y-2"><Label>Numero de Pagos</Label><Input type="number" min={1} max={24} value={formData.numberOfPayments} onChange={(e) => setFormData(p => ({ ...p, numberOfPayments: Math.min(24, Math.max(1, parseInt(e.target.value) || 1)) }))} /></div>
+                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Anticipo <FormHint k="downPayment" /></Label><Input type="number" min={0} value={formData.downPayment || ''} onChange={(e) => setFormData(p => ({ ...p, downPayment: parseFloat(e.target.value) || 0 }))} /></div>
+                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Numero de Pagos <FormHint k="numberOfPayments" /></Label><Input type="number" min={1} max={24} value={formData.numberOfPayments} onChange={(e) => setFormData(p => ({ ...p, numberOfPayments: Math.min(24, Math.max(1, parseInt(e.target.value) || 1)) }))} /></div>
                 </div>
                 <div className="space-y-2">
-                  <Label>Frecuencia de Pagos</Label>
+                  <Label className="flex items-center gap-1.5">Frecuencia de Pagos <FormHint k="frequency" /></Label>
                   <Select value={formData.paymentFrequency} onValueChange={(v: 'QUINCENAL' | 'MENSUAL' | 'PERSONALIZADO') => setFormData(p => ({ ...p, paymentFrequency: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent><SelectItem value="QUINCENAL">Quincenal</SelectItem><SelectItem value="MENSUAL">Mensual</SelectItem><SelectItem value="PERSONALIZADO">Personalizado (fechas libres)</SelectItem></SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Fecha de primer pago</Label>
+                  <Label className="flex items-center gap-1.5">Fecha de primer pago <FormHint k="firstPayment" /></Label>
                   <DatePicker
                     value={formData.paymentStartDate || undefined}
                     onChange={(date) => setFormData(p => ({ ...p, paymentStartDate: date || null }))}
@@ -455,7 +456,7 @@ export default function EditQuotationPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Fecha de Expiracion</Label>
+              <Label className="flex items-center gap-1.5">Fecha de Expiracion <FormHint k="expiration" /></Label>
               <DatePicker value={formData.expirationDate || undefined} onChange={(date) => setFormData(p => ({ ...p, expirationDate: date || null }))} />
               <p className="text-xs text-muted-foreground">Fecha hasta la cual esta cotizacion es valida</p>
             </div>
@@ -469,13 +470,14 @@ export default function EditQuotationPage() {
               <div className="flex items-center gap-2 mb-1">
                 <FileText className="w-5 h-5 text-amber-500" />
                 <h2 className="font-semibold text-sm">Servicios del Paquete</h2>
+                <FormHint k="services" side="bottom" />
               </div>
               <p className="text-[11px] text-muted-foreground">Agrega hospedaje, vuelos, tours y otros servicios</p>
               {(netCost > 0 || formData.totalPrice > 0) && (
                 <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5">
                   {netCost > 0 && (
                     <div>
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-medium">Costo neto</p>
+                      <p className="flex items-center gap-1 text-[10px] text-muted-foreground uppercase tracking-wide font-medium">Costo neto <FormHint k="netCost" /></p>
                       <p className="font-semibold text-sm">${netCost.toLocaleString('es-MX')}</p>
                     </div>
                   )}

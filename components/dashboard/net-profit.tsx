@@ -5,6 +5,7 @@ import Link from 'next/link';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { PiggyBank } from 'lucide-react';
+import { InfoHint } from '@/components/info-hint';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { NetProfit } from '@/lib/dashboard-today';
@@ -85,6 +86,16 @@ export function NetProfitCard({ data }: { data: NetProfit }) {
             <h3 className="flex items-center gap-2 font-semibold">
               <PiggyBank className="h-4 w-4 text-primary" />
               Utilidad neta del mes
+              <InfoHint title="Utilidad neta">
+                <p>
+                  Lo que <b>de verdad</b> le queda a la agencia este mes:
+                </p>
+                <p>
+                  Ventas − proveedores = <b>ganancia</b>. A eso se le restan los <b>gastos fijos</b> (lo que equivalen al mes), las <b>comisiones</b> de
+                  las ventas del mes y los <b>gastos varios</b> que registraste en Bancos.
+                </p>
+                <p>Para que salga bien, captura el costo de cada servicio y la categoría de cada egreso.</p>
+              </InfoHint>
             </h3>
             <Link href="/expenses" className="text-xs font-medium text-primary hover:underline">
               Gastos →

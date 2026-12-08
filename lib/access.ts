@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from './get-tenant';
 import { can, type PermissionAction } from './permissions';
+import { AccessDeniedError, deniedMessage } from './access-denied';
+
+export { AccessDeniedError, deniedMessage };
 
 // Control de acceso de las APIs:
 // 1. Permiso de modulo: el rol debe tener al menos uno de los modulos indicados.
@@ -58,7 +61,8 @@ function allows(user: { role: string; permissions: string[] }, modules: string[]
 export async function requireAccess(modules: string | string[], action: PermissionAction = 'view'): Promise<Access> {
   const user = await getSessionUser();
   if (!user) throw new Error('Unauthorized');
-  if (!allows(user, Array.isArray(modules) ? modules : [modules], action)) throw new Error('Forbidden');
+  const list = Array.isArray(modules) ? modules : [modules];
+  if (!allows(user, list, action)) throw new AccessDeniedError(list, action);
   return buildAccess(user);
 }
 
@@ -72,7 +76,8 @@ export async function getAccess(modules: string | string[]): Promise<Access | nu
 /** Convierte los errores de acceso en 401/403; null si es otro error. */
 export function accessErrorResponse(error: unknown): NextResponse | null {
   const message = (error as { message?: string } | null)?.message;
-  if (message === 'Unauthorized') return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-  if (message === 'Forbidden') return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+  if (message === 'Unauthorized') return NextResponse.json({ error: 'Tu sesión terminó. Vuelve a iniciar sesión.' }, { status: 401 });
+  if (error instanceof AccessDeniedError) return NextResponse.json({ error: deniedMessage(error.modules, error.action) }, { status: 403 });
+  if (message === 'Forbidden') return NextResponse.json({ error: 'No tienes permiso para hacer esto. Pídeselo a quien administra tu agencia (Equipo › Roles).' }, { status: 403 });
   return null;
 }

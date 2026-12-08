@@ -6,6 +6,7 @@ import gsap from 'gsap';
 import { Siren } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { InfoHint } from '@/components/info-hint';
 
 // Semaforo de deudas: medidor de cuanto ya se pago a proveedores contra lo que
 // se debe, y las fechas limite mas cercanas latiendo segun su urgencia.
@@ -75,6 +76,13 @@ export function DebtsTrafficLight({
           <h3 className="flex items-center gap-2 font-semibold">
             <Siren className="h-4 w-4 text-primary" />
             Semáforo de deudas
+            <InfoHint title="Semáforo de deudas">
+              <p>La aguja marca qué porcentaje de lo que debes a proveedores ya pagaste.</p>
+              <p>
+                En <b>Próximas fechas límite</b>: <b>rojo</b> = vencida o vence en 2 días, <b>amarillo</b> = vence esta semana, <b>verde</b> = hay
+                tiempo. Toca una para abrir su venta.
+              </p>
+            </InfoHint>
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">Cuánto llevas pagado a proveedores de lo que debes.</p>
           <div className="mt-4 flex items-end justify-between">

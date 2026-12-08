@@ -64,6 +64,7 @@ model Tenant {
   leadActivities          LeadActivity[]
   messageTemplates        MessageTemplate[]
   followUps               FollowUp[]
+  helpEvents              HelpEvent[]
 
   @@map("tenants")
 }
@@ -572,6 +573,26 @@ model ActivityNotification {
   @@index([userId, read])
   @@index([userId, createdAt])
   @@map("activity_notifications")
+}
+
+// ─── Uso de la ayuda ────────────────────────────────────────────────────────
+// Que ayudas se abren (ⓘ, "¿Qué ves aquí?", guias de Pilo), si sirvieron y las
+// dudas que escribe el equipo. Se ve en Equipo › Ayuda.
+model HelpEvent {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  kind      String   // hint_open, intro_shown, intro_dismissed, intro_tour, tour_done, tour_skip, feedback
+  key       String   // que ayuda: titulo del ⓘ, pantalla, id de la guia o etiqueta de la duda
+  path      String?  // pantalla donde paso
+  helpful   Boolean? // ¿Te sirvio? (solo feedback)
+  comment   String?  // la duda escrita (solo feedback)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, kind, createdAt])
+  @@map("help_events")
 }
 
 // ─── Rifas ──────────────────────────────────────────────────────────────────

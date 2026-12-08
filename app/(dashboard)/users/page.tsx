@@ -58,7 +58,7 @@ import {
   Lock,
   EyeOff,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { sendInvite, type PendingInvite } from '@/lib/actions/send-invite';
 import { resendInvite } from '@/lib/actions/resend-invite';
 import { useCan } from '@/hooks/use-can';

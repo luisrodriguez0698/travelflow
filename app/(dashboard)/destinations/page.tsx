@@ -21,7 +21,7 @@ import { PaginationFooter } from '@/components/ui/pagination-footer';
 import { Badge } from '@/components/ui/badge';
 import { CreatorHistoryButton } from '@/components/record-history';
 import { Plus, Search, Pencil, Trash2, MapPin, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { useInitialQuery } from '@/hooks/use-initial-query';
 import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';

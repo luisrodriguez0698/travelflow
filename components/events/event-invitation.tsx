@@ -12,7 +12,7 @@ import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
 import QRCode from 'qrcode';
 import { motion } from 'framer-motion';
 import { CalendarPlus, ChevronDown, Download, Loader2, MapPin, Navigation, PartyPopper, Plane, Shirt, Volume2, VolumeX, X } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { COUNTRIES, DEFAULT_COUNTRY, formatPhone } from '@/lib/phone';
 import type { InvitationEvent, InvitationGuest } from '@/lib/special-events';
 import { ASSETS, DEFAULT_MESSAGE, TZ } from './invitation/assets';

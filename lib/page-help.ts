@@ -1,0 +1,208 @@
+// "¿Qué ves aquí?": explicacion corta de cada pantalla. Aparece la primera vez
+// que alguien entra (se puede volver a ver desde Pilo). Si la pantalla tiene
+// guia paso a paso, `tour` es su id en lib/tours.
+//
+// Escribe en corto: que es la pantalla y 2-4 puntos de como se usa.
+
+export interface PageHelp {
+  title: string;
+  intro: string;
+  points: string[];
+  tour?: string;
+}
+
+const HELP: Record<string, PageHelp> = {
+  '/dashboard': {
+    title: 'Tu inicio',
+    intro: 'Lo que pasa hoy en tu agencia y lo que tienes que hacer.',
+    points: [
+      '<b>Qué hago hoy</b>: a quién cobrar, a quién escribir y a qué proveedor pagar, con el WhatsApp listo.',
+      'Los <b>indicadores</b> comparan contra el mismo tramo del mes pasado.',
+      'Pasa el mouse por las gráficas o toca los ⓘ para ver qué significa cada número.',
+    ],
+    tour: 'dashboard',
+  },
+  '/leads': {
+    title: 'Prospectos',
+    intro: 'Cada persona que pregunta por un viaje, aunque todavía no compre. Así nadie se queda sin respuesta.',
+    points: [
+      'Las columnas son las <b>etapas</b>: Nuevo → Contactado → Cotizado → Por apartar → Vendido. Arrastra la tarjeta para moverla.',
+      'Toca una tarjeta para ver su detalle: <b>WhatsApp</b>, <b>Cotizar</b> o <b>Registrar venta</b> (lo pasa a Clientes solo).',
+      'Ponle un <b>siguiente paso</b> con fecha y te lo recordamos en tu Inicio.',
+    ],
+    tour: 'leads',
+  },
+  '/quotations': {
+    title: 'Cotizaciones',
+    intro: 'Las propuestas que le mandas a tus clientes, antes de que paguen.',
+    points: [
+      'Dentro de una cotización, <b>Link para el cliente</b> le manda una página bonita con «Quiero apartar».',
+      'Cuando acepte, <b>conviértela en venta</b> sin volver a capturar.',
+      'Pasa el mouse por el folio para ver si ya la abrió.',
+    ],
+    tour: 'quotations',
+  },
+  '/templates': {
+    title: 'Plantillas',
+    intro: 'Paquetes armados que vendes seguido, para cotizar o vender en segundos.',
+    points: ['Con <b>Crear venta</b> o <b>Crear cotización</b> se abre el formulario ya lleno.', 'También puedes guardar una plantilla desde una venta o cotización.'],
+    tour: 'templates',
+  },
+  '/sales': {
+    title: 'Ventas',
+    intro: 'Todas tus ventas: qué se vendió, a quién y cuánto falta cobrar.',
+    points: [
+      'Entra a una venta (👁) para cobrar, pagar a proveedores y descargar su estado de cuenta.',
+      'Pasa el mouse por el <b>folio</b> o el <b>cliente</b> para ver su tarjeta sin abrir nada.',
+      'Las pestañas de arriba llevan a <b>Torre de control</b> (cobranza), <b>Metas</b>, <b>Márgenes</b> y <b>Calendario</b>.',
+    ],
+    tour: 'sales',
+  },
+  '/sales/tower': {
+    title: 'Torre de control',
+    intro: 'Toda la cobranza en un solo lugar: lo vencido, lo que vence pronto y quién viaja.',
+    points: ['Empieza por lo <b>vencido</b> (rojo).', 'El modo cobranza te pasa cliente por cliente con el recordatorio de WhatsApp listo.'],
+  },
+  '/sales/goals': {
+    title: 'Metas',
+    intro: 'Cuánto quiere vender la agencia (y cada agente) en el mes, y cómo va.',
+    points: ['Define la meta del mes y la de cada agente.', 'El avance se actualiza solo con cada venta.'],
+  },
+  '/sales/margins': {
+    title: 'Márgenes',
+    intro: 'Cuánto ganas en cada venta: precio de venta menos lo que pagas a proveedores.',
+    points: ['Revisa las ventas con margen bajo para ajustar tus precios.'],
+  },
+  '/calendar': {
+    title: 'Calendario',
+    intro: 'Salidas y regresos de tus clientes en el calendario.',
+    points: ['Toca un viaje para ver su <b>vistazo rápido</b> sin salir del calendario.'],
+    tour: 'calendar',
+  },
+  '/clients': {
+    title: 'Clientes',
+    intro: 'Las personas a las que ya les cotizaste o vendiste.',
+    points: [
+      'Pasa el mouse por un nombre: verás cuánto ha comprado, cuánto debe y su próximo viaje.',
+      'Los prospectos pasan aquí solos al cotizarles o venderles.',
+    ],
+    tour: 'clients',
+  },
+  '/suppliers/debts': {
+    title: 'Lo que debes a proveedores',
+    intro: 'Cuánto le debes a cada proveedor (hotel, aerolínea, mayorista) por tus ventas.',
+    points: [
+      'Entra a un proveedor para ver la deuda <b>venta por venta</b> y pagar desde tus cuentas.',
+      'El <b>semáforo</b> marca lo que vence pronto (amarillo) o ya venció (rojo).',
+      'El <b>ojo 👁</b> abre la venta en un panel, sin salir de aquí.',
+    ],
+    tour: 'debts',
+  },
+  '/suppliers': {
+    title: 'Directorio de proveedores',
+    intro: 'Los datos de contacto de tus proveedores. Lo que les debes está en la pestaña <b>Lo que debo</b>.',
+    points: ['Al capturar una venta, cada servicio se liga a su proveedor y su costo.'],
+    tour: 'suppliers',
+  },
+  '/banks': {
+    title: 'Bancos',
+    intro: 'Tus cuentas y todo el dinero que entra y sale.',
+    points: [
+      'Los abonos de clientes y los pagos a proveedores se registran aquí solos.',
+      'Al registrar un egreso, elige bien su <b>categoría</b>: así se calcula tu utilidad neta.',
+    ],
+    tour: 'banks',
+  },
+  '/expenses': {
+    title: 'Gastos fijos',
+    intro: 'Renta, luz, internet… lo que pagas cada mes. Te avisamos antes de que venza.',
+    points: ['Con <b>Pagar</b> se descuenta de la cuenta y pasa al siguiente vencimiento.'],
+    tour: 'expenses',
+  },
+  '/commissions': {
+    title: 'Comisiones',
+    intro: 'La comisión de cada venta se calcula sola según la regla de cada agente.',
+    points: ['Configura el % y el sueldo de cada agente.', 'Con <b>Pagar</b> registras lo que le pagas (comisiones, sueldo, bonos).'],
+    tour: 'commissions',
+  },
+  '/destinations': {
+    title: 'Catálogo: destinos',
+    intro: 'Lo que vendes se captura una vez y se reutiliza en cada venta o cotización.',
+    points: ['Usa las pestañas para pasar a <b>Hoteles</b>, <b>Servicios</b> y <b>Temporadas</b>.'],
+    tour: 'destinations',
+  },
+  '/hotels': {
+    title: 'Catálogo: hoteles',
+    intro: 'Tus hoteles con plan, fotos y qué incluyen. Al vender solo los eliges.',
+    points: ['Los hoteles marcados para la web aparecen en tu página.'],
+    tour: 'hotels',
+  },
+  '/services': {
+    title: 'Catálogo: servicios',
+    intro: 'Vuelos, tours y transporte que vendes seguido.',
+    points: ['En la venta elige «Del catálogo» y se llenan todos los datos.'],
+    tour: 'services',
+  },
+  '/seasons': {
+    title: 'Catálogo: temporadas',
+    intro: 'Semana Santa, verano, diciembre… cada una con su color para reconocerla.',
+    points: [],
+    tour: 'seasons',
+  },
+  '/raffles': {
+    title: 'Rifas',
+    intro: 'Rifas para tus clientes, con sorteo animado.',
+    points: ['Agrega participantes y sus boletos; el sorteo se hace en pantalla.'],
+    tour: 'raffles',
+  },
+  '/events': {
+    title: 'Eventos',
+    intro: 'Eventos con invitación digital y entrada con QR.',
+    points: ['Manda la invitación por WhatsApp y escanea el QR en la entrada.'],
+    tour: 'events',
+  },
+  '/users': {
+    title: 'Equipo',
+    intro: 'Quién usa TravelFlow en tu agencia y qué puede ver cada quien.',
+    points: ['En <b>Roles</b> decides qué apartados ve cada puesto y si solo ve «lo suyo».'],
+    tour: 'users',
+  },
+  '/audit': {
+    title: 'Bitácora',
+    intro: 'Quién cambió qué y cuándo, con el valor anterior y el nuevo.',
+    points: [],
+    tour: 'audit',
+  },
+  '/audit/help': {
+    title: 'Ayuda del equipo',
+    intro: 'Qué ayudas usa tu equipo, cuáles no le sirvieron y las dudas que te escribió.',
+    points: [
+      'Empieza por <b>Dudas que te escribieron</b>: cada una también te llega como aviso.',
+      'Si un ⓘ se abre mucho o una ayuda tiene muchos 👎, esa parte confunde: explícala al equipo o avísanos para mejorarla.',
+    ],
+  },
+  '/settings': {
+    title: 'Configuración',
+    intro: 'Los datos de tu agencia, tu página web y los mensajes de WhatsApp.',
+    points: ['Lo que pongas aquí sale en tus PDF, tu página y los links para clientes.'],
+    tour: 'settings',
+  },
+};
+
+/** Detalle de una venta (cualquier folio). */
+const SALE_DETAIL: PageHelp = {
+  title: 'Detalle de la venta',
+  intro: 'Todo lo de esta venta en un solo lugar, entres por donde entres.',
+  points: [
+    '<b>Relacionado</b>: el cliente, su prospecto, WhatsApp, el saldo y lo que debes a proveedores.',
+    'Pestañas: <b>Cobros</b> (abonos del cliente), <b>Proveedores</b> (pagarles), <b>Documentos</b> e <b>Historial</b>.',
+    'La flecha ← te regresa a donde estabas.',
+  ],
+  tour: 'sale-detail',
+};
+
+export function pageHelpFor(pathname: string): { key: string; help: PageHelp } | null {
+  if (HELP[pathname]) return { key: pathname, help: HELP[pathname] };
+  if (/^\/sales\/(?!new$|goals$|margins$|tower$)[^/]+$/.test(pathname)) return { key: '/sales/[id]', help: SALE_DETAIL };
+  return null;
+}

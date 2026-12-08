@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 
 // UNA conexion SSE por pestaña y la reparte a toda la app: avisos, cambios de
 // datos, presencia, quien edita que, celebraciones y eventos de sesion.

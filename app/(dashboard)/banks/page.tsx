@@ -74,7 +74,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useCan } from '@/hooks/use-can';
 import { Switch } from '@/components/ui/switch';
 import { UsersRound, CreditCard as CreditCardIcon, Copy as CopyIcon, ArrowLeftRight as MoveIcon } from 'lucide-react';
-import { toast as sonnerToast } from 'sonner';
+import { toast as sonnerToast } from '@/lib/toast';
 import { PageSkeleton, RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { EXPENSE_CATEGORIES, categoryInfo, type ExpenseCategory } from '@/lib/bank-categories';

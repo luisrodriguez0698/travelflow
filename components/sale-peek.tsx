@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { whatsappUrl } from '@/lib/message-templates';
+import { InfoHint } from '@/components/info-hint';
 
 // Vistazo rapido de una venta en un panel lateral: se ve lo importante y se
 // actua sin salir de la pantalla donde se estaba (Deudas, calendario...).
@@ -188,7 +189,12 @@ export function SalePeekHost() {
               {/* Cobro al cliente */}
               <section className="rounded-xl border p-4">
                 <div className="flex items-baseline justify-between">
-                  <p className="text-sm font-semibold">Cobro al cliente</p>
+                  <p className="flex items-center gap-1.5 text-sm font-semibold">
+                    Cobro al cliente
+                    <InfoHint title="Cobro al cliente">
+                      <p>Lo que el cliente ya te pagó de esta venta y lo que falta (<b>saldo</b>).</p>
+                    </InfoHint>
+                  </p>
                   <p className="text-xs text-muted-foreground">Total {money(data.total)}</p>
                 </div>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
@@ -220,6 +226,9 @@ export function SalePeekHost() {
                   <div className="flex items-baseline justify-between">
                     <p className="flex items-center gap-1.5 text-sm font-semibold">
                       <Truck className="h-4 w-4 text-orange-500" /> Proveedores
+                      <InfoHint title="Proveedores de esta venta">
+                        <p>Lo que <b>tú</b> le debes a cada proveedor por esta venta. Con <b>Pagar</b> vas directo a registrar el pago.</p>
+                      </InfoHint>
                     </p>
                     <p className="text-xs text-muted-foreground">{supplierPending > 0 ? `Por pagar ${money(supplierPending)}` : 'Todo pagado ✓'}</p>
                   </div>

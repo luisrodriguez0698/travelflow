@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser, hasPermission } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { deniedMessage } from '@/lib/access-denied';
 import { AUDIT_ENTITY_PERMISSION, auditEntityGroup } from '@/lib/audit-labels';
 
 export const dynamic = 'force-dynamic';
@@ -86,14 +87,14 @@ export async function GET(request: NextRequest) {
       if (!entity) return NextResponse.json({ error: 'entity requerido' }, { status: 400 });
       const module = AUDIT_ENTITY_PERMISSION[entity];
       if (module && !(await hasPermission(module))) {
-        return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+        return NextResponse.json({ error: deniedMessage([module], 'view') }, { status: 403 });
       }
       where.entityId = entityId;
       where.entity = { in: auditEntityGroup(entity) };
     } else {
       // Bitacora general: solo administradores de usuarios
       if (!(await hasPermission('usuarios'))) {
-        return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+        return NextResponse.json({ error: deniedMessage(['usuarios'], 'view') }, { status: 403 });
       }
       if (entity) where.entity = { in: auditEntityGroup(entity) };
       if (userId) where.userId = userId;

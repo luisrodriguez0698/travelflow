@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import gsap from 'gsap';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { Ban, CalendarClock, Coins, HandCoins, Hourglass, Loader2, Pencil, Settings2, SlidersHorizontal, Undo2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';

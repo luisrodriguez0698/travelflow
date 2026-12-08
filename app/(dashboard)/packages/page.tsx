@@ -43,7 +43,7 @@ import {
 import { Plus, Package as PackageIcon, Edit, Trash2, ChevronLeft, ChevronRight, Search, Loader2, Calendar, X, Check, CalendarDays } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 

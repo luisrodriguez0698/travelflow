@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission, getSessionUser } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { deniedText } from '@/lib/access-denied';
 import { logAudit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
@@ -46,7 +47,7 @@ export async function GET() {
     return NextResponse.json({ data });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error fetching invitations:', error);
     return NextResponse.json({ error: 'Error al obtener invitaciones' }, { status: 500 });
@@ -87,7 +88,7 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error deleting invitation:', error);
     return NextResponse.json({ error: 'Error al cancelar la invitación' }, { status: 500 });

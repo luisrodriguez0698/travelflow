@@ -32,7 +32,7 @@ import {
 import { HotelCardImageModal } from './HotelCardImageModal';
 import { PaginationFooter } from '@/components/ui/pagination-footer';
 import { CreatorHistoryButton } from '@/components/record-history';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { useInitialQuery } from '@/hooks/use-initial-query';
 import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';

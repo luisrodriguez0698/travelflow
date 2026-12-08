@@ -16,7 +16,7 @@ import {
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
 import { AlertTriangle, RotateCcw, Trash2, Loader2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 
 const CONFIRM_PHRASE = 'RESTABLECER';
 

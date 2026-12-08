@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { deniedText } from '@/lib/access-denied';
 import { serviceSchema, toServiceData } from '@/lib/service-catalog';
 
 export const dynamic = 'force-dynamic';
@@ -42,7 +43,7 @@ export async function PUT(
     return NextResponse.json(service);
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error updating service:', error);
     return NextResponse.json({ error: 'Error al actualizar servicio' }, { status: 500 });
@@ -68,7 +69,7 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error deleting service:', error);
     return NextResponse.json({ error: 'Error al eliminar servicio' }, { status: 500 });

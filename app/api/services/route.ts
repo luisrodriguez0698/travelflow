@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission, requireTenantId, getSessionUser } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { deniedText } from '@/lib/access-denied';
 import { userNames } from '@/lib/list-query';
 import { SERVICE_TYPES, serviceSchema, toServiceData } from '@/lib/service-catalog';
 
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(service, { status: 201 });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error creating service:', error);
     return NextResponse.json({ error: 'Error al crear servicio' }, { status: 500 });

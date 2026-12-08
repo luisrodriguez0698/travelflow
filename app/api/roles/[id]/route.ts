@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { deniedText } from '@/lib/access-denied';
 import { isProtectedRole, sanitizeRolePermissions } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
@@ -67,7 +68,7 @@ export async function PUT(
     return NextResponse.json(updated);
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error updating role:', error);
     return NextResponse.json({ error: 'Error al actualizar rol' }, { status: 500 });
@@ -110,7 +111,7 @@ export async function DELETE(
     return NextResponse.json({ success: true, message: 'Rol eliminado' });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error deleting role:', error);
     return NextResponse.json({ error: 'Error al eliminar rol' }, { status: 500 });

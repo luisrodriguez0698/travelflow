@@ -81,6 +81,7 @@ import { useCan } from '@/hooks/use-can';
 import { ItemPriceBlock, ItemPriceCells, ItemPriceHeads } from '@/components/item-price';
 import { PageSkeleton } from '@/components/skeletons';
 import { BackButton, useCrumbLabel } from '@/components/nav-trail';
+import { InfoHint } from '@/components/info-hint';
 
 interface PaymentPlan {
   id: string;
@@ -585,7 +586,16 @@ export default function SaleDetailPage() {
 
       {/* Relacionado: todo lo de esta venta a un clic */}
       <div data-tour="sale-related" className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Relacionado</span>
+        <span className="mr-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Relacionado
+          <InfoHint title="Relacionado" side="bottom" align="start">
+            <p>Atajos a todo lo que tiene que ver con esta venta: su <b>cliente</b>, el <b>prospecto</b> de donde salió y su <b>WhatsApp</b>.</p>
+            <p>
+              <b>Saldo</b>: lo que el cliente aún te debe (en rojo si hay pagos vencidos). <b>Proveedores</b>: lo que tú todavía les debes por esta
+              venta.
+            </p>
+          </InfoHint>
+        </span>
         {sale.client?.id && can('clientes') && (
           <RelatedChip href={`/clients/${sale.client.id}`} icon={User}>
             Cliente
@@ -633,7 +643,7 @@ export default function SaleDetailPage() {
       </div>
 
       <Tabs value={tab} onValueChange={changeTab}>
-        <div data-tour="sale-tabs" className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+        <div data-tour="sale-tabs" className="-mx-3 flex items-center gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0">
           <TabsList className="h-auto w-max gap-1 p-1">
             <TabsTrigger value="resumen" className="gap-1.5">
               <LayoutGrid className="h-4 w-4" /> Resumen
@@ -653,6 +663,18 @@ export default function SaleDetailPage() {
               <HistoryIcon className="h-4 w-4" /> Historial
             </TabsTrigger>
           </TabsList>
+          <InfoHint title="Pestañas de la venta" side="bottom" align="end">
+            <p>
+              <b>Resumen</b>: el viaje y cómo va el dinero. <b>Cobros</b>: plan de pagos del cliente y <b>Abonar</b> (el número rojo son pagos
+              vencidos).
+            </p>
+            <p>
+              <b>Proveedores</b>: cuánto le debes a cada uno y <b>Pagar</b> ahí mismo (el punto naranja = aún les debes).
+            </p>
+            <p>
+              <b>Documentos</b>: PDF, link para el cliente y reservaciones. <b>Historial</b>: quién cambió qué y cuándo.
+            </p>
+          </InfoHint>
         </div>
 
         {/* ── Resumen ── */}
@@ -663,6 +685,12 @@ export default function SaleDetailPage() {
               <div className="flex items-baseline justify-between">
                 <p className="flex items-center gap-2 font-semibold">
                   <Wallet className="h-4 w-4 text-blue-500" /> Cobro al cliente
+                  <InfoHint title="Cobro al cliente">
+                    <p>Lo que el cliente te ha pagado de esta venta contra el total.</p>
+                    <p>
+                      <b>Saldo</b> es lo que falta. Cada abono que registras en <b>Cobros</b> entra a tu cuenta de banco y genera su recibo.
+                    </p>
+                  </InfoHint>
                 </p>
                 <p className="text-sm text-muted-foreground">Total {money(sale.totalPrice || 0)}</p>
               </div>
@@ -683,6 +711,13 @@ export default function SaleDetailPage() {
               <div className="flex items-baseline justify-between">
                 <p className="flex items-center gap-2 font-semibold">
                   <Truck className="h-4 w-4 text-orange-500" /> Pagos a proveedores
+                  <InfoHint title="Pagos a proveedores">
+                    <p>Lo que tú le debes a cada proveedor (hotel, aerolínea, mayorista) por esta venta y cuánto ya les pagaste.</p>
+                    <p>
+                      <b>Ganancia</b> = precio de venta − costo de proveedores. Paga desde la pestaña <b>Proveedores</b> o desde{' '}
+                      <b>Proveedores › Lo que debo</b>: es lo mismo.
+                    </p>
+                  </InfoHint>
                 </p>
                 {sale.netCost > 0 && <p className="text-sm text-muted-foreground">Ganancia {money(sale.totalPrice - sale.netCost)}</p>}
               </div>

@@ -26,7 +26,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { SwipeRow } from './swipe-row';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { isSoundEnabled, setSoundEnabled, playChime, unlockAudio, SOUND_CHANGE_EVENT } from '@/lib/notify-sound';
 import { useRealtimeEvent } from './realtime-provider';
 import { RowsSkeleton } from '@/components/skeletons';

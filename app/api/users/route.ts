@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission, getSessionUser, getTenantOwnerId } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { deniedText } from '@/lib/access-denied';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error fetching users:', error);
     return NextResponse.json({ error: 'Error al obtener usuarios' }, { status: 500 });
@@ -114,7 +115,7 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true, message: 'Usuario eliminado' });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error deleting user:', error);
     return NextResponse.json({ error: 'Error al eliminar usuario' }, { status: 500 });

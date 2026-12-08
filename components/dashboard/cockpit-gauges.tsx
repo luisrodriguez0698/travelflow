@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import gsap from 'gsap';
 import { Gauge as GaugeIcon } from 'lucide-react';
+import { InfoHint } from '@/components/info-hint';
 import { Card } from '@/components/ui/card';
 
 // Cabina de vuelo: instrumentos del mes con aguja. Meta (cuanto llevas de la meta
@@ -42,8 +43,10 @@ function Instrument({
   empty,
   maxPlus,
   footer,
+  hint,
 }: {
   footer?: ReactNode;
+  hint?: ReactNode;
   maxPlus?: boolean;
   label: string;
   value: number;
@@ -133,7 +136,10 @@ function Instrument({
           {empty ? '—' : `0${suffix}`}
         </text>
       </svg>
-      <p className="-mt-1 text-sm font-semibold">{label}</p>
+      <p className="-mt-1 flex items-center gap-1 text-sm font-semibold">
+        {label}
+        {hint && <InfoHint title={label}>{hint}</InfoHint>}
+      </p>
       <p className="text-center text-[11px] text-muted-foreground">{empty ?? caption}</p>
       {footer}
     </div>
@@ -147,6 +153,12 @@ export function CockpitGauges({ data }: { data: CockpitData }) {
         <GaugeIcon className="h-4 w-4 text-primary" />
         <h3 className="font-semibold">Cabina de vuelo</h3>
         <span className="text-xs text-muted-foreground">· instrumentos del mes</span>
+        <InfoHint title="Cabina de vuelo">
+          <p>Tres agujas para saber de un vistazo cómo va el mes: cuánto vendes, cuánto ganas y qué tan al día cobras.</p>
+          <p>
+            <b>Verde</b> = bien, <b>azul o amarillo</b> = atento, <b>rojo</b> = hay que actuar.
+          </p>
+        </InfoHint>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Instrument
@@ -159,6 +171,14 @@ export function CockpitGauges({ data }: { data: CockpitData }) {
               : `${money(data.monthSales)} de ${money(data.goalAmount)}`
           }
           colorFor={(p) => (p >= 100 ? '#10b981' : p >= 60 ? '#0ea5e9' : '#f59e0b')}
+          hint={
+            <>
+              <p>
+                Ventas del mes contra la meta que pusiste en <b>Ventas › Metas</b>.
+              </p>
+              <p>Si no hay meta, se compara contra tu promedio de los últimos 3 meses. Verde = ya llegaste.</p>
+            </>
+          }
           empty={data.goalPct === null && !data.suggestedGoal ? 'Sin meta asignada este mes' : undefined}
           footer={
             data.goalPct === null && data.canSetGoal ? (
@@ -175,12 +195,30 @@ export function CockpitGauges({ data }: { data: CockpitData }) {
           maxPlus
           caption={`Ganancia ${money(data.profit)}`}
           colorFor={(p) => (p >= 15 ? '#10b981' : p >= 8 ? '#0ea5e9' : '#ef4444')}
+          hint={
+            <>
+              <p>
+                Ganancia de las ventas del mes <b>sobre el costo</b> de proveedores (costo $10,000 y ganancia $2,000 = 20%).
+              </p>
+              <p>
+                <b>Verde</b> 15% o más · <b>azul</b> 8–15% · <b>rojo</b> menos de 8%. Revisa venta por venta en <b>Ventas › Márgenes</b>.
+              </p>
+            </>
+          }
         />
         <Instrument
           label="Cobranza al día"
           value={data.collectionPct ?? 0}
           caption={`${money(data.collectedThisMonth)} de ${money(data.dueThisMonth)} que vencieron`}
           colorFor={(p) => (p >= 90 ? '#10b981' : p >= 70 ? '#f59e0b' : '#ef4444')}
+          hint={
+            <>
+              <p>De los pagos de clientes que vencían este mes (hasta hoy), cuánto ya se cobró.</p>
+              <p>
+                <b>Verde</b> 90% o más · <b>amarillo</b> 70–90% · <b>rojo</b> menos de 70%.
+              </p>
+            </>
+          }
           empty={data.collectionPct === null ? 'Aún no vence ningún pago este mes' : undefined}
         />
       </div>

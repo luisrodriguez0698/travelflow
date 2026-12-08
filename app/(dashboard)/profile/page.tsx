@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { UserCircle, Mail, KeyRound, Save, Loader2, Eye, EyeOff, Building2, Smartphone, Camera } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { PageSkeleton } from '@/components/skeletons';
 import { UserAvatar } from '@/components/user-avatar';

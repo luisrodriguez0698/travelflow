@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from './auth-options';
 import { ALL_MODULES, can, resolvePermissionList, type PermissionAction } from './permissions';
 import { prisma } from './prisma';
+import { AccessDeniedError } from './access-denied';
 
 export async function getTenantId(): Promise<string | null> {
   const session = await getServerSession(authOptions);
@@ -49,7 +50,7 @@ export async function requirePermission(module: string, action: PermissionAction
   }
 
   if (!can(user.permissions, module, action)) {
-    throw new Error('Forbidden');
+    throw new AccessDeniedError([module], action);
   }
 
   return user.tenantId;

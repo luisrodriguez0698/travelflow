@@ -14,7 +14,7 @@ import {
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
 import { LayoutTemplate, BookmarkPlus, Loader2, Search, Hotel, Plane, MapPin, Bus } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import type { BookingItemData } from '@/components/booking-items-form';
 import { templateItemsToFormItems, type PackageTemplateSummary, type TemplateItem } from '@/lib/package-template';
 import { RowsSkeleton } from '@/components/skeletons';

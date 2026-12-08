@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { driver, type DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { PlayCircle, Compass, BookOpen, Sparkles, Search, Map as MapIcon } from 'lucide-react';
+import { PlayCircle, Compass, BookOpen, Sparkles, Search, Map as MapIcon, Lightbulb, MessageCircleQuestion } from 'lucide-react';
 import { openWhatsNew } from './app-updates';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PlaneMascot } from './plane-mascot';
@@ -21,6 +21,10 @@ import {
 import { ALL_TOURS, GENERAL_TOUR, NAV_TOUR, SECTION_TOURS, tourForPath, tourRunsOn, type TourDef } from '@/lib/tours';
 import { groupLabelFor, menuGroups } from '@/lib/navigation';
 import { openCommandPalette } from './command-palette';
+import { showPageHelp } from './page-intro';
+import { openHelpFeedback, trackHelp } from '@/lib/help-track';
+import { toast } from '@/lib/toast';
+import { pageHelpFor } from '@/lib/page-help';
 import { Fragment } from 'react';
 
 const seenKey = (userId: string) => `tf-tour-general-seen:${userId}`;
@@ -54,6 +58,8 @@ function buildSteps(tour: TourDef): DriveStep[] {
 function runTour(tour: TourDef, onFinish?: () => void) {
   const steps = buildSteps(tour);
   if (steps.length === 0) return;
+  // Hasta que paso llego: si cerro en el ultimo, la termino
+  let reached = 0;
   const d = driver({
     steps,
     showProgress: steps.length > 1,
@@ -66,7 +72,22 @@ function runTour(tour: TourDef, onFinish?: () => void) {
     stagePadding: 6,
     stageRadius: 10,
     popoverClass: 'travelflow-tour',
-    onDestroyed: () => onFinish?.(),
+    onHighlighted: () => {
+      reached = Math.max(reached, d.getActiveIndex() ?? 0);
+    },
+    onDestroyed: () => {
+      onFinish?.();
+      const done = reached >= steps.length - 1;
+      trackHelp(done ? 'tour_done' : 'tour_skip', tour.id);
+      if (done && steps.length > 1) {
+        toast('¿Te sirvió la guía?', {
+          description: tour.title,
+          duration: 8000,
+          action: { label: '👍 Sí', onClick: () => trackHelp('feedback', `Guía: ${tour.title}`, { helpful: true }) },
+          cancel: { label: '👎 No', onClick: () => openHelpFeedback({ key: `Guía: ${tour.title}`, helpful: false }) },
+        });
+      }
+    },
   });
   d.drive();
 }
@@ -217,6 +238,12 @@ export function HelpMenu() {
             <span className="block text-xs font-normal text-muted-foreground">¿En qué te ayudo?</span>
           </span>
         </DropdownMenuLabel>
+        {pageHelpFor(pathname) && (
+          <DropdownMenuItem className="cursor-pointer" onClick={() => setTimeout(showPageHelp, 100)}>
+            <Lightbulb className="mr-2 h-4 w-4 text-amber-500" />
+            <span>¿Qué ves aquí?</span>
+          </DropdownMenuItem>
+        )}
         {current && canSee(current) && (
           <DropdownMenuItem className="cursor-pointer" onClick={() => startTour(current)}>
             <PlayCircle className="mr-2 h-4 w-4 text-blue-500" />
@@ -239,6 +266,10 @@ export function HelpMenu() {
         <DropdownMenuItem className="cursor-pointer" onClick={openWhatsNew}>
           <Sparkles className="mr-2 h-4 w-4 text-indigo-500" />
           <span>Novedades</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="cursor-pointer" onClick={() => setTimeout(() => openHelpFeedback({ key: 'Duda general' }), 100)}>
+          <MessageCircleQuestion className="mr-2 h-4 w-4 text-rose-500" />
+          <span>Escríbenos una duda</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground flex items-center gap-1.5">

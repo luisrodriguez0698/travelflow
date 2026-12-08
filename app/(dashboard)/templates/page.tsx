@@ -16,7 +16,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { LayoutTemplate, Plus, Search, Loader2, Pencil, Trash2, ShoppingCart, FileText } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { PermissionGate } from '@/components/permission-gate';
 import { TemplateItemsSummary, templateNetCost } from '@/components/template-actions';
 import type { PackageTemplateSummary } from '@/lib/package-template';

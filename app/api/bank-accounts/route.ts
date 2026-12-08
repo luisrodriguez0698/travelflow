@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAccess, accessErrorResponse } from '@/lib/access';
+import { requireAccess, accessErrorResponse, deniedMessage } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { encrypt } from '@/lib/encryption';
 import { decryptAccountFields as decryptAccount, parseBankExtras } from '@/lib/bank-fields';
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     // Sin el modulo Bancos: solo la lista para elegir cuenta al cobrar/pagar
     // (sus cuentas + compartidas, activas, sin numero de cuenta)
     if (!fullAccess) {
-      if (all !== 'true') return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      if (all !== 'true') return NextResponse.json({ error: deniedMessage(['bancos'], 'view') }, { status: 403 });
       const accounts = await prisma.bankAccount.findMany({
         where: { ...access.bankScope, isActive: true },
         orderBy: { referenceName: 'asc' },

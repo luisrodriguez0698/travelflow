@@ -15,7 +15,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Plus, Ticket, Users, Trophy, Pencil, Trash2, Play, CalendarDays } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useCan } from '@/hooks/use-can';

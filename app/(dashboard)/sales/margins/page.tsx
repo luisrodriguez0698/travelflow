@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/table';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { PaginationFooter } from '@/components/ui/pagination-footer';
+import { EmptyState } from '@/components/empty-state';
 import { DateRange } from 'react-day-picker';
 import {
   ArrowLeft,
@@ -299,7 +300,7 @@ export default function MarginsPage() {
         {/* Mobile/tablet: stacked cards (no horizontal scroll) */}
         <div className="lg:hidden divide-y divide-border">
           {filteredSales.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">No hay ventas en el período seleccionado</div>
+            <EmptyState icon={BarChart3} title="Sin ventas en este período" description="Cambia las fechas de arriba. Aquí ves cuánto ganas en cada venta (precio − costo de proveedores); para que el margen salga bien, captura el costo de cada servicio al vender." />
           ) : (
             pagedSales.map((sale) => {
               const profit = sale.totalPrice - sale.netCost;
@@ -372,8 +373,8 @@ export default function MarginsPage() {
           <TableBody>
             {filteredSales.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                  No hay ventas en el período seleccionado
+                <TableCell colSpan={8}>
+                  <EmptyState icon={BarChart3} title="Sin ventas en este período" description="Cambia las fechas de arriba. Aquí ves cuánto ganas en cada venta (precio − costo de proveedores); para que el margen salga bien, captura el costo de cada servicio al vender." />
                 </TableCell>
               </TableRow>
             ) : (

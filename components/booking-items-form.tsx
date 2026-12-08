@@ -5,6 +5,7 @@ import { hasSalePrice, itemSalePrice, marginLabel, saleTotalFromItems } from '@/
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FormHint } from '@/components/form-hints';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
@@ -447,7 +448,7 @@ function SupplierSection({
         <Truck className="w-3.5 h-3.5" /> Proveedor
       </p>
       <div className="space-y-1.5">
-        <Label>Proveedor</Label>
+        <Label className="flex items-center gap-1.5">Proveedor <FormHint k="supplier" /></Label>
         <Popover open={supplierOpen} onOpenChange={setSupplierOpen}>
           <PopoverTrigger asChild>
             <Button variant="outline" role="combobox" className="w-full justify-between font-normal">
@@ -483,7 +484,7 @@ function SupplierSection({
       </div>
       {item.supplierId && (
         <div className="space-y-1.5">
-          <Label>Fecha Limite Proveedor</Label>
+          <Label className="flex items-center gap-1.5">Fecha Limite Proveedor <FormHint k="supplierDeadline" /></Label>
           <DatePicker
             value={item.supplierDeadline || undefined}
             onChange={(date) => onChange({ supplierDeadline: date || null })}

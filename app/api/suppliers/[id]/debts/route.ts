@@ -287,7 +287,8 @@ export async function DELETE(
     }
 
     const payment = await prisma.supplierPayment.findFirst({
-      where: { id: paymentId, tenantId },
+      // Mismo alcance que al pagar: quien solo ve "lo suyo" no puede anular pagos de ventas ajenas
+      where: { id: paymentId, tenantId, supplierId: params.id, booking: access.bookingScope },
     });
 
     if (!payment) {

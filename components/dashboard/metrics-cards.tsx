@@ -4,6 +4,7 @@ import { DollarSign, ShoppingCart, Users, AlertCircle, Clock, TrendingUp, Trendi
 import { Card } from '@/components/ui/card';
 import { motion } from 'framer-motion';
 import { AnimatedNumber } from '@/components/animated-number';
+import { InfoHint } from '@/components/info-hint';
 
 interface MetricsCardsProps {
   metrics: {
@@ -31,6 +32,7 @@ export function MetricsCards({ metrics }: MetricsCardsProps) {
   const cards = [
     {
       title: 'Ventas del Mes',
+      hint: 'Suma del precio de venta de lo vendido este mes (sin canceladas). La flecha compara contra los mismos días del mes pasado.',
       value: metrics.monthlySales ?? 0,
       format: (n: number) => `$${n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       icon: DollarSign,
@@ -39,6 +41,7 @@ export function MetricsCards({ metrics }: MetricsCardsProps) {
     },
     {
       title: 'Número de Ventas',
+      hint: 'Cuántas ventas se registraron este mes (sin canceladas), contra los mismos días del mes pasado.',
       value: metrics.salesCount ?? 0,
       format: undefined as ((n: number) => string) | undefined,
       icon: ShoppingCart,
@@ -47,6 +50,7 @@ export function MetricsCards({ metrics }: MetricsCardsProps) {
     },
     {
       title: 'Clientes Activos',
+      hint: 'Todos los clientes que tienes registrados. Si solo ves «lo tuyo», son los tuyos.',
       value: metrics.activeClients ?? 0,
       format: undefined as ((n: number) => string) | undefined,
       icon: Users,
@@ -55,6 +59,7 @@ export function MetricsCards({ metrics }: MetricsCardsProps) {
     },
     {
       title: 'Pagos Próximos (7 días)',
+      hint: 'Pagos de clientes que vencen en los próximos 7 días y aún no se cobran. Mándales recordatorio desde «Qué hago hoy» o la Torre de control.',
       value: metrics.upcomingPaymentsCount ?? 0,
       format: undefined as ((n: number) => string) | undefined,
       icon: Clock,
@@ -63,6 +68,7 @@ export function MetricsCards({ metrics }: MetricsCardsProps) {
     },
     {
       title: 'Pagos Vencidos',
+      hint: 'Pagos de clientes cuya fecha ya pasó y siguen sin cobrarse. Empieza por estos en la Torre de control (Ventas › Torre de control).',
       value: metrics.overduePaymentsCount ?? 0,
       format: undefined as ((n: number) => string) | undefined,
       icon: AlertCircle,
@@ -85,8 +91,11 @@ export function MetricsCards({ metrics }: MetricsCardsProps) {
           <Card className="h-full p-3.5 sm:p-6 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
             <div className="flex flex-col-reverse sm:flex-row items-start justify-between gap-2">
               <div className="flex-1 min-w-0">
-                <p className="text-xs sm:text-sm text-muted-foreground mb-1 sm:mb-2 leading-tight">
+                <p className="flex items-center gap-1 text-xs sm:text-sm text-muted-foreground mb-1 sm:mb-2 leading-tight">
                   {card.title}
+                  <InfoHint title={card.title}>
+                    <p>{card.hint}</p>
+                  </InfoHint>
                 </p>
                 <h3 className="text-lg sm:text-2xl font-bold text-foreground truncate">
                   <AnimatedNumber value={card.value} format={card.format} />

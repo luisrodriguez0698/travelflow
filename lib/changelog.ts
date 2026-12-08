@@ -33,6 +33,52 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-12-ayuda',
+    date: '2026-12-08',
+    title: 'El sistema te explica cada cosa',
+    summary: 'Ayuda en cada pantalla: globos ⓘ que explican cada dato, errores en palabras claras y guardar un prospecto en Clientes sin cotizar. Toca para ver.',
+    items: [
+      {
+        icon: 'sparkles',
+        title: '¿Qué ves aquí?',
+        description: 'La primera vez que entras a una pantalla, Pilo te explica para qué sirve y cómo usarla. ¿Lo cerraste? Pilo › «¿Qué ves aquí?».',
+      },
+      {
+        icon: 'search',
+        title: 'Los ⓘ te explican',
+        description: 'Donde veas un ⓘ, pasa el mouse o tócalo: te dice qué significa ese dato. Están en el Inicio (cómo se calcula cada número), la venta, el prospecto, las deudas y al capturar ventas y cotizaciones.',
+      },
+      {
+        icon: 'rocket',
+        title: 'Configura tu agencia, paso a paso',
+        description: 'La tarjeta del Inicio ahora incluye tus cuentas de banco y tus proveedores: sin ellos no se pueden registrar cobros ni pagos. Se palomea sola.',
+        href: '/dashboard',
+      },
+      {
+        icon: 'sparkles',
+        title: 'Errores que sí se entienden',
+        description: 'Si algo no se puede hacer, te decimos por qué y qué hacer: sin internet, sesión vencida o qué permiso te falta y a quién pedírselo.',
+      },
+      {
+        icon: 'leads',
+        title: '¿Te sirvió? y «Escríbenos una duda»',
+        description: 'Al final de cada ayuda puedes votar 👍/👎 y escribir qué no quedó claro. También desde Pilo › «Escríbenos una duda». Le llega a quien administra la agencia.',
+      },
+      {
+        icon: 'search',
+        title: 'Equipo › Ayuda',
+        description: 'Para administradores: qué ayudas usa tu equipo, cuáles no le sirvieron y las dudas que te escribió. Así sabes qué explicarles.',
+        href: '/audit/help',
+      },
+      {
+        icon: 'leads',
+        title: 'Prospecto → Clientes',
+        description: 'En el detalle del prospecto, menú ⋯ › «Guardar en Clientes», sin cotizar ni vender todavía. Si ya es cliente, verás «Ya es cliente ✓».',
+        href: '/leads',
+      },
+    ],
+  },
+  {
     id: '2026-12-venta-centro',
     date: '2026-12-08',
     title: 'Menú nuevo y la venta, todo en un lugar',

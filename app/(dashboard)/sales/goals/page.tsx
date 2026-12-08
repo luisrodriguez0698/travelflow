@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { GoalRace } from '@/components/goal-race';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/empty-state';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -621,9 +622,11 @@ function MonthlyView({
         </div>
 
         {monthlySales.length === 0 ? (
-          <div className="text-center py-10 text-muted-foreground text-sm">
-            No hay ventas registradas en este mes.
-          </div>
+          <EmptyState
+            icon={Target}
+            title="Sin ventas en este mes"
+            description="Cuando se registren ventas, aquí verás cuánto lleva la agencia y cada agente contra su meta. Usa las flechas para ver otros meses."
+          />
         ) : (
           <>
             {/* Mobile/tablet: stacked cards (no horizontal scroll) */}

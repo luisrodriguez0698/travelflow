@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import {
   ArrowRightLeft,
   CalendarClock,
@@ -67,6 +67,9 @@ import {
   type LeadAgent,
 } from './shared';
 import { openWhatsApp } from '@/lib/whatsapp-open';
+import { InfoHint } from '@/components/info-hint';
+import { EntityLink } from '@/components/entity-link';
+import { useCan } from '@/hooks/use-can';
 
 const ACTIVITY_ICON: Record<LeadActivityType, { icon: typeof Phone; cls: string }> = {
   CREATED: { icon: UserPlus, cls: 'bg-sky-500/15 text-sky-600' },
@@ -123,6 +126,8 @@ export function LeadDetailSheet({
   onDelete: (lead: LeadListItem) => void;
 }) {
   const [lead, setLead] = useState<LeadDetail | null>(null);
+  const can = useCan();
+  const [savingClient, setSavingClient] = useState(false);
   const [loading, setLoading] = useState(false);
   const [composerType, setComposerType] = useState<'NOTE' | 'CALL' | 'WHATSAPP'>('NOTE');
   const [composer, setComposer] = useState('');
@@ -197,6 +202,23 @@ export function LeadDetailSheet({
       toast.error((e as Error).message);
     } finally {
       setSavingNext(false);
+    }
+  };
+
+  const saveAsClient = async () => {
+    if (!lead) return;
+    setSavingClient(true);
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/client`, { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'No se pudo guardar en Clientes');
+      toast.success(d.created ? `${lead.fullName} ya está en Clientes` : `Ligado a un cliente que ya existía (mismo teléfono)`);
+      onChanged();
+      await load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSavingClient(false);
     }
   };
 
@@ -288,7 +310,20 @@ export function LeadDetailSheet({
                   </span>
                   {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
                 </div>
-                <SheetTitle className="text-xl">{lead.fullName}</SheetTitle>
+                <SheetTitle className="flex flex-wrap items-center gap-2 text-xl">
+                  {lead.fullName}
+                  {lead.clientId && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/15 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+                      {can('clientes') ? (
+                        <EntityLink kind="client" id={lead.clientId}>
+                          Ya es cliente ✓
+                        </EntityLink>
+                      ) : (
+                        'Ya es cliente ✓'
+                      )}
+                    </span>
+                  )}
+                </SheetTitle>
                 <SheetDescription className="text-sm">{travelSummary(lead) || 'Aún sin datos del viaje'}</SheetDescription>
               </SheetHeader>
 
@@ -348,13 +383,25 @@ export function LeadDetailSheet({
                   </Button>
                 )}
                 {canQuote && isOpen && (
-                  <Button size="sm" variant="outline" onClick={() => start('quote')} disabled={!!starting}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => start('quote')}
+                    disabled={!!starting}
+                    title="Lo pasa a Clientes (si aún no está) y abre una cotización con sus datos. El prospecto pasa a Cotizado."
+                  >
                     {starting === 'quote' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
                     Cotizar
                   </Button>
                 )}
                 {canSell && lead.stage !== 'WON' && (
-                  <Button size="sm" variant="outline" onClick={() => start('sale')} disabled={!!starting}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => start('sale')}
+                    disabled={!!starting}
+                    title="Lo pasa a Clientes (si aún no está) y abre una venta nueva. Al guardarla, el prospecto pasa a Vendido."
+                  >
                     {starting === 'sale' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ShoppingCart className="mr-1.5 h-4 w-4" />}
                     Registrar venta
                   </Button>
@@ -372,6 +419,14 @@ export function LeadDetailSheet({
                           <Pencil className="mr-2 h-4 w-4" /> Editar datos
                         </DropdownMenuItem>
                       )}
+                      {canEdit && !lead.clientId && (
+                        <DropdownMenuItem onClick={saveAsClient} disabled={savingClient} className="flex-col items-start gap-0.5">
+                          <span className="flex items-center">
+                            <UserCheck className="mr-2 h-4 w-4" /> Guardar en Clientes
+                          </span>
+                          <span className="pl-6 text-[11px] text-muted-foreground">Sin cotizar ni vender todavía</span>
+                        </DropdownMenuItem>
+                      )}
                       {canDelete && (
                         <>
                           <DropdownMenuSeparator />
@@ -383,13 +438,38 @@ export function LeadDetailSheet({
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
+                <InfoHint title="¿Qué hace cada botón?" side="bottom" className="self-center">
+                  <p>
+                    <b>WhatsApp</b>: abre el chat con un mensaje listo (la flecha deja elegir otro). Queda en la línea de tiempo y, si era Nuevo, pasa a
+                    Contactado.
+                  </p>
+                  <p>
+                    <b>Cotizar</b> / <b>Registrar venta</b>: lo pasa a <b>Clientes</b> (si aún no está; no se duplica si ya existe con el mismo teléfono) y abre el
+                    formulario con sus datos.
+                  </p>
+                  <p>
+                    En <b>⋯</b> puedes editar sus datos o <b>guardarlo en Clientes</b> sin cotizar todavía.
+                  </p>
+                </InfoHint>
               </div>
             </div>
 
             <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">
               {/* Etapa */}
               <section>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Etapa</p>
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Etapa
+                  <InfoHint title="Etapas del prospecto">
+                    <p>
+                      En qué punto va: <b>Nuevo</b> (aún no le escribes) → <b>Contactado</b> → <b>Cotizado</b> → <b>Por apartar</b> (ya dijo que sí) →{' '}
+                      <b>Vendido</b>.
+                    </p>
+                    <p>Muchas cambian solas: al escribirle por WhatsApp, al cotizarle o cuando se registra su venta. También puedes tocarlas.</p>
+                    <p>
+                      <b>Perdido</b> pide el motivo (precio, fechas, se fue con otra agencia…) para que veas en qué mejorar.
+                    </p>
+                  </InfoHint>
+                </p>
                 <div className="grid grid-cols-4 gap-1">
                   {OPEN_STAGES.map((s, i) => {
                     const reached = OPEN_STAGES.indexOf(lead.stage as (typeof OPEN_STAGES)[number]) >= i || lead.stage === 'WON';
@@ -442,7 +522,13 @@ export function LeadDetailSheet({
                 <div className="flex min-w-0 items-center gap-2">
                   <UserAvatar name={assignee?.name ?? '?'} src={assignee?.avatar} className="h-8 w-8" />
                   <div className="min-w-0">
-                    <p className="text-[11px] text-muted-foreground">Agente</p>
+                    <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                      Agente
+                      <InfoHint title="Agente">
+                        <p>Quién atiende a este prospecto. Le llegan los avisos y lo ve en su «Qué hago hoy».</p>
+                        <p>Solo quien tiene el permiso <b>Asignar</b> puede cambiarlo; sin ese permiso, cada agente ve solo los suyos.</p>
+                      </InfoHint>
+                    </p>
                     <p className="truncate text-sm font-medium">{assignee ? `${assignee.name}${assignee.id === me ? ' (yo)' : ''}` : lead.assignedTo === me ? 'Yo' : 'Sin asignar'}</p>
                   </div>
                 </div>
@@ -473,6 +559,12 @@ export function LeadDetailSheet({
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       <CalendarClock className="h-3.5 w-3.5" /> Siguiente paso
+                      <InfoHint title="Siguiente paso">
+                        <p>Lo próximo que harás con este prospecto y cuándo (p. ej. «mandar cotización con 2 hoteles», mañana).</p>
+                        <p>
+                          Ese día aparece en tu <b>Inicio › Qué hago hoy</b>. Si se pasa la fecha, se marca como <b>atrasado</b>.
+                        </p>
+                      </InfoHint>
                     </p>
                     <NextActionChip at={lead.nextActionAt} />
                   </div>
@@ -531,7 +623,15 @@ export function LeadDetailSheet({
               {/* Cotizaciones y ventas */}
               {lead.bookings.length > 0 && (
                 <section>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cotizaciones y ventas</p>
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Cotizaciones y ventas
+                    <InfoHint title="Cotizaciones y ventas">
+                      <p>Lo que ya le cotizaste o vendiste a este prospecto. Toca una para abrirla.</p>
+                      <p>
+                        <b>Vista N veces</b>: cuántas veces abrió el link de su cotización. <b>Quiere apartar</b>: presionó el botón en su link. ¡Escríbele!
+                      </p>
+                    </InfoHint>
+                  </p>
                   <ul className="space-y-1.5">
                     {lead.bookings.map((b) => (
                       <li key={b.id}>
@@ -576,7 +676,13 @@ export function LeadDetailSheet({
 
               {/* Linea de tiempo */}
               <section>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Línea de tiempo</p>
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Línea de tiempo
+                  <InfoHint title="Línea de tiempo">
+                    <p>Todo lo que ha pasado con este prospecto: mensajes, llamadas, notas, cambios de etapa y cotizaciones.</p>
+                    <p>Anota aquí lo que platicaron: así cualquiera del equipo puede retomarlo.</p>
+                  </InfoHint>
+                </p>
                 {canEdit && (
                   <div className="mb-4 rounded-xl border p-2.5">
                     <div className="mb-2 flex gap-1">

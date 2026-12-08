@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { deniedText } from '@/lib/access-denied';
 import { sanitizeRolePermissions } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ export async function GET() {
     return NextResponse.json({ data: roles });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error fetching roles:', error);
     return NextResponse.json({ error: 'Error al obtener roles' }, { status: 500 });
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(role, { status: 201 });
   } catch (error: any) {
     if (error.message === 'Forbidden') {
-      return NextResponse.json({ error: 'Sin permisos' }, { status: 403 });
+      return NextResponse.json({ error: deniedText(error) }, { status: 403 });
     }
     console.error('Error creating role:', error);
     return NextResponse.json({ error: 'Error al crear rol' }, { status: 500 });

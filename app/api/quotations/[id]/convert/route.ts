@@ -9,6 +9,7 @@ import { notifyActivity, formatMoney } from '@/lib/activity';
 import { checkGoalReached } from '@/lib/goals';
 import { addAutoTicketsForSale } from '@/lib/raffles';
 import { prisma } from '@/lib/prisma';
+import { AccessDeniedError } from '@/lib/access-denied';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export async function POST(
     const access = await requireAccess('cotizaciones', 'edit');
     const tenantId = access.tenantId;
     // Convertir crea una venta: tambien exige el permiso de ventas
-    if (!(await hasPermission('ventas', 'create'))) throw new Error('Forbidden');
+    if (!(await hasPermission('ventas', 'create'))) throw new AccessDeniedError(['ventas'], 'create');
     const { id } = await params;
 
     const body = await request.json().catch(() => ({}));

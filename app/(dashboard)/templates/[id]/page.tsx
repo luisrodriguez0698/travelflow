@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Loader2, Save, LayoutTemplate } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { BookingItemsForm, BookingItemData } from '@/components/booking-items-form';
 import { saleTotalFromItems } from '@/lib/booking-pricing';
 import { templateItemsToFormItems } from '@/lib/package-template';

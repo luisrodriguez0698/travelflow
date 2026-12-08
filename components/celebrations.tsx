@@ -1,6 +1,6 @@
 'use client';
 
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useRealtimeEvent } from './realtime-provider';
 import { playChime } from '@/lib/notify-sound';
 
