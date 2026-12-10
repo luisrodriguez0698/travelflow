@@ -39,6 +39,11 @@ export default async function DashboardLayout({
     redirect('/login?disabled=1');
   }
 
+  // Cuenta solo del panel de la plataforma: no tiene agencia, va directo a /admin
+  if ((session.user as any)?.platformOnly) {
+    redirect('/admin');
+  }
+
   // Plan de la agencia (leido de la base de datos, no de la cookie): bloqueada = solo "Mi plan"
   const tenantId = (session.user as any)?.tenantId as string | undefined;
   const planAccess = tenantId ? await getTenantAccess(tenantId) : { blocked: null, warning: null };

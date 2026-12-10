@@ -92,7 +92,7 @@ export async function sendWelcomeEmail(to: string, agencyName: string): Promise<
 export async function runOnboardingNudges(): Promise<void> {
   const now = Date.now();
   const tenants = await prisma.tenant.findMany({
-    where: { isDemo: false, createdAt: { lte: new Date(now - 3 * DAY), gte: new Date(now - 7 * DAY) } },
+    where: { isDemo: false, isPlatform: false, createdAt: { lte: new Date(now - 3 * DAY), gte: new Date(now - 7 * DAY) } },
     select: { id: true, name: true, _count: { select: { bookings: true } } },
   });
   for (const t of tenants) {

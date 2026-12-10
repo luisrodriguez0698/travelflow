@@ -18,18 +18,32 @@ export class PlatformForbiddenError extends Error {
   }
 }
 
+export interface PlatformAdmin {
+  email: string;
+  name: string;
+  /** Tiene la verificacion en dos pasos activada (obligatoria para usar el panel) */
+  has2fa: boolean;
+  /** Cuenta interna solo del panel (no pertenece a una agencia real) */
+  platformOnly: boolean;
+}
+
 /** Sesion del dueño de la plataforma o null. */
-export async function getPlatformAdmin(): Promise<{ email: string; name: string } | null> {
+export async function getPlatformAdmin(): Promise<PlatformAdmin | null> {
   const session = await getServerSession(authOptions);
   const user = session?.user as { email?: string | null; name?: string | null; disabled?: boolean } | undefined;
   if (!user?.email || user.disabled) return null;
   if (!isPlatformAdminEmail(user.email)) return null;
-  return { email: user.email.toLowerCase(), name: user.name || user.email };
+  const db = await prisma.user.findFirst({
+    where: { email: { equals: user.email, mode: 'insensitive' }, deletedAt: null },
+    select: { totpEnabledAt: true, tenant: { select: { isPlatform: true } } },
+  });
+  return { email: user.email.toLowerCase(), name: user.name || user.email, has2fa: Boolean(db?.totpEnabledAt), platformOnly: Boolean(db?.tenant.isPlatform) };
 }
 
-export async function requirePlatformAdmin(): Promise<{ email: string; name: string }> {
+/** Para las APIs de /admin: dueño de la plataforma CON verificacion en dos pasos. */
+export async function requirePlatformAdmin(): Promise<PlatformAdmin> {
   const admin = await getPlatformAdmin();
-  if (!admin) throw new PlatformForbiddenError();
+  if (!admin || !admin.has2fa) throw new PlatformForbiddenError();
   return admin;
 }
 
@@ -49,7 +63,7 @@ export async function logPlatform(actorEmail: string, action: string, tenantId: 
 }
 
 /** Para las paginas de /admin: sin acceso, la pagina "no existe". */
-export async function platformAdminOr404(): Promise<{ email: string; name: string }> {
+export async function platformAdminOr404(): Promise<PlatformAdmin> {
   const admin = await getPlatformAdmin();
   if (!admin) notFound();
   return admin;

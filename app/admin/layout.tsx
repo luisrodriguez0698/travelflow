@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getPlatformAdmin } from '@/lib/platform';
 import { AdminShell } from '@/components/admin/admin-shell';
+import { TwoFactorGate } from '@/components/admin/two-factor-gate';
 
 // Panel del dueño de TravelFlow: fuera del sistema de las agencias (sin su menu,
 // novedades ni avisos). Solo entran los correos de PLATFORM_ADMINS; para el resto
@@ -14,5 +15,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const admin = await getPlatformAdmin();
   if (!admin) notFound();
 
-  return <AdminShell email={admin.email}>{children}</AdminShell>;
+  return (
+    <AdminShell email={admin.email} platformOnly={admin.platformOnly}>
+      {/* El panel controla todas las agencias: sin verificacion en dos pasos no se abre */}
+      {admin.has2fa ? children : <TwoFactorGate />}
+    </AdminShell>
+  );
 }

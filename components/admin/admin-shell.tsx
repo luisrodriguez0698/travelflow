@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Building2, LayoutDashboard, Link2, Menu, Receipt, Package, ScrollText, Settings, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LogOut, Building2, LayoutDashboard, Link2, Menu, Receipt, Package, ScrollText, Settings, ShieldCheck } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import { signOut } from 'next-auth/react';
 
 // Marco del panel de la plataforma: menu lateral (cajon en celular) y datos "en vivo".
 
@@ -103,21 +104,27 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function SidebarFooter({ email, live }: { email: string; live: string }) {
+function SidebarFooter({ email, live, platformOnly }: { email: string; live: string; platformOnly: boolean }) {
   return (
     <div className="space-y-3 border-t border-white/10 pt-4">
       <LiveBadge label={live} />
       <p className="truncate text-xs text-slate-500" title={email}>
         {email}
       </p>
-      <Link href="/dashboard" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-white">
-        <ArrowLeft className="h-3.5 w-3.5" /> Volver a mi agencia
-      </Link>
+      {platformOnly ? (
+        <button type="button" onClick={() => signOut({ callbackUrl: '/login' })} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-white">
+          <LogOut className="h-3.5 w-3.5" /> Cerrar sesión
+        </button>
+      ) : (
+        <Link href="/dashboard" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> Volver a mi agencia
+        </Link>
+      )}
     </div>
   );
 }
 
-export function AdminShell({ email, children }: { email: string; children: React.ReactNode }) {
+export function AdminShell({ email, platformOnly = false, children }: { email: string; platformOnly?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const live = useLiveRefresh();
 
@@ -129,7 +136,7 @@ export function AdminShell({ email, children }: { email: string; children: React
           <Brand />
           <NavLinks />
         </div>
-        <SidebarFooter email={email} live={live} />
+        <SidebarFooter email={email} live={live} platformOnly={platformOnly} />
       </aside>
 
       {/* Barra superior (celular) */}
@@ -149,7 +156,7 @@ export function AdminShell({ email, children }: { email: string; children: React
             <Brand />
             <NavLinks onNavigate={() => setOpen(false)} />
           </div>
-          <SidebarFooter email={email} live={live} />
+          <SidebarFooter email={email} live={live} platformOnly={platformOnly} />
         </SheetContent>
       </Sheet>
 

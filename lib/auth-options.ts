@@ -91,6 +91,7 @@ async function sessionUserFor(user: Prisma.UserGetPayload<{ include: { tenant: t
     accountBlocked,
     plan,
     demo: user.tenant.isDemo,
+    platformOnly: user.tenant.isPlatform,
   };
 }
 
@@ -188,6 +189,7 @@ export const authOptions: NextAuthOptions = {
         token.plan = (user as any).plan ?? null;
         token.platformAdmin = isPlatformAdminEmail(user.email);
         token.demo = (user as any).demo === true;
+        token.platformOnly = (user as any).platformOnly === true;
       } else if (token.id) {
         // Re-read permissions from the DB on every session check so role edits
         // take effect immediately instead of only after the next login.
@@ -232,6 +234,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).plan = token.plan ?? null;
         (session.user as any).platformAdmin = token.platformAdmin === true;
         (session.user as any).demo = token.demo === true;
+        (session.user as any).platformOnly = token.platformOnly === true;
       }
       return session;
     },

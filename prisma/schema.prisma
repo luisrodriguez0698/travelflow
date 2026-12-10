@@ -16,6 +16,7 @@ model Tenant {
   id        String   @id @default(cuid())
   name      String
   isDemo    Boolean  @default(false) // agencia de demostracion: solo lectura
+  isPlatform Boolean @default(false) // cuenta interna del panel /admin (no es una agencia real)
   logo      String?  // Cloud storage path
   email     String
   phone     String

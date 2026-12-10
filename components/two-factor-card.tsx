@@ -20,7 +20,7 @@ async function call(body: Record<string, string>) {
 }
 
 /** Mi perfil: verificacion en dos pasos con app de codigos (gratis). */
-export function TwoFactorCard() {
+export function TwoFactorCard({ onDone }: { onDone?: () => void } = {}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [mode, setMode] = useState<Mode>('idle');
   const [qr, setQr] = useState('');
@@ -175,7 +175,14 @@ export function TwoFactorCard() {
             <Button variant="outline" onClick={download}>
               <Download className="mr-2 h-4 w-4" /> Descargar
             </Button>
-            <Button onClick={() => setMode('idle')}>Ya los guardé</Button>
+            <Button
+              onClick={() => {
+                setMode('idle');
+                onDone?.();
+              }}
+            >
+              Ya los guardé
+            </Button>
           </div>
         </div>
       )}
