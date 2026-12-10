@@ -134,11 +134,12 @@ export function PackageImageUpload({ images, onImagesChange, folder = 'uploads' 
           body: JSON.stringify({
             fileName: compressedFile.name,
             contentType: compressedFile.type,
+            size: compressedFile.size,
             folder,
           }),
         });
 
-        if (!response.ok) throw new Error('Error getting upload URL');
+        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'No se pudo preparar la subida');
 
         const { uploadUrl, publicUrl } = await response.json();
 

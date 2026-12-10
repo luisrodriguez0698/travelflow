@@ -163,11 +163,12 @@ export default function SettingsPage() {
         body: JSON.stringify({
           fileName: file.name,
           contentType: file.type,
+          size: file.size,
           isPublic: true,
         }),
       });
 
-      if (!presignedRes.ok) throw new Error('Error getting upload URL');
+      if (!presignedRes.ok) throw new Error((await presignedRes.json().catch(() => ({}))).error || 'No se pudo preparar la subida');
 
       const { uploadUrl, publicUrl } = await presignedRes.json();
 

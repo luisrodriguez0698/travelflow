@@ -32,6 +32,10 @@ model Tenant {
   facebookReviewUrl String?
   googleReviewUrl   String?
 
+  // ── Uso (lo calcula lib/storage-usage) ──
+  storageBytes     Float     @default(0)
+  storageCheckedAt DateTime?
+
   // Relations
   users       User[]
   clients     Client[]
@@ -65,6 +69,8 @@ model Tenant {
   messageTemplates        MessageTemplate[]
   followUps               FollowUp[]
   helpEvents              HelpEvent[]
+  subscription            Subscription?
+  subscriptionPayments    SubscriptionPayment[]
 
   @@map("tenants")
 }
@@ -1246,4 +1252,115 @@ model AppRelease {
   announcedAt DateTime @default(now())
 
   @@map("app_releases")
+}
+
+
+// ========== PLATAFORMA (dueño de TravelFlow, /admin) ==========
+
+// Paquetes que TravelFlow vende a las agencias. Se editan en /admin/planes.
+model Plan {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  priceMonthly    Float    @default(0)
+  priceYearly     Float? // null = sin opcion anual
+  currency        String   @default("MXN")
+  trialDays       Int      @default(0)
+  modules         String[] // modulos incluidos (lib/permissions ALL_MODULES)
+  maxUsers        Int? // null = sin limite
+  maxStorageMb    Int?
+  maxFileMb       Int?
+  features        String[] // lista para la tarjeta de precios
+  isActive        Boolean  @default(true) // se puede elegir al registrarse
+  isPublic        Boolean  @default(true) // se muestra en la pagina de TravelFlow
+  highlighted     Boolean  @default(false) // tarjeta destacada
+  badge           String? // p. ej. "Más popular"
+  sortOrder       Int      @default(0)
+  stripeProductId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+// Suscripcion de una agencia (sin registro = agencia anterior a los planes: acceso completo)
+model Subscription {
+  id                   String    @id @default(cuid())
+  tenantId             String    @unique
+  planId               String?
+  // TRIAL, PENDING (falta el primer pago), ACTIVE, PAST_DUE, PAUSED, CANCELED
+  status               String    @default("TRIAL")
+  // STRIPE (cobro automatico), MANUAL (transferencia, se registra a mano), NONE (sin cobro / cortesia)
+  billingMode          String    @default("MANUAL")
+  interval             String    @default("MONTHLY") // MONTHLY, YEARLY
+  priceOverride        Float? // precio especial para esta agencia
+  startedAt            DateTime  @default(now())
+  trialEndsAt          DateTime?
+  currentPeriodEnd     DateTime? // proximo cobro
+  pausedAt             DateTime?
+  pauseReason          String?
+  canceledAt           DateTime?
+  notes                String?   @db.Text
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   Plan?  @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("subscriptions")
+}
+
+// Pagos de la suscripcion (Stripe los registra solo; los manuales se capturan en /admin)
+model SubscriptionPayment {
+  id              String    @id @default(cuid())
+  tenantId        String
+  amount          Float
+  currency        String    @default("MXN")
+  paidAt          DateTime  @default(now())
+  method          String // STRIPE, TRANSFER, CASH, CARD, OTHER
+  reference       String?
+  periodStart     DateTime?
+  periodEnd       DateTime?
+  stripeInvoiceId String?   @unique
+  notes           String?
+  createdBy       String? // correo de quien lo registro o "stripe"
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, paidAt])
+  @@map("subscription_payments")
+}
+
+// Ajustes generales de la plataforma (un solo registro, id "default")
+model PlatformSetting {
+  id                   String   @id @default("default")
+  billingEnabled       Boolean  @default(true) // false = nadie se bloquea por falta de pago
+  stripeEnabled        Boolean  @default(false) // cobro con tarjeta (requiere llaves de Stripe)
+  manualEnabled        Boolean  @default(true) // pago por transferencia
+  graceDays            Int      @default(5) // dias de tolerancia tras el vencimiento
+  transferInstructions String?  @db.Text
+  showPricing          Boolean  @default(true) // seccion de precios en la pagina de TravelFlow
+  updatedAt            DateTime @updatedAt
+
+  @@map("platform_settings")
+}
+
+// Bitacora de lo que hace el dueño de la plataforma en /admin
+model PlatformAuditLog {
+  id         String   @id @default(cuid())
+  actorEmail String
+  action     String
+  tenantId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([tenantId])
+  @@map("platform_audit_logs")
 }

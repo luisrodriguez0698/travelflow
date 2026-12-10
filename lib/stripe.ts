@@ -1,0 +1,250 @@
+import Stripe from 'stripe';
+import type { Plan, Subscription } from '@prisma/client';
+import { prisma } from './prisma';
+import { effectivePrice } from './plans';
+
+// Cobro con tarjeta. La pantalla de pago es la de Stripe (Checkout): los datos de
+// la tarjeta nunca pasan por nuestro servidor. Variables:
+//   STRIPE_SECRET_KEY      sk_live_... / sk_test_...
+//   STRIPE_WEBHOOK_SECRET  whsec_... (Stripe › Developers › Webhooks › /api/billing/webhook)
+
+const globalForStripe = globalThis as unknown as { tfStripe?: Stripe };
+
+export function getStripe(): Stripe | null {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  if (!globalForStripe.tfStripe) globalForStripe.tfStripe = new Stripe(key);
+  return globalForStripe.tfStripe;
+}
+
+export function requireStripe(): Stripe {
+  const stripe = getStripe();
+  if (!stripe) throw new Error('Stripe no está configurado (falta STRIPE_SECRET_KEY).');
+  return stripe;
+}
+
+/** URL base para regresar de Stripe. */
+export function appUrl(fallbackOrigin: string): string {
+  return (process.env.NEXTAUTH_URL || fallbackOrigin).replace(/\/$/, '');
+}
+
+const toCents = (amount: number) => Math.round(amount * 100);
+
+/** Producto de Stripe del plan (se crea la primera vez). */
+export async function ensureStripeProduct(plan: Plan): Promise<string> {
+  const stripe = requireStripe();
+  if (plan.stripeProductId) {
+    try {
+      const p = await stripe.products.retrieve(plan.stripeProductId);
+      if (!p.deleted) {
+        if (p.name !== `TravelFlow ${plan.name}`) await stripe.products.update(p.id, { name: `TravelFlow ${plan.name}` });
+        return p.id;
+      }
+    } catch {
+      /* borrado en Stripe o de otra cuenta: se crea otro */
+    }
+  }
+  const product = await stripe.products.create({ name: `TravelFlow ${plan.name}`, metadata: { planId: plan.id } });
+  await prisma.plan.update({ where: { id: plan.id }, data: { stripeProductId: product.id } });
+  return product.id;
+}
+
+function priceData(productId: string, sub: Pick<Subscription, 'interval' | 'priceOverride'> & { plan: Plan }) {
+  return {
+    currency: sub.plan.currency.toLowerCase(),
+    product: productId,
+    unit_amount: toCents(effectivePrice(sub)),
+    recurring: { interval: sub.interval === 'YEARLY' ? ('year' as const) : ('month' as const) },
+  };
+}
+
+/** Cliente de Stripe de la agencia (se crea la primera vez). */
+export async function ensureStripeCustomer(tenantId: string): Promise<string> {
+  const stripe = requireStripe();
+  const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId }, include: { tenant: true } });
+  if (sub.stripeCustomerId) return sub.stripeCustomerId;
+  const customer = await stripe.customers.create({
+    name: sub.tenant.name,
+    email: sub.tenant.email,
+    phone: sub.tenant.phone || undefined,
+    metadata: { tenantId },
+  });
+  await prisma.subscription.update({ where: { tenantId }, data: { stripeCustomerId: customer.id } });
+  return customer.id;
+}
+
+/** Pantalla de pago de Stripe para iniciar la suscripcion. */
+export async function createCheckoutSession(tenantId: string, baseUrl: string): Promise<string> {
+  const stripe = requireStripe();
+  const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId }, include: { plan: true } });
+  if (!sub.plan) throw new Error('La agencia no tiene plan asignado.');
+  if (effectivePrice({ ...sub, plan: sub.plan }) <= 0) throw new Error('Este plan no tiene costo.');
+  const customer = await ensureStripeCustomer(tenantId);
+  const productId = await ensureStripeProduct(sub.plan);
+
+  // Si aun le quedan dias de prueba, Stripe cobra hasta que termine (minimo 48 h segun Stripe)
+  const trialEnd = sub.status === 'TRIAL' && sub.trialEndsAt && sub.trialEndsAt.getTime() - Date.now() > 49 * 3600_000 ? Math.floor(sub.trialEndsAt.getTime() / 1000) : undefined;
+
+  const session = await stripe.checkout.sessions.create({
+    mode: 'subscription',
+    customer,
+    client_reference_id: tenantId,
+    locale: 'es',
+    line_items: [{ price_data: priceData(productId, { ...sub, plan: sub.plan }), quantity: 1 }],
+    subscription_data: { metadata: { tenantId }, ...(trialEnd ? { trial_end: trialEnd } : {}) },
+    metadata: { tenantId },
+    success_url: `${baseUrl}/cuenta?pago=ok`,
+    cancel_url: `${baseUrl}/cuenta?pago=cancelado`,
+  });
+  if (!session.url) throw new Error('Stripe no devolvió la pantalla de pago.');
+  return session.url;
+}
+
+/** Portal de Stripe: cambiar tarjeta, ver facturas. */
+export async function createPortalSession(tenantId: string, baseUrl: string): Promise<string> {
+  const stripe = requireStripe();
+  const customer = await ensureStripeCustomer(tenantId);
+  const session = await stripe.billingPortal.sessions.create({ customer, return_url: `${baseUrl}/cuenta`, locale: 'es' });
+  return session.url;
+}
+
+// ── Cambios hechos desde /admin que deben reflejarse en Stripe ──
+
+/** Cambia el precio de la suscripcion de Stripe (plan, periodo o precio especial). Sin prorrateo. */
+export async function syncStripePrice(tenantId: string): Promise<void> {
+  const stripe = getStripe();
+  if (!stripe) return;
+  const sub = await prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true } });
+  if (!sub?.stripeSubscriptionId || !sub.plan) return;
+  const remote = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+  const item = remote.items.data[0];
+  if (!item || remote.status === 'canceled') return;
+  const productId = await ensureStripeProduct(sub.plan);
+  await stripe.subscriptions.update(sub.stripeSubscriptionId, {
+    items: [{ id: item.id, price_data: priceData(productId, { ...sub, plan: sub.plan }) }],
+    proration_behavior: 'none',
+  });
+}
+
+/** Pausa o reanuda el cobro en Stripe (la cuenta pausada no se cobra). */
+export async function setStripePaused(tenantId: string, paused: boolean): Promise<void> {
+  const stripe = getStripe();
+  if (!stripe) return;
+  const sub = await prisma.subscription.findUnique({ where: { tenantId } });
+  if (!sub?.stripeSubscriptionId) return;
+  await stripe.subscriptions.update(sub.stripeSubscriptionId, { pause_collection: paused ? { behavior: 'void' } : '' });
+}
+
+export async function cancelStripeSubscription(tenantId: string): Promise<void> {
+  const stripe = getStripe();
+  if (!stripe) return;
+  const sub = await prisma.subscription.findUnique({ where: { tenantId } });
+  if (!sub?.stripeSubscriptionId) return;
+  try {
+    await stripe.subscriptions.cancel(sub.stripeSubscriptionId);
+  } catch (error) {
+    // Ya cancelada en Stripe
+    console.error('Stripe cancel failed:', error);
+  }
+}
+
+// ── Webhook: Stripe nos avisa de pagos y cambios ──
+
+const STATUS_FROM_STRIPE: Record<string, string> = {
+  trialing: 'TRIAL',
+  active: 'ACTIVE',
+  past_due: 'PAST_DUE',
+  unpaid: 'PAST_DUE',
+  incomplete: 'PENDING',
+  incomplete_expired: 'CANCELED',
+  canceled: 'CANCELED',
+  paused: 'PAUSED',
+};
+
+const fromUnix = (s: number | null | undefined) => (s ? new Date(s * 1000) : null);
+
+/** Copia el estado de la suscripcion de Stripe a la nuestra. */
+export async function syncFromStripeSubscription(remote: Stripe.Subscription): Promise<void> {
+  const tenantId = remote.metadata?.tenantId;
+  const local = await prisma.subscription.findFirst({
+    where: { OR: [{ stripeSubscriptionId: remote.id }, ...(tenantId ? [{ tenantId }] : [])] },
+  });
+  if (!local) return;
+  const status = STATUS_FROM_STRIPE[remote.status] ?? local.status;
+  const periodEnd = fromUnix(remote.items.data[0]?.current_period_end);
+  await prisma.subscription.update({
+    where: { id: local.id },
+    data: {
+      stripeSubscriptionId: remote.id,
+      stripeCustomerId: typeof remote.customer === 'string' ? remote.customer : remote.customer.id,
+      billingMode: 'STRIPE',
+      // Una pausa puesta por el dueño de la plataforma no la quita Stripe
+      status: local.status === 'PAUSED' && local.pausedAt ? 'PAUSED' : status,
+      trialEndsAt: remote.trial_end ? fromUnix(remote.trial_end) : local.trialEndsAt,
+      currentPeriodEnd: periodEnd ?? local.currentPeriodEnd,
+      canceledAt: remote.status === 'canceled' ? (fromUnix(remote.canceled_at) ?? new Date()) : local.canceledAt,
+    },
+  });
+}
+
+function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const ref = invoice.parent?.subscription_details?.subscription;
+  if (!ref) return null;
+  return typeof ref === 'string' ? ref : ref.id;
+}
+
+export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
+  const stripe = requireStripe();
+  switch (event.type) {
+    case 'checkout.session.completed': {
+      const s = event.data.object;
+      const tenantId = s.metadata?.tenantId ?? s.client_reference_id;
+      const subId = typeof s.subscription === 'string' ? s.subscription : s.subscription?.id;
+      if (!tenantId || !subId) return;
+      await prisma.subscription.updateMany({ where: { tenantId }, data: { stripeSubscriptionId: subId, billingMode: 'STRIPE' } });
+      await syncFromStripeSubscription(await stripe.subscriptions.retrieve(subId));
+      return;
+    }
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated':
+    case 'customer.subscription.deleted':
+      await syncFromStripeSubscription(event.data.object);
+      return;
+    case 'invoice.paid': {
+      const invoice = event.data.object;
+      const subId = invoiceSubscriptionId(invoice);
+      if (!subId || !invoice.id) return;
+      const local = await prisma.subscription.findUnique({ where: { stripeSubscriptionId: subId } });
+      if (!local) return;
+      if (invoice.amount_paid > 0) {
+        const line = invoice.lines.data[0];
+        await prisma.subscriptionPayment.upsert({
+          where: { stripeInvoiceId: invoice.id },
+          create: {
+            tenantId: local.tenantId,
+            amount: invoice.amount_paid / 100,
+            currency: invoice.currency.toUpperCase(),
+            paidAt: fromUnix(invoice.status_transitions?.paid_at) ?? new Date(),
+            method: 'STRIPE',
+            reference: invoice.number ?? invoice.id,
+            periodStart: fromUnix(line?.period?.start),
+            periodEnd: fromUnix(line?.period?.end),
+            stripeInvoiceId: invoice.id,
+            createdBy: 'stripe',
+          },
+          update: {},
+        });
+      }
+      await syncFromStripeSubscription(await stripe.subscriptions.retrieve(subId));
+      return;
+    }
+    case 'invoice.payment_failed': {
+      const subId = invoiceSubscriptionId(event.data.object);
+      if (!subId) return;
+      await prisma.subscription.updateMany({ where: { stripeSubscriptionId: subId, status: { notIn: ['PAUSED', 'CANCELED'] } }, data: { status: 'PAST_DUE' } });
+      return;
+    }
+    default:
+      return;
+  }
+}

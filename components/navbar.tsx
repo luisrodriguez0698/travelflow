@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
-import { Moon, Sun, UserCircle, LogOut, Building2, CalendarDays, Menu } from 'lucide-react';
+import { Moon, Sun, UserCircle, LogOut, Building2, CalendarDays, Menu, CreditCard, ShieldCheck } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { NotificationPanel } from './notification-panel';
 import { TripStatusPanel } from './trip-status-panel';
@@ -112,6 +112,23 @@ export function Navbar() {
                   <span>Mi perfil</span>
                 </Link>
               </DropdownMenuItem>
+              {can('configuracion') && (
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/cuenta">
+                    <CreditCard className="mr-2 h-4 w-4" />
+                    <span>Mi plan</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {/* Solo el dueño de TravelFlow (PLATFORM_ADMINS) */}
+              {(session?.user as any)?.platformAdmin && (
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/admin">
+                    <ShieldCheck className="mr-2 h-4 w-4 text-indigo-600" />
+                    <span>Panel de plataforma</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
               {/* En movil: lo que no cabe en la barra */}
               {can('ventas') && (
                 <DropdownMenuItem asChild className="cursor-pointer sm:hidden">

@@ -4,8 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { requirePermission, getSessionUser } from '@/lib/get-tenant';
 import { logAudit } from '@/lib/audit';
 import { sendInviteEmail } from '@/lib/emails/invite-email';
+import { userLimitError } from '@/lib/plan-limits';
 
-const MAX_USERS = 5;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface PendingInvite {
@@ -38,10 +38,9 @@ export async function sendInvite(rawEmail: string, roleId: string): Promise<Invi
     if (!email || !roleId) return { success: false, error: 'Correo y rol son requeridos' };
     if (!EMAIL_RE.test(email)) return { success: false, error: 'El correo no es válido' };
 
-    const userCount = await prisma.user.count({ where: { tenantId, deletedAt: null } });
-    if (userCount >= MAX_USERS) {
-      return { success: false, error: `Tu agencia ha alcanzado el límite de ${MAX_USERS} usuarios` };
-    }
+    // Limite de usuarios del plan de la agencia
+    const limitError = await userLimitError(tenantId);
+    if (limitError) return { success: false, error: limitError };
 
     // El correo es unico en todo el sistema: si ya tiene cuenta (aqui o en otra
     // agencia) la invitacion no podria aceptarse.

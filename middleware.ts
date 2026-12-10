@@ -41,7 +41,11 @@ const PUBLIC_PATHS = [
   '/api/public/', // formulario de la pagina web de la agencia (prospectos)
   '/c/', // cotizacion para el cliente (link unico por cotizacion)
   '/api/quote/',
+  '/api/billing/webhook', // Stripe avisa de pagos (lo protege su firma)
 ];
+
+/** Lo unico que se puede abrir con la cuenta de la agencia bloqueada (pausada, sin pago). */
+const BLOCKED_ALLOWED = ['/cuenta', '/api/billing/', '/admin', '/api/admin/', '/session-refresh', '/api/version', '/profile', '/api/profile'];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname.startsWith(p));
@@ -117,7 +121,24 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     return NextResponse.next();
   }
 
-  // ── 4. Permiso por pagina: sin el modulo del rol, redirige a una pagina permitida.
+  // ── 4. Cuenta de la agencia bloqueada (pausada, prueba terminada, sin pago):
+  // solo puede ver su plan y pagar. La pagina /cuenta vuelve a revisar con la base de datos.
+  const sessionToken = await getToken({ req });
+  const allowedWhileBlocked = BLOCKED_ALLOWED.some((p) => (p.endsWith('/') ? pathname.startsWith(p) : pathname === p || pathname.startsWith(`${p}/`)));
+  if (sessionToken?.accountBlocked && !allowedWhileBlocked) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json(
+        { error: 'La cuenta de tu agencia está pausada o tiene un pago pendiente. Revisa «Mi plan».' },
+        { status: 402 }
+      );
+    }
+    const url = req.nextUrl.clone();
+    url.pathname = '/cuenta';
+    url.search = '';
+    return NextResponse.redirect(url);
+  }
+
+  // ── 5. Permiso por pagina: sin el modulo del rol, redirige a una pagina permitida.
   // (Las APIs validan por su cuenta y responden 403; aqui solo paginas.)
   // Los permisos de la cookie pueden ser viejos (rol editado, modulo nuevo): antes
   // de negar se pasa por /session-refresh, que los relee de la base de datos y
@@ -125,8 +146,7 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
   if (!pathname.startsWith('/api/')) {
     const requiredModule = moduleForPath(pathname);
     if (requiredModule) {
-      const token = await getToken({ req });
-      const permissions = token?.permissions as string[] | undefined;
+      const permissions = sessionToken?.permissions as string[] | undefined;
       if (Array.isArray(permissions)) {
         // Formularios: /<seccion>/new exige crear; /<seccion>/<id>/edit exige editar
         const action = /\/new$/.test(pathname) ? 'create' : /\/edit$/.test(pathname) ? 'edit' : null;

@@ -1,0 +1,278 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ArrowLeft, Globe, Mail, MapPin, Phone } from 'lucide-react';
+import { prisma } from '@/lib/prisma';
+import { platformAdminOr404 } from '@/lib/platform';
+import { accessState, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, MODULE_LABELS, PAYMENT_METHOD_LABELS, type BillingMode } from '@/lib/plans';
+import { ALL_MODULES } from '@/lib/permissions';
+import { getPlatformSettings } from '@/lib/platform-core';
+import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
+import { SectionCard, StatusPill, UsageBar, fmtDate, fmtDateTime, fromNow, since } from '@/components/admin/ui';
+import { TenantActions, DeletePaymentButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
+import { cn } from '@/lib/utils';
+
+export const dynamic = 'force-dynamic';
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 py-1.5 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right font-medium">{children}</span>
+    </div>
+  );
+}
+
+export default async function AdminTenantPage({ params }: { params: { id: string } }) {
+  await platformAdminOr404();
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: params.id },
+    include: {
+      subscription: { include: { plan: true } },
+      users: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true } },
+      subscriptionPayments: { orderBy: { paidAt: 'desc' }, take: 50 },
+      _count: { select: { clients: true, leads: true, packages: true, suppliers: true, bankAccounts: true, roles: true, raffles: true, specialEvents: true } },
+    },
+  });
+  if (!tenant) notFound();
+
+  const [settings, plans, sales, quotations, lastActivity, logs] = await Promise.all([
+    getPlatformSettings(true),
+    prisma.plan.findMany({ orderBy: [{ sortOrder: 'asc' }, { priceMonthly: 'asc' }], select: { id: true, name: true, priceMonthly: true, priceYearly: true, currency: true, isActive: true } }),
+    prisma.booking.count({ where: { tenantId: tenant.id, type: 'SALE' } }),
+    prisma.booking.count({ where: { tenantId: tenant.id, type: 'QUOTATION' } }),
+    prisma.auditLog.findFirst({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, userName: true } }),
+    prisma.platformAuditLog.findMany({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' }, take: 20 }),
+  ]);
+
+  const sub = tenant.subscription;
+  const plan = sub?.plan ?? null;
+  const state = accessState(sub, settings);
+  const maxUsers = sub ? (plan?.maxUsers ?? null) : LEGACY_MAX_USERS;
+  const maxStorage = plan?.maxStorageMb != null ? plan.maxStorageMb * MB : null;
+  const modules = plan ? new Set([...CORE_MODULES, ...plan.modules]) : new Set<string>(ALL_MODULES);
+  const totalPaid = tenant.subscriptionPayments.reduce((s, p) => s + p.amount, 0);
+
+  return (
+    <div className="space-y-5">
+      <Link href="/admin/agencias" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-4 w-4" /> Agencias
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold">{tenant.name}</h1>
+            <StatusPill status={sub?.status ?? null} blocked={state.blocked} />
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Mail className="h-3.5 w-3.5" /> {tenant.email}
+            </span>
+            <span className="flex items-center gap-1">
+              <Phone className="h-3.5 w-3.5" /> {tenant.phone || '—'}
+            </span>
+            {tenant.address && (
+              <span className="flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5" /> {tenant.address}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Con nosotros desde hace {since(tenant.createdAt)} ({fmtDate(tenant.createdAt)}) · Última actividad:{' '}
+            {lastActivity ? `${fromNow(lastActivity.createdAt)} (${lastActivity.userName})` : 'sin registro'}
+          </p>
+        </div>
+        <TenantActions
+          tenantId={tenant.id}
+          plans={plans}
+          sub={
+            sub
+              ? {
+                  planId: sub.planId,
+                  status: sub.status,
+                  billingMode: sub.billingMode,
+                  interval: sub.interval,
+                  priceOverride: sub.priceOverride,
+                  trialEndsAt: sub.trialEndsAt?.toISOString() ?? null,
+                  currentPeriodEnd: sub.currentPeriodEnd?.toISOString() ?? null,
+                  notes: sub.notes,
+                  hasStripe: Boolean(sub.stripeSubscriptionId),
+                  price: effectivePrice(sub),
+                }
+              : null
+          }
+        />
+      </div>
+
+      {(state.blocked || state.warning || sub?.pauseReason) && (
+        <div className={cn('rounded-xl border p-3 text-sm', state.blocked ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200' : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200')}>
+          {state.blocked ? <b>Ahora no puede entrar al sistema: {BLOCK_MESSAGES[state.blocked]}</b> : state.warning}
+          {sub?.pauseReason && <p className="mt-0.5">Motivo de la pausa: {sub.pauseReason}</p>}
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <SectionCard title="Suscripción">
+          {sub ? (
+            <div className="divide-y">
+              <Row label="Plan">{plan?.name ?? 'Plan eliminado'}</Row>
+              <Row label="Cobro">{BILLING_MODE_LABELS[sub.billingMode as BillingMode] ?? sub.billingMode}</Row>
+              <Row label="Precio">
+                {sub.billingMode === 'NONE' ? 'Sin costo' : `${formatMoney(effectivePrice(sub), plan?.currency)} / ${sub.interval === 'YEARLY' ? 'año' : 'mes'}`}
+                {sub.priceOverride != null && <span className="ml-1 text-xs text-indigo-600">(especial)</span>}
+              </Row>
+              <Row label="Inició">{fmtDate(sub.startedAt)}</Row>
+              {sub.trialEndsAt && <Row label="Prueba hasta">{fmtDate(sub.trialEndsAt)}</Row>}
+              <Row label="Próximo cobro">{sub.currentPeriodEnd ? `${fmtDate(sub.currentPeriodEnd)} (${fromNow(sub.currentPeriodEnd)})` : '—'}</Row>
+              <Row label="Total pagado">{formatMoney(totalPaid, plan?.currency)}</Row>
+              {sub.stripeCustomerId && <Row label="Stripe">{sub.stripeSubscriptionId ? 'Suscripción vinculada' : 'Cliente creado, sin pagar'}</Row>}
+              {sub.notes && <p className="whitespace-pre-wrap pt-2 text-xs text-muted-foreground">{sub.notes}</p>}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Sin plan: se registró antes de los planes. Tiene todo incluido, hasta {LEGACY_MAX_USERS} usuarios, y no se le cobra. Asígnale un plan con «Editar
+              suscripción».
+            </p>
+          )}
+        </SectionCard>
+
+        <SectionCard title="Uso y límites">
+          <div className="space-y-4">
+            <div>
+              <p className="mb-1 text-xs text-muted-foreground">Usuarios</p>
+              <UsageBar used={tenant.users.length} max={maxUsers} label={maxUsers != null ? `${tenant.users.length} de ${maxUsers}` : `${tenant.users.length} (sin límite)`} />
+            </div>
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+                <span>Espacio (archivos e imágenes)</span>
+                <RecomputeStorageButton tenantId={tenant.id} />
+              </div>
+              <UsageBar
+                used={tenant.storageBytes}
+                max={maxStorage}
+                label={maxStorage != null ? `${formatBytes(tenant.storageBytes)} de ${formatBytes(maxStorage)}` : `${formatBytes(tenant.storageBytes)} (sin límite)`}
+              />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Calculado {tenant.storageCheckedAt ? fromNow(tenant.storageCheckedAt) : 'aún no'} · Máx. por archivo: {plan?.maxFileMb != null ? `${plan.maxFileMb} MB` : 'sin límite'}
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              {[
+                ['Ventas', sales],
+                ['Cotizaciones', quotations],
+                ['Clientes', tenant._count.clients],
+                ['Prospectos', tenant._count.leads],
+                ['Proveedores', tenant._count.suppliers],
+                ['Paquetes', tenant._count.packages],
+              ].map(([label, n]) => (
+                <div key={label} className="rounded-lg bg-muted/50 p-2">
+                  <p className="text-base font-bold tabular-nums">{n}</p>
+                  <p className="text-muted-foreground">{label}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </SectionCard>
+
+        <SectionCard title="Configuración">
+          <div className="divide-y">
+            <Row label="Subdominio">{tenant.subdomain || '—'}</Row>
+            <Row label="Dominio propio">
+              {tenant.customDomain ? (
+                <span className="inline-flex items-center gap-1">
+                  <Globe className="h-3.5 w-3.5" />
+                  {tenant.customDomain} {tenant.customDomainVerifiedAt ? '✓' : '(pendiente)'}
+                </span>
+              ) : (
+                '—'
+              )}
+            </Row>
+            <Row label="Plantilla de página">{tenant.landingTemplate}</Row>
+            <Row label="Logo">{tenant.logo ? 'Sí' : 'No'}</Row>
+            <Row label="Roles">{tenant._count.roles}</Row>
+            <Row label="Cuentas de banco">{tenant._count.bankAccounts}</Row>
+            <Row label="Rifas / eventos">
+              {tenant._count.raffles} / {tenant._count.specialEvents}
+            </Row>
+          </div>
+          <div className="mt-3">
+            <p className="mb-1.5 text-xs text-muted-foreground">Módulos que tiene</p>
+            <div className="flex flex-wrap gap-1">
+              {ALL_MODULES.map((m) => (
+                <span
+                  key={m}
+                  className={cn(
+                    'rounded-md px-1.5 py-0.5 text-[11px]',
+                    modules.has(m) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-muted text-muted-foreground line-through'
+                  )}
+                >
+                  {MODULE_LABELS[m]}
+                </span>
+              ))}
+            </div>
+          </div>
+        </SectionCard>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SectionCard title={`Usuarios (${tenant.users.length})`}>
+          <ul className="-my-2 divide-y">
+            {tenant.users.map((u, i) => (
+              <li key={u.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">
+                    {u.name || u.email}
+                    {i === 0 && <span className="ml-1.5 rounded bg-indigo-100 px-1 text-[10px] text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">Dueño</span>}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
+                </span>
+                <span className="shrink-0 text-right text-xs text-muted-foreground">
+                  {u.role}
+                  {!u.isActive && <span className="block text-red-600">Desactivado</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
+
+        <SectionCard title="Pagos">
+          {tenant.subscriptionPayments.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">Sin pagos registrados.</p>
+          ) : (
+            <ul className="-my-2 divide-y">
+              {tenant.subscriptionPayments.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-medium tabular-nums">{formatMoney(p.amount, p.currency)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {fmtDate(p.paidAt)} · {PAYMENT_METHOD_LABELS[p.method as keyof typeof PAYMENT_METHOD_LABELS] ?? p.method}
+                      {p.reference ? ` · ${p.reference}` : ''}
+                      {p.periodEnd ? ` · cubre hasta ${fmtDate(p.periodEnd)}` : ''}
+                    </span>
+                  </span>
+                  {!p.stripeInvoiceId && <DeletePaymentButton tenantId={tenant.id} paymentId={p.id} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+      </div>
+
+      <SectionCard title="Cambios hechos desde la plataforma">
+        {logs.length === 0 ? (
+          <p className="py-2 text-center text-sm text-muted-foreground">Sin cambios todavía.</p>
+        ) : (
+          <ul className="space-y-1 text-xs">
+            {logs.map((l) => (
+              <li key={l.id} className="flex gap-3">
+                <span className="w-36 shrink-0 text-muted-foreground">{fmtDateTime(l.createdAt)}</span>
+                <span className="font-medium">{l.action}</span>
+                <span className="truncate text-muted-foreground">{l.actorEmail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
+    </div>
+  );
+}

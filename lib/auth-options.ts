@@ -4,6 +4,25 @@ import bcrypt from 'bcryptjs';
 import { prisma } from './prisma';
 import { ALL_MODULES, resolvePermissionList, isProtectedRole } from './permissions';
 import { rateLimit } from './rate-limit';
+import { accessState, filterPermissionsByPlan } from './plans';
+import { getPlatformSettings, isPlatformAdminEmail } from './platform-core';
+
+// Plan de la agencia: recorta los modulos del rol y dice si la cuenta esta bloqueada
+// Consulta aparte y tolerante: si la tabla de suscripciones aun no existe (falta
+// prisma db push) o falla, nadie se queda sin entrar: se trata como sin plan.
+async function planGate(tenantId: string, permissions: string[]) {
+  let sub = null;
+  try {
+    sub = await prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true } });
+  } catch (error) {
+    console.error('Plan check failed (¿falta prisma db push?):', error);
+  }
+  const settings = await getPlatformSettings();
+  return {
+    permissions: filterPermissionsByPlan(permissions, sub?.plan?.modules ?? null),
+    accountBlocked: accessState(sub ?? null, settings).blocked,
+  };
+}
 
 // Permisos efectivos de la sesion: "ventas" (ver) + "ventas:create", etc.
 function resolvePermissions(user: {
@@ -70,7 +89,7 @@ export const authOptions: NextAuthOptions = {
         }
 
         // Get permissions from role, fallback to all for legacy ADMIN users
-        const permissions = resolvePermissions(user);
+        const { permissions, accountBlocked } = await planGate(user.tenantId, resolvePermissions(user));
         const ownDataOnly = user.roleRef?.ownDataOnly ?? false;
 
         return {
@@ -83,6 +102,7 @@ export const authOptions: NextAuthOptions = {
           permissions,
           ownDataOnly,
           avatar: user.avatar,
+          accountBlocked,
         };
       },
     }),
@@ -97,6 +117,8 @@ export const authOptions: NextAuthOptions = {
         token.permissions = (user as any).permissions;
         token.ownDataOnly = (user as any).ownDataOnly;
         token.avatar = (user as any).avatar ?? null;
+        token.accountBlocked = (user as any).accountBlocked ?? null;
+        token.platformAdmin = isPlatformAdminEmail(user.email);
       } else if (token.id) {
         // Re-read permissions from the DB on every session check so role edits
         // take effect immediately instead of only after the next login.
@@ -117,7 +139,10 @@ export const authOptions: NextAuthOptions = {
           token.email = dbUser.email;
           token.avatar = dbUser.avatar ?? null;
           token.role = dbUser.role;
-          token.permissions = resolvePermissions(dbUser);
+          const gate = await planGate(dbUser.tenantId, resolvePermissions(dbUser));
+          token.permissions = gate.permissions;
+          token.accountBlocked = gate.accountBlocked;
+          token.platformAdmin = isPlatformAdminEmail(dbUser.email);
           token.ownDataOnly = dbUser.roleRef?.ownDataOnly ?? false;
         }
       }
@@ -133,6 +158,8 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).disabled = token.disabled ?? false;
         (session.user as any).ownDataOnly = token.ownDataOnly ?? false;
         (session.user as any).avatar = token.avatar ?? null;
+        (session.user as any).accountBlocked = token.accountBlocked ?? null;
+        (session.user as any).platformAdmin = token.platformAdmin === true;
       }
       return session;
     },

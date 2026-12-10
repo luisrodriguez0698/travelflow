@@ -52,9 +52,9 @@ export async function uploadLogo(file: File): Promise<string> {
   const presigned = await fetch('/api/upload/presigned', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fileName: `logo.${ext}`, contentType: blob.type, folder: 'logos' }),
+    body: JSON.stringify({ fileName: `logo.${ext}`, contentType: blob.type, size: blob.size, folder: 'logos' }),
   });
-  if (!presigned.ok) throw new Error('No se pudo preparar la subida');
+  if (!presigned.ok) throw new Error((await presigned.json().catch(() => ({}))).error || 'No se pudo preparar la subida');
   const { uploadUrl, publicUrl } = await presigned.json();
 
   const upload = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': blob.type }, body: blob });

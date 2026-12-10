@@ -12,12 +12,14 @@ import { TestimonialsSection } from './testimonials-section';
 import { CtaSection } from './cta-section';
 import { LandingFooter } from './landing-footer';
 import { ScrollPilo, ScrollProgress } from './scroll-pilo';
+import { PricingSection } from './pricing-section';
+import type { PublicPlan } from '@/lib/public-plans';
 
-export function LandingPage() {
+export function LandingPage({ plans = [] }: { plans?: PublicPlan[] }) {
   return (
     <div className="min-h-screen bg-white dark:bg-gray-950 overflow-x-clip">
       <ScrollProgress />
-      <LandingNavbar />
+      <LandingNavbar showPricing={plans.length > 0} />
       <HeroSection />
       <MarqueeStrip />
       <FeaturesSection />
@@ -26,6 +28,8 @@ export function LandingPage() {
       <StatsSection />
       <HowItWorksSection />
       <TestimonialsSection />
+      {/* Planes de /admin/planes (sin planes no aparece) */}
+      <PricingSection plans={plans} />
       <CtaSection />
       <LandingFooter />
       {/* Pilo acompaña el recorrido por la pagina */}

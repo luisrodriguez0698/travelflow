@@ -5,6 +5,7 @@ import { DEFAULT_ROLES } from '@/lib/permissions';
 import { z } from 'zod';
 import { rateLimit } from '@/lib/rate-limit';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
+import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
 
 const signupSchema = z.object({
   email: z.string().email('Correo inválido'),
@@ -12,6 +13,8 @@ const signupSchema = z.object({
   agencyName: z.string().min(1, 'El nombre de la agencia es requerido'),
   phone: z.string().min(1, 'El teléfono es requerido'),
   address: z.string().optional(),
+  planId: z.string().max(40).optional(),
+  interval: z.enum(['MONTHLY', 'YEARLY']).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -21,7 +24,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.errors[0].message }, { status: 400 });
     }
-    const { email, password, agencyName, phone, address } = parsed.data;
+    const { email, password, agencyName, phone, address, planId, interval = 'MONTHLY' } = parsed.data;
 
     // Rate limit: 5 registros por IP por hora
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
@@ -44,6 +47,15 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Plan elegido: obligatorio en cuanto existe al menos un plan a la venta
+    const activePlans = await prisma.plan.count({ where: { isActive: true } });
+    const plan = planId ? await prisma.plan.findFirst({ where: { id: planId, isActive: true } }) : null;
+    if (activePlans > 0 && !plan) {
+      return NextResponse.json({ error: 'Elige un plan para tu agencia' }, { status: 400 });
+    }
+    const chosenInterval = interval === 'YEARLY' && plan?.priceYearly != null ? 'YEARLY' : 'MONTHLY';
+    const settings = await getPlatformSettings();
 
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -86,6 +98,23 @@ export async function POST(request: NextRequest) {
           roleId: adminRole?.id,
         },
       });
+
+      // Suscripcion: con dias de prueba entra en prueba; sin prueba falta el primer pago
+      if (plan) {
+        const now = new Date();
+        const trial = plan.trialDays > 0;
+        await tx.subscription.create({
+          data: {
+            tenantId: tenant.id,
+            planId: plan.id,
+            interval: chosenInterval,
+            billingMode: stripeActive(settings) ? 'STRIPE' : 'MANUAL',
+            status: !settings.billingEnabled ? 'ACTIVE' : trial ? 'TRIAL' : 'PENDING',
+            startedAt: now,
+            trialEndsAt: trial ? new Date(now.getTime() + plan.trialDays * 86_400_000) : null,
+          },
+        });
+      }
 
       return { tenant, user };
     });

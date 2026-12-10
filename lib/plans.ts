@@ -1,0 +1,158 @@
+// Reglas de los planes y suscripciones (sin base de datos: sirve en servidor y navegador).
+
+import { ALL_MODULES, MODULE_LABELS, type ModulePermission } from './permissions';
+
+/** Siempre incluidos: sin ellos la agencia no podria ni entrar ni administrarse. */
+export const CORE_MODULES: ModulePermission[] = ['dashboard', 'configuracion', 'usuarios'];
+/** Los que se pueden quitar o poner en un plan. */
+export const OPTIONAL_MODULES = ALL_MODULES.filter((m) => !CORE_MODULES.includes(m));
+export { MODULE_LABELS };
+
+export const SUBSCRIPTION_STATUSES = ['TRIAL', 'PENDING', 'ACTIVE', 'PAST_DUE', 'PAUSED', 'CANCELED'] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+export const STATUS_LABELS: Record<SubscriptionStatus, string> = {
+  TRIAL: 'En prueba',
+  PENDING: 'Falta el primer pago',
+  ACTIVE: 'Activa',
+  PAST_DUE: 'Pago atrasado',
+  PAUSED: 'Pausada',
+  CANCELED: 'Cancelada',
+};
+
+export const STATUS_COLORS: Record<SubscriptionStatus, string> = {
+  TRIAL: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+  PENDING: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  ACTIVE: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  PAST_DUE: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+  PAUSED: 'bg-gray-200 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300',
+  CANCELED: 'bg-gray-200 text-gray-500 line-through dark:bg-gray-500/20 dark:text-gray-400',
+};
+
+export const BILLING_MODES = ['STRIPE', 'MANUAL', 'NONE'] as const;
+export type BillingMode = (typeof BILLING_MODES)[number];
+export const BILLING_MODE_LABELS: Record<BillingMode, string> = {
+  STRIPE: 'Tarjeta (Stripe, automático)',
+  MANUAL: 'Manual (transferencia)',
+  NONE: 'Sin cobro (cortesía)',
+};
+
+export const PAYMENT_METHODS = ['TRANSFER', 'CASH', 'CARD', 'STRIPE', 'OTHER'] as const;
+export const PAYMENT_METHOD_LABELS: Record<(typeof PAYMENT_METHODS)[number], string> = {
+  TRANSFER: 'Transferencia',
+  CASH: 'Efectivo',
+  CARD: 'Tarjeta (terminal)',
+  STRIPE: 'Stripe',
+  OTHER: 'Otro',
+};
+
+export interface PlanLike {
+  name: string;
+  priceMonthly: number;
+  priceYearly: number | null;
+  modules: string[];
+  maxUsers: number | null;
+  maxStorageMb: number | null;
+  maxFileMb: number | null;
+}
+
+export interface SubscriptionLike {
+  status: string;
+  billingMode: string;
+  interval: string;
+  priceOverride: number | null;
+  trialEndsAt: Date | string | null;
+  currentPeriodEnd: Date | string | null;
+  plan: PlanLike | null;
+}
+
+export interface BillingSettingsLike {
+  billingEnabled: boolean;
+  graceDays: number;
+}
+
+export type BlockReason = 'paused' | 'canceled' | 'trial_ended' | 'pending' | 'unpaid';
+
+export const BLOCK_MESSAGES: Record<BlockReason, string> = {
+  paused: 'La cuenta de tu agencia está pausada.',
+  canceled: 'La suscripción de tu agencia fue cancelada.',
+  trial_ended: 'Terminó el periodo de prueba de tu agencia.',
+  pending: 'Falta el primer pago de tu plan.',
+  unpaid: 'El pago de tu plan está vencido.',
+};
+
+const DAY = 86_400_000;
+const toDate = (d: Date | string | null) => (d ? new Date(d) : null);
+
+/** Precio que paga la agencia por periodo (el especial manda). */
+export function effectivePrice(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan'>): number {
+  if (sub.priceOverride != null) return sub.priceOverride;
+  if (!sub.plan) return 0;
+  return sub.interval === 'YEARLY' ? (sub.plan.priceYearly ?? sub.plan.priceMonthly * 12) : sub.plan.priceMonthly;
+}
+
+/** Ingreso mensual equivalente (para sumar anuales y mensuales). */
+export function monthlyValue(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'billingMode'>): number {
+  if (sub.billingMode === 'NONE') return 0;
+  const p = effectivePrice(sub);
+  return sub.interval === 'YEARLY' ? p / 12 : p;
+}
+
+export interface AccessState {
+  blocked: BlockReason | null;
+  /** Aviso suave (prueba por terminar, pago vencido dentro de la tolerancia). */
+  warning: string | null;
+}
+
+/** ¿Puede usar el sistema la agencia? Sin suscripcion = agencia anterior a los planes: si. */
+export function accessState(sub: SubscriptionLike | null, settings: BillingSettingsLike, now = new Date()): AccessState {
+  if (!sub) return { blocked: null, warning: null };
+  if (sub.status === 'PAUSED') return { blocked: 'paused', warning: null };
+  if (sub.status === 'CANCELED') return { blocked: 'canceled', warning: null };
+  // Cortesia o cobro apagado en toda la plataforma: nunca se bloquea por pago
+  if (sub.billingMode === 'NONE' || !settings.billingEnabled) return { blocked: null, warning: null };
+
+  if (sub.status === 'PENDING') return { blocked: 'pending', warning: null };
+
+  if (sub.status === 'TRIAL') {
+    const end = toDate(sub.trialEndsAt);
+    if (!end) return { blocked: null, warning: null };
+    if (end < now) return { blocked: 'trial_ended', warning: null };
+    const left = Math.ceil((end.getTime() - now.getTime()) / DAY);
+    return { blocked: null, warning: left <= 5 ? `Tu prueba termina en ${left} día${left === 1 ? '' : 's'}.` : null };
+  }
+
+  // ACTIVE / PAST_DUE: se bloquea al pasar la tolerancia despues del vencimiento
+  const due = toDate(sub.currentPeriodEnd);
+  if (!due) return { blocked: null, warning: sub.status === 'PAST_DUE' ? 'Tu último pago no se pudo cobrar.' : null };
+  const limit = new Date(due.getTime() + settings.graceDays * DAY);
+  if (now > limit) return { blocked: 'unpaid', warning: null };
+  if (now > due || sub.status === 'PAST_DUE') {
+    const left = Math.max(0, Math.ceil((limit.getTime() - now.getTime()) / DAY));
+    return { blocked: null, warning: `Tu pago está vencido. Tienes ${left} día${left === 1 ? '' : 's'} para pagar antes de que se pause la cuenta.` };
+  }
+  return { blocked: null, warning: null };
+}
+
+/**
+ * Permisos de la sesion recortados al plan: el rol dice que puede hacer cada persona,
+ * el plan dice que modulos tiene la agencia. Sin plan = todo.
+ */
+export function filterPermissionsByPlan(permissions: string[], planModules: string[] | null | undefined): string[] {
+  if (!planModules) return permissions;
+  const allowed = new Set<string>([...CORE_MODULES, ...planModules]);
+  return permissions.filter((p) => allowed.has(p.split(':')[0]));
+}
+
+export const MB = 1024 * 1024;
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < MB) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (bytes < 1024 * MB) return `${(bytes / MB).toFixed(1)} MB`;
+  return `${(bytes / (1024 * MB)).toFixed(2)} GB`;
+}
+
+export function formatMoney(amount: number, currency = 'MXN'): string {
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency, maximumFractionDigits: amount % 1 === 0 ? 0 : 2 }).format(amount);
+}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission, getSessionUser, getTenantOwnerId } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
 import { deniedText } from '@/lib/access-denied';
+import { maxUsersFor } from '@/lib/plan-limits';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    const [users, total, totalCount, ownerId] = await Promise.all([
+    const [users, total, totalCount, ownerId, maxUsers] = await Promise.all([
       prisma.user.findMany({
         where,
         orderBy: { createdAt: 'desc' },
@@ -46,6 +47,7 @@ export async function GET(request: NextRequest) {
       prisma.user.count({ where }),
       prisma.user.count({ where: { tenantId, deletedAt: null } }),
       getTenantOwnerId(tenantId),
+      maxUsersFor(tenantId),
     ]);
 
     return NextResponse.json({
@@ -57,6 +59,8 @@ export async function GET(request: NextRequest) {
         totalPages: Math.ceil(total / limit),
         totalCount,
       },
+      // Limite del plan (null = sin limite)
+      maxUsers,
     });
   } catch (error: any) {
     if (error.message === 'Forbidden') {

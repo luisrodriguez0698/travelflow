@@ -66,7 +66,6 @@ import { UserAvatar } from '@/components/user-avatar';
 import { usePresence } from '@/components/realtime-provider';
 import { CreatorHistoryButton } from '@/components/record-history';
 
-const MAX_USERS = 5;
 import {
   ALL_MODULES,
   MODULE_LABELS,
@@ -149,6 +148,9 @@ export default function UsersPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
+  // Limite de usuarios del plan (null = sin limite)
+  const [maxUsers, setMaxUsers] = useState<number | null>(null);
+  const atLimit = maxUsers != null && totalCount >= maxUsers;
 
   // Roles state
   const [roles, setRoles] = useState<Role[]>([]);
@@ -197,6 +199,7 @@ export default function UsersPage() {
         setTotalPages(data.pagination.totalPages);
         setTotal(data.pagination.total);
         setTotalCount(data.pagination.totalCount ?? data.pagination.total);
+        setMaxUsers(typeof data.maxUsers === 'number' ? data.maxUsers : null);
       }
     } catch {
       toast.error('Error al cargar usuarios');
@@ -652,16 +655,16 @@ export default function UsersPage() {
           {can('usuarios', 'create') && (<Button
             data-tour="page-action"
             onClick={() => setIsInviteModalOpen(true)}
-            disabled={totalCount >= MAX_USERS}
+            disabled={atLimit}
             variant="gradient"
             className="disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <UserPlus className="w-4 h-4 mr-2" />
             Invitar Usuario
           </Button>)}
-          <span className={`text-xs font-medium ${totalCount >= MAX_USERS ? 'text-red-500' : 'text-muted-foreground'}`}>
-            {totalCount}/{MAX_USERS} usuarios
-            {totalCount >= MAX_USERS && ' · Límite alcanzado'}
+          <span className={`text-xs font-medium ${atLimit ? 'text-red-500' : 'text-muted-foreground'}`}>
+            {maxUsers != null ? `${totalCount}/${maxUsers}` : totalCount} usuarios
+            {atLimit && ' · Límite de tu plan'}
           </span>
         </div>
       </div>

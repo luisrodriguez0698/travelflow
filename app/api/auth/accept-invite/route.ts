@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
+import { userLimitError } from '@/lib/plan-limits';
 
 const acceptInviteSchema = z.object({
   token: z.string().min(1, 'Token requerido'),
@@ -104,6 +105,12 @@ export async function POST(request: NextRequest) {
         { error: 'Este correo ya está registrado' },
         { status: 400 }
       );
+    }
+
+    // El plan pudo cambiar desde que se envio la invitacion
+    const limitError = await userLimitError(invitation.tenantId);
+    if (limitError) {
+      return NextResponse.json({ error: `${limitError} Pide a quien administra la agencia que libere un lugar.` }, { status: 400 });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);

@@ -1,0 +1,203 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getServerSession } from 'next-auth';
+import type { Metadata } from 'next';
+import { CheckCircle2, Clock, CreditCard, Landmark, Lock, Plane } from 'lucide-react';
+import { authOptions } from '@/lib/auth-options';
+import { prisma } from '@/lib/prisma';
+import { can } from '@/lib/permissions';
+import { accessState, BLOCK_MESSAGES, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, MODULE_LABELS, PAYMENT_METHOD_LABELS, STATUS_LABELS, type SubscriptionStatus } from '@/lib/plans';
+import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
+import { ALL_MODULES } from '@/lib/permissions';
+import { fmtDate } from '@/components/admin/ui';
+import { PayButton, EnterButton, SignOutButton } from '@/components/billing/account-actions';
+import { cn } from '@/lib/utils';
+
+// "Mi plan": lo unico que ve una agencia con la cuenta bloqueada (pausada, prueba
+// terminada, sin pago). Tambien se llega desde el menu de usuario.
+
+export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Mi plan · TravelFlow' };
+
+export default async function AccountPage({ searchParams }: { searchParams: { pago?: string } }) {
+  const session = await getServerSession(authOptions);
+  const user = session?.user as { tenantId?: string; permissions?: string[]; disabled?: boolean; accountBlocked?: string | null } | undefined;
+  if (!user?.tenantId) redirect('/login?callbackUrl=/cuenta');
+  if (user.disabled) redirect('/login?disabled=1');
+
+  const [tenant, settings] = await Promise.all([
+    prisma.tenant.findUnique({
+      where: { id: user.tenantId },
+      select: {
+        name: true,
+        storageBytes: true,
+        subscription: { include: { plan: true } },
+        subscriptionPayments: { orderBy: { paidAt: 'desc' }, take: 12 },
+        _count: { select: { users: { where: { deletedAt: null } } } },
+      },
+    }),
+    getPlatformSettings(true),
+  ]);
+  if (!tenant) redirect('/login');
+
+  const sub = tenant.subscription;
+  const plan = sub?.plan ?? null;
+  const state = accessState(sub, settings);
+  const isAdmin = can(user.permissions ?? [], 'configuracion');
+  const payByCard = Boolean(sub && sub.billingMode === 'STRIPE' && stripeActive(settings) && effectivePrice(sub) > 0);
+  const payByTransfer = Boolean(sub && sub.billingMode === 'MANUAL' && settings.billingEnabled && settings.manualEnabled);
+  const modules = plan ? new Set([...CORE_MODULES, ...plan.modules]) : new Set<string>(ALL_MODULES);
+  const paidOk = searchParams.pago === 'ok';
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-blue-50/50 px-4 py-8 dark:from-slate-950 dark:to-slate-900">
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div className="flex items-center justify-between">
+          <Link href="/dashboard" className="flex items-center gap-2 font-bold">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white">
+              <Plane className="h-5 w-5" />
+            </span>
+            TravelFlow
+          </Link>
+          <SignOutButton />
+        </div>
+
+        <div>
+          <h1 className="text-2xl font-bold">Mi plan</h1>
+          <p className="text-muted-foreground">{tenant.name}</p>
+        </div>
+
+        {paidOk && (
+          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <b>¡Gracias por tu pago!</b> Stripe lo está confirmando; en unos segundos se activa tu cuenta. Si sigue bloqueada, recarga la página.
+            </div>
+          </div>
+        )}
+
+        {state.blocked ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-5 dark:border-red-500/30 dark:bg-red-500/10">
+            <div className="flex items-start gap-3">
+              <Lock className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+              <div className="text-sm text-red-900 dark:text-red-100">
+                <p className="text-base font-semibold">{BLOCK_MESSAGES[state.blocked]}</p>
+                {sub?.pauseReason && <p className="mt-1">Motivo: {sub.pauseReason}</p>}
+                <p className="mt-1">
+                  Tus datos están guardados y no se pierde nada.{' '}
+                  {state.blocked === 'paused' || state.blocked === 'canceled'
+                    ? 'Escríbenos para reactivarla.'
+                    : isAdmin
+                      ? 'En cuanto se registre tu pago podrás volver a entrar.'
+                      : 'Pide a quien administra tu agencia que haga el pago.'}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+            <p className="text-sm">{state.warning ?? 'Tu cuenta está activa.'}</p>
+            <EnterButton />
+          </div>
+        )}
+
+        <section className="rounded-xl border bg-card p-5 shadow-sm">
+          {sub && plan ? (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Tu plan</p>
+                  <h2 className="text-xl font-bold">{plan.name}</h2>
+                  <span className="text-xs text-muted-foreground">{STATUS_LABELS[sub.status as SubscriptionStatus] ?? sub.status}</span>
+                </div>
+                <div className="text-right">
+                  <p className="text-2xl font-bold">{sub.billingMode === 'NONE' ? 'Sin costo' : formatMoney(effectivePrice(sub), plan.currency)}</p>
+                  {sub.billingMode !== 'NONE' && <p className="text-xs text-muted-foreground">por {sub.interval === 'YEARLY' ? 'año' : 'mes'}</p>}
+                </div>
+              </div>
+              <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                {sub.status === 'TRIAL' && sub.trialEndsAt && (
+                  <p className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-sky-600" /> Prueba hasta el {fmtDate(sub.trialEndsAt)}
+                  </p>
+                )}
+                {sub.currentPeriodEnd && sub.billingMode !== 'NONE' && (
+                  <p className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-muted-foreground" /> Próximo pago: {fmtDate(sub.currentPeriodEnd)}
+                  </p>
+                )}
+                <p>
+                  Usuarios: <b>{tenant._count.users}</b>
+                  {plan.maxUsers != null && ` de ${plan.maxUsers}`}
+                </p>
+                <p>
+                  Espacio: <b>{formatBytes(tenant.storageBytes)}</b>
+                  {plan.maxStorageMb != null && ` de ${formatBytes(plan.maxStorageMb * MB)}`}
+                </p>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-1">
+                {ALL_MODULES.map((m) => (
+                  <span
+                    key={m}
+                    className={cn('rounded-md px-1.5 py-0.5 text-[11px]', modules.has(m) ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground line-through')}
+                  >
+                    {MODULE_LABELS[m]}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Tu agencia tiene todo incluido.</p>
+          )}
+        </section>
+
+        {(payByCard || payByTransfer) && (
+          <section className="space-y-3 rounded-xl border bg-card p-5 shadow-sm">
+            <h2 className="font-semibold">Cómo pagar</h2>
+            {payByCard &&
+              (isAdmin ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
+                  <p className="flex items-center gap-2 text-sm">
+                    <CreditCard className="h-5 w-5 text-indigo-600" />
+                    {sub?.stripeSubscriptionId ? 'Cambia tu tarjeta o descarga tus facturas.' : 'Paga con tarjeta; se cobra solo cada periodo.'}
+                  </p>
+                  <PayButton label={sub?.stripeSubscriptionId && sub.status !== 'CANCELED' ? 'Administrar pago' : 'Pagar con tarjeta'} />
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">Quien administra tu agencia puede pagar con tarjeta desde esta pantalla.</p>
+              ))}
+            {payByTransfer && (
+              <div className="rounded-lg border p-4 text-sm">
+                <p className="mb-2 flex items-center gap-2 font-medium">
+                  <Landmark className="h-5 w-5 text-emerald-600" /> Transferencia
+                </p>
+                {settings.transferInstructions ? (
+                  <p className="whitespace-pre-wrap text-muted-foreground">{settings.transferInstructions}</p>
+                ) : (
+                  <p className="text-muted-foreground">Escríbenos y te compartimos los datos para transferir.</p>
+                )}
+                {sub && <p className="mt-2">Monto: <b>{formatMoney(effectivePrice(sub), plan?.currency)}</b></p>}
+              </div>
+            )}
+          </section>
+        )}
+
+        {tenant.subscriptionPayments.length > 0 && (
+          <section className="rounded-xl border bg-card p-5 shadow-sm">
+            <h2 className="mb-2 font-semibold">Tus pagos</h2>
+            <ul className="divide-y text-sm">
+              {tenant.subscriptionPayments.map((p) => (
+                <li key={p.id} className="flex justify-between gap-3 py-2">
+                  <span>
+                    {fmtDate(p.paidAt)} · {PAYMENT_METHOD_LABELS[p.method as keyof typeof PAYMENT_METHOD_LABELS] ?? p.method}
+                  </span>
+                  <b className="tabular-nums">{formatMoney(p.amount, p.currency)}</b>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

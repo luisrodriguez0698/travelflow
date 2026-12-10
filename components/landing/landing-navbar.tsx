@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Plane, Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export function LandingNavbar() {
+export function LandingNavbar({ showPricing = false }: { showPricing?: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -20,6 +20,7 @@ export function LandingNavbar() {
     { label: 'Tu cliente', href: '#tu-cliente' },
     { label: 'Avisos', href: '#avisos' },
     { label: 'Cómo funciona', href: '#como-funciona' },
+    ...(showPricing ? [{ label: 'Precios', href: '#precios' }] : []),
     { label: 'Contacto', href: '#contacto' },
   ];
 

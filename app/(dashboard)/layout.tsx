@@ -17,6 +17,8 @@ import { SalePeekHost } from '@/components/sale-peek';
 import { HelpFeedbackHost } from '@/components/help-feedback';
 import { SectionTabs } from '@/components/section-tabs';
 import { PageIntro } from '@/components/page-intro';
+import { PlanWarning } from '@/components/billing/plan-warning';
+import { getTenantAccess } from '@/lib/tenant-plan';
 
 export default async function DashboardLayout({
   children,
@@ -34,6 +36,13 @@ export default async function DashboardLayout({
     redirect('/login?disabled=1');
   }
 
+  // Plan de la agencia (leido de la base de datos, no de la cookie): bloqueada = solo "Mi plan"
+  const tenantId = (session.user as any)?.tenantId as string | undefined;
+  const planAccess = tenantId ? await getTenantAccess(tenantId) : { blocked: null, warning: null };
+  if (planAccess.blocked) {
+    redirect('/cuenta');
+  }
+
   return (
     // Una sola conexion de tiempo real (SSE) para todo el sistema
     <RealtimeProvider>
@@ -48,6 +57,8 @@ export default async function DashboardLayout({
           <main className="px-3 py-4 sm:p-4 lg:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6">
             {/* Camino real que siguio la persona (Deudas › Bedsonline › Venta) */}
             <Breadcrumbs />
+            {/* Prueba por terminar o pago vencido */}
+            {planAccess.warning && <PlanWarning text={planAccess.warning} />}
             {/* Pestañas de la seccion (Ventas · Torre de control · Metas...) */}
             <SectionTabs />
             {/* Pilo: "¿Qué ves aquí?" la primera vez en cada pantalla */}

@@ -1,0 +1,75 @@
+import { ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { createS3Client, getBucketConfig } from './aws-config';
+import { prisma } from './prisma';
+import { MB } from './plans';
+
+// Espacio que ocupa cada agencia en el almacenamiento (todo vive en tenants/<id>/).
+// Al subir se suma el tamaño del archivo; una vez al dia se recalcula de verdad
+// (asi tambien cuentan los archivos borrados).
+
+const s3 = createS3Client();
+const { bucketName } = getBucketConfig();
+
+/** Suma el tamaño real de todos los archivos de la agencia y lo guarda. */
+export async function recomputeTenantStorage(tenantId: string): Promise<number> {
+  let total = 0;
+  let token: string | undefined;
+  do {
+    const page = await s3.send(new ListObjectsV2Command({ Bucket: bucketName, Prefix: `tenants/${tenantId}/`, ContinuationToken: token }));
+    for (const obj of page.Contents ?? []) total += obj.Size ?? 0;
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  await prisma.tenant.update({ where: { id: tenantId }, data: { storageBytes: total, storageCheckedAt: new Date() } });
+  return total;
+}
+
+/** Recalcula las agencias que no se han revisado en 24 h (lo corre el programador interno). */
+export async function recomputeStaleStorage(limit = 20): Promise<void> {
+  if (!bucketName) return;
+  const stale = await prisma.tenant.findMany({
+    where: { OR: [{ storageCheckedAt: null }, { storageCheckedAt: { lt: new Date(Date.now() - 24 * 3600_000) } }] },
+    select: { id: true },
+    take: limit,
+  });
+  for (const t of stale) {
+    try {
+      await recomputeTenantStorage(t.id);
+    } catch (error) {
+      console.error('Storage usage failed for tenant', t.id, error);
+    }
+  }
+}
+
+export interface UploadCheck {
+  ok: boolean;
+  error?: string;
+}
+
+/** ¿Cabe este archivo en el plan de la agencia? */
+export async function checkUploadAllowed(tenantId: string, size: number): Promise<UploadCheck> {
+  let tenant;
+  try {
+    tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { storageBytes: true, subscription: { select: { plan: { select: { maxFileMb: true, maxStorageMb: true } } } } },
+    });
+  } catch (error) {
+    // Columnas aun no creadas (falta prisma db push): no se frena la subida
+    console.error('Upload limit check failed:', error);
+    return { ok: true };
+  }
+  const plan = tenant?.subscription?.plan;
+  if (!tenant || !plan) return { ok: true };
+  if (plan.maxFileMb != null && size > plan.maxFileMb * MB) {
+    return { ok: false, error: `El archivo pesa más de ${plan.maxFileMb} MB, el máximo de tu plan.` };
+  }
+  if (plan.maxStorageMb != null && tenant.storageBytes + size > plan.maxStorageMb * MB) {
+    const gb = plan.maxStorageMb >= 1024 ? `${(plan.maxStorageMb / 1024).toFixed(plan.maxStorageMb % 1024 ? 1 : 0)} GB` : `${plan.maxStorageMb} MB`;
+    return { ok: false, error: `Tu agencia ya usó los ${gb} de espacio de su plan. Borra archivos que no uses o cambia de plan.` };
+  }
+  return { ok: true };
+}
+
+export async function addTenantStorage(tenantId: string, size: number): Promise<void> {
+  await prisma.tenant.update({ where: { id: tenantId }, data: { storageBytes: { increment: size } } });
+}

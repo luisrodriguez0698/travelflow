@@ -1,5 +1,6 @@
 import { runFixedExpenseReminders } from './fixed-expense-reminders';
 import { announceLatestRelease } from './release-announcer';
+import { recomputeStaleStorage } from './storage-usage';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -19,6 +20,12 @@ async function tick() {
     await announceLatestRelease();
   } catch (error) {
     console.error('Scheduler: release announcement failed', error);
+  }
+  try {
+    // Espacio usado por cada agencia (una vez al dia por agencia)
+    await recomputeStaleStorage();
+  } catch (error) {
+    console.error('Scheduler: storage usage failed', error);
   }
 }
 

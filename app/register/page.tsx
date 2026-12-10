@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import Link from 'next/link';
@@ -11,6 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Plane, Loader2 } from 'lucide-react';
 import { AuthShell, AuthFields, AuthItem, AuthError } from '@/components/auth/auth-shell';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
+import { PlanPicker } from '@/components/auth/plan-picker';
+import type { PublicPlan } from '@/lib/public-plans';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -24,6 +26,25 @@ export default function RegisterPage() {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Planes a la venta (si no hay ninguno, el registro funciona como antes)
+  const [plans, setPlans] = useState<PublicPlan[]>([]);
+  const [planId, setPlanId] = useState('');
+  const [yearly, setYearly] = useState(false);
+
+  useEffect(() => {
+    // Viene de la pagina de precios: /register?plan=<id>&periodo=anual
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get('plan');
+    if (params.get('periodo') === 'anual') setYearly(true);
+    fetch(`/api/public/plans${wanted ? `?plan=${encodeURIComponent(wanted)}` : ''}`)
+      .then((r) => (r.ok ? r.json() : { plans: [] }))
+      .then((d: { plans: PublicPlan[] }) => {
+        setPlans(d.plans);
+        const pre = d.plans.find((p) => p.id === wanted) ?? d.plans.find((p) => p.highlighted) ?? d.plans[0];
+        if (pre) setPlanId(pre.id);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -43,13 +64,21 @@ export default function RegisterPage() {
       return;
     }
 
+    if (plans.length > 0 && !planId) {
+      setError('Elige un plan para tu agencia');
+      return;
+    }
+
     setLoading(true);
 
     try {
       const response = await fetch('/api/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          ...(planId ? { planId, interval: yearly ? 'YEARLY' : 'MONTHLY' } : {}),
+        }),
       });
 
       const data = await response.json();
@@ -83,6 +112,12 @@ export default function RegisterPage() {
       <form onSubmit={handleSubmit}>
         <AuthFields className="space-y-4">
           <AuthError message={error} />
+
+          {plans.length > 0 && (
+            <AuthItem>
+              <PlanPicker plans={plans} value={planId} onChange={setPlanId} yearly={yearly} onYearlyChange={setYearly} disabled={loading} />
+            </AuthItem>
+          )}
 
           <AuthItem className="space-y-2">
             <Label htmlFor="agencyName">Nombre de la agencia *</Label>

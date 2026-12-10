@@ -1,0 +1,116 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { motion } from 'framer-motion';
+import { Check, Sparkles } from 'lucide-react';
+import type { PublicPlan } from '@/lib/public-plans';
+import { CORE_MODULES, MODULE_LABELS, formatMoney } from '@/lib/plans';
+import type { ModulePermission } from '@/lib/permissions';
+import { cn } from '@/lib/utils';
+
+// Precios: salen de los planes activos y visibles de /admin/planes.
+// Sin planes (o con la seccion apagada) no se muestra nada.
+
+const storageText = (mb: number) => (mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
+
+function planPoints(p: PublicPlan): string[] {
+  if (p.features.length > 0) return p.features;
+  // Sin lista escrita: se arma con lo que incluye
+  const points = [
+    p.maxUsers != null ? `Hasta ${p.maxUsers} usuario${p.maxUsers === 1 ? '' : 's'}` : 'Usuarios ilimitados',
+    p.maxStorageMb != null ? `${storageText(p.maxStorageMb)} para archivos e imágenes` : 'Espacio ilimitado',
+  ];
+  const modules = p.modules.filter((m) => !CORE_MODULES.includes(m as ModulePermission));
+  return [...points, ...modules.map((m) => MODULE_LABELS[m as ModulePermission] ?? m)];
+}
+
+export function PricingSection({ plans }: { plans: PublicPlan[] }) {
+  const hasYearly = plans.some((p) => p.priceYearly != null);
+  const [yearly, setYearly] = useState(false);
+  if (plans.length === 0) return null;
+
+  return (
+    <section id="precios" className="relative py-24">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-100px' }} transition={{ duration: 0.5 }} className="text-center">
+          <h2 className="text-3xl font-bold text-gray-900 dark:text-white sm:text-4xl">Planes para tu agencia</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-gray-600 dark:text-gray-400">Elige el que va con tu forma de trabajar. Puedes cambiarlo cuando quieras.</p>
+          {hasYearly && (
+            <div className="mt-6 inline-flex rounded-full border border-gray-200 bg-white p-1 text-sm shadow-sm dark:border-gray-800 dark:bg-gray-900">
+              {[false, true].map((y) => (
+                <button
+                  key={String(y)}
+                  type="button"
+                  onClick={() => setYearly(y)}
+                  className={cn('rounded-full px-4 py-1.5 font-medium transition-colors', yearly === y ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900 dark:text-gray-400')}
+                >
+                  {y ? 'Anual' : 'Mensual'}
+                </button>
+              ))}
+            </div>
+          )}
+        </motion.div>
+
+        <div className={cn('mt-12 grid gap-6', plans.length === 1 ? 'mx-auto max-w-sm' : plans.length === 2 ? 'mx-auto max-w-3xl md:grid-cols-2' : 'md:grid-cols-2 lg:grid-cols-3')}>
+          {plans.map((p, i) => {
+            const showYearly = yearly && p.priceYearly != null;
+            const price = showYearly ? p.priceYearly! : p.priceMonthly;
+            const saving = p.priceYearly != null && p.priceMonthly > 0 ? Math.round((1 - p.priceYearly / (p.priceMonthly * 12)) * 100) : 0;
+            return (
+              <motion.div
+                key={p.id}
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-60px' }}
+                transition={{ duration: 0.5, delay: i * 0.08 }}
+                className={cn(
+                  'relative flex flex-col rounded-2xl border bg-white p-7 shadow-sm dark:bg-gray-900',
+                  p.highlighted
+                    ? 'border-transparent bg-gradient-to-b from-blue-600 to-indigo-700 text-white shadow-2xl shadow-blue-500/30 lg:scale-105 dark:from-blue-600 dark:to-indigo-700'
+                    : 'border-gray-200 dark:border-gray-800'
+                )}
+              >
+                {(p.badge || p.highlighted) && (
+                  <span
+                    className={cn(
+                      'absolute -top-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold',
+                      p.highlighted ? 'bg-amber-400 text-amber-950' : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'
+                    )}
+                  >
+                    <Sparkles className="h-3 w-3" /> {p.badge || 'Recomendado'}
+                  </span>
+                )}
+                <h3 className={cn('text-xl font-bold', !p.highlighted && 'text-gray-900 dark:text-white')}>{p.name}</h3>
+                {p.description && <p className={cn('mt-1 text-sm', p.highlighted ? 'text-blue-100' : 'text-gray-600 dark:text-gray-400')}>{p.description}</p>}
+                <div className="mt-5">
+                  <span className={cn('text-4xl font-black', !p.highlighted && 'text-gray-900 dark:text-white')}>{formatMoney(price, p.currency)}</span>
+                  <span className={cn('text-sm', p.highlighted ? 'text-blue-100' : 'text-gray-500')}> /{showYearly ? 'año' : 'mes'}</span>
+                  {showYearly && saving > 0 && <p className={cn('mt-1 text-xs font-medium', p.highlighted ? 'text-amber-300' : 'text-emerald-600')}>Ahorras {saving}%</p>}
+                  {p.trialDays > 0 && <p className={cn('mt-1 text-xs', p.highlighted ? 'text-blue-100' : 'text-gray-500')}>{p.trialDays} días de prueba</p>}
+                </div>
+                <ul className="mt-6 flex-1 space-y-2.5 text-sm">
+                  {planPoints(p).map((f) => (
+                    <li key={f} className="flex items-start gap-2">
+                      <Check className={cn('mt-0.5 h-4 w-4 shrink-0', p.highlighted ? 'text-amber-300' : 'text-blue-600')} />
+                      <span className={p.highlighted ? 'text-white' : 'text-gray-700 dark:text-gray-300'}>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href={`/register?plan=${p.id}${showYearly ? '&periodo=anual' : ''}`}
+                  className={cn(
+                    'mt-7 inline-flex items-center justify-center rounded-xl px-5 py-3 text-sm font-semibold transition-all',
+                    p.highlighted ? 'bg-white text-blue-700 hover:bg-blue-50' : 'bg-gradient-to-r from-blue-600 to-cyan-600 text-white hover:shadow-lg hover:shadow-blue-500/30'
+                  )}
+                >
+                  {p.trialDays > 0 ? 'Empezar prueba' : 'Elegir plan'}
+                </Link>
+              </motion.div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
