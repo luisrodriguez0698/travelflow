@@ -1281,6 +1281,7 @@ model Plan {
   updatedAt       DateTime @updatedAt
 
   subscriptions Subscription[]
+  offers        SignupOffer[]
 
   @@map("plans")
 }
@@ -1327,6 +1328,7 @@ model SubscriptionPayment {
   periodStart     DateTime?
   periodEnd       DateTime?
   stripeInvoiceId String?   @unique
+  receiptUrl      String? // recibo/factura de Stripe
   notes           String?
   createdBy       String? // correo de quien lo registro o "stripe"
   createdAt       DateTime  @default(now())
@@ -1363,4 +1365,40 @@ model PlatformAuditLog {
   @@index([createdAt])
   @@index([tenantId])
   @@map("platform_audit_logs")
+}
+
+// Recordatorios de la suscripcion ya enviados (evita repetirlos)
+model SubscriptionReminder {
+  id       String   @id @default(cuid())
+  tenantId String
+  key      String // p. ej. "trial-3:2026-12-20"
+  sentAt   DateTime @default(now())
+
+  @@unique([tenantId, key])
+  @@map("subscription_reminders")
+}
+
+// Enlace de registro con descuento, creado en /admin/enlaces para una persona.
+// Caduca (p. ej. en 20 min) y se usa una sola vez.
+model SignupOffer {
+  id             String    @id @default(cuid())
+  token          String    @unique
+  label          String? // para quien es (p. ej. "Agencia Sol - Ana")
+  email          String? // si se pone, solo ese correo puede usarlo
+  planId         String? // null = puede elegir cualquier plan
+  discountType   String // PERCENT, AMOUNT
+  discountValue  Float
+  trialDays      Int? // null = los del plan
+  expiresAt      DateTime
+  maxUses        Int       @default(1)
+  uses           Int       @default(0)
+  disabledAt     DateTime?
+  usedByTenantId String?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+
+  plan Plan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@map("signup_offers")
 }

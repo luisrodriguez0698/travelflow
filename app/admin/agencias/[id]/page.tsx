@@ -5,10 +5,10 @@ import { prisma } from '@/lib/prisma';
 import { platformAdminOr404 } from '@/lib/platform';
 import { accessState, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, MODULE_LABELS, PAYMENT_METHOD_LABELS, type BillingMode } from '@/lib/plans';
 import { ALL_MODULES } from '@/lib/permissions';
-import { getPlatformSettings } from '@/lib/platform-core';
+import { getPlatformSettings, isPlatformAdminEmail } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
 import { SectionCard, StatusPill, UsageBar, fmtDate, fmtDateTime, fromNow, since } from '@/components/admin/ui';
-import { TenantActions, DeletePaymentButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
+import { TenantActions, DeletePaymentButton, DeleteTenantZone, RecomputeStorageButton } from '@/components/admin/tenant-actions';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -250,7 +250,14 @@ export default async function AdminTenantPage({ params }: { params: { id: string
                       {p.periodEnd ? ` · cubre hasta ${fmtDate(p.periodEnd)}` : ''}
                     </span>
                   </span>
-                  {!p.stripeInvoiceId && <DeletePaymentButton tenantId={tenant.id} paymentId={p.id} />}
+                  <span className="flex shrink-0 items-center gap-2">
+                    {p.receiptUrl && (
+                      <a href={p.receiptUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline">
+                        Factura Stripe
+                      </a>
+                    )}
+                    {!p.stripeInvoiceId && <DeletePaymentButton tenantId={tenant.id} paymentId={p.id} />}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -273,6 +280,23 @@ export default async function AdminTenantPage({ params }: { params: { id: string
           </ul>
         )}
       </SectionCard>
+
+      <DeleteTenantZone
+        tenantId={tenant.id}
+        name={tenant.name}
+        hasStripe={Boolean(sub?.stripeSubscriptionId)}
+        protectedReason={tenant.users.some((u) => isPlatformAdminEmail(u.email)) ? 'Es tu propia agencia (tiene una cuenta de administrador de la plataforma): no se puede eliminar desde aquí.' : null}
+        summary={[
+          { label: 'Usuarios', value: tenant.users.length },
+          { label: 'Ventas', value: sales },
+          { label: 'Cotizaciones', value: quotations },
+          { label: 'Clientes', value: tenant._count.clients },
+          { label: 'Paquetes', value: tenant._count.packages },
+          { label: 'Pagos del plan', value: tenant.subscriptionPayments.length },
+          { label: 'Archivos', value: formatBytes(tenant.storageBytes) },
+          { label: 'Proveedores', value: tenant._count.suppliers },
+        ]}
+      />
     </div>
   );
 }

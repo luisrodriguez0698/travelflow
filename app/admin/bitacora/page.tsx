@@ -7,6 +7,11 @@ export const dynamic = 'force-dynamic';
 
 const ACTIONS: Record<string, string> = {
   'plan.create': 'Creó un plan',
+  'offer.create': 'Creó un enlace con descuento',
+  'offer.disable': 'Desactivó un enlace',
+  'offer.enable': 'Reactivó un enlace',
+  'offer.delete': 'Eliminó un enlace',
+  'tenant.delete': 'Eliminó una agencia',
   'plan.update': 'Editó un plan',
   'plan.delete': 'Eliminó un plan',
   'tenant.update': 'Editó la suscripción',

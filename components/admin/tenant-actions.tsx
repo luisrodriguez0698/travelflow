@@ -2,14 +2,15 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { format } from 'date-fns';
-import { Ban, CalendarPlus, Loader2, Pause, Pencil, Play, RefreshCw, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarPlus, Loader2, Pause, Pencil, Play, RefreshCw, Trash2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DatePicker } from '@/components/ui/date-picker';
 import { toast } from '@/lib/toast';
 import { BILLING_MODES, BILLING_MODE_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS, STATUS_LABELS, SUBSCRIPTION_STATUSES, formatMoney } from '@/lib/plans';
 
@@ -35,10 +36,9 @@ interface SubInfo {
   price: number;
 }
 
-const selectCls = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
-const toInputDate = (iso: string | null) => (iso ? format(new Date(iso), 'yyyy-MM-dd') : '');
-// Fecha del input a mediodia local: evita que cambie de dia por zona horaria
-const fromInputDate = (v: string) => (v ? new Date(`${v}T12:00:00`).toISOString() : null);
+// Fecha elegida a mediodia local: evita que cambie de dia por zona horaria
+const toNoonIso = (d: Date | null) => (d ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).toISOString() : null);
+const toDate = (iso: string | null) => (iso ? new Date(iso) : null);
 
 async function send(url: string, method: string, body?: unknown): Promise<{ ok: boolean; data: { error?: string; warning?: string | null; note?: string } }> {
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -59,15 +59,15 @@ export function TenantActions({ tenantId, plans, sub }: { tenantId: string; plan
     billingMode: sub?.billingMode ?? 'MANUAL',
     interval: sub?.interval ?? 'MONTHLY',
     priceOverride: sub?.priceOverride != null ? String(sub.priceOverride) : '',
-    trialEndsAt: toInputDate(sub?.trialEndsAt ?? null),
-    currentPeriodEnd: toInputDate(sub?.currentPeriodEnd ?? null),
+    trialEndsAt: toDate(sub?.trialEndsAt ?? null),
+    currentPeriodEnd: toDate(sub?.currentPeriodEnd ?? null),
     notes: sub?.notes ?? '',
   }));
   // Pago manual
   const [pay, setPay] = useState(() => ({
     amount: sub ? String(sub.price || '') : '',
     method: 'TRANSFER',
-    paidAt: format(new Date(), 'yyyy-MM-dd'),
+    paidAt: new Date() as Date | null,
     reference: '',
     notes: '',
     extendPeriod: true,
@@ -133,42 +133,62 @@ export function TenantActions({ tenantId, plans, sub }: { tenantId: string; plan
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Plan</Label>
-                <select className={selectCls} value={form.planId} onChange={(e) => setForm({ ...form, planId: e.target.value })}>
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {formatMoney(p.priceMonthly, p.currency)}/mes{p.isActive ? '' : ' (inactivo)'}
-                    </option>
-                  ))}
-                </select>
+                <Select value={form.planId} onValueChange={(v) => setForm({ ...form, planId: v })}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Elige un plan" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {plans.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name} · {formatMoney(p.priceMonthly, p.currency)}/mes{p.isActive ? '' : ' (inactivo)'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Estado</Label>
-                <select className={selectCls} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                  {SUBSCRIPTION_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {STATUS_LABELS[s]}
-                    </option>
-                  ))}
-                </select>
+                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SUBSCRIPTION_STATUSES.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {STATUS_LABELS[s]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Cobro</Label>
-                <select className={selectCls} value={form.billingMode} onChange={(e) => setForm({ ...form, billingMode: e.target.value })}>
-                  {BILLING_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {BILLING_MODE_LABELS[m]}
-                    </option>
-                  ))}
-                </select>
+                <Select value={form.billingMode} onValueChange={(v) => setForm({ ...form, billingMode: v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BILLING_MODES.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {BILLING_MODE_LABELS[m]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Periodo</Label>
-                <select className={selectCls} value={form.interval} onChange={(e) => setForm({ ...form, interval: e.target.value })}>
-                  <option value="MONTHLY">Mensual</option>
-                  <option value="YEARLY" disabled={selectedPlan?.priceYearly == null && !form.priceOverride}>
-                    Anual{selectedPlan?.priceYearly == null ? ' (el plan no tiene precio anual)' : ''}
-                  </option>
-                </select>
+                <Select value={form.interval} onValueChange={(v) => setForm({ ...form, interval: v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MONTHLY">Mensual</SelectItem>
+                    <SelectItem value="YEARLY" disabled={selectedPlan?.priceYearly == null && !form.priceOverride}>
+                      Anual{selectedPlan?.priceYearly == null ? ' (el plan no tiene precio anual)' : ''}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Precio especial (opcional)</Label>
@@ -176,11 +196,16 @@ export function TenantActions({ tenantId, plans, sub }: { tenantId: string; plan
               </div>
               <div className="space-y-1.5">
                 <Label>Prueba hasta</Label>
-                <Input type="date" value={form.trialEndsAt} onChange={(e) => setForm({ ...form, trialEndsAt: e.target.value })} />
+                <DatePicker value={form.trialEndsAt} onChange={(d) => setForm({ ...form, trialEndsAt: d ?? null })} placeholder="Sin prueba" />
               </div>
               <div className="space-y-1.5">
                 <Label>Próximo cobro</Label>
-                <Input type="date" value={form.currentPeriodEnd} onChange={(e) => setForm({ ...form, currentPeriodEnd: e.target.value })} />
+                <DatePicker value={form.currentPeriodEnd} onChange={(d) => setForm({ ...form, currentPeriodEnd: d ?? null })} placeholder="Sin fecha" />
+                {form.currentPeriodEnd && (
+                  <button type="button" className="text-[11px] text-muted-foreground hover:underline" onClick={() => setForm({ ...form, currentPeriodEnd: null })}>
+                    Quitar fecha
+                  </button>
+                )}
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Notas internas</Label>
@@ -209,8 +234,8 @@ export function TenantActions({ tenantId, plans, sub }: { tenantId: string; plan
                       billingMode: form.billingMode,
                       interval: form.interval,
                       priceOverride: form.priceOverride === '' ? null : Number(form.priceOverride),
-                      trialEndsAt: fromInputDate(form.trialEndsAt),
-                      currentPeriodEnd: fromInputDate(form.currentPeriodEnd),
+                      trialEndsAt: toNoonIso(form.trialEndsAt),
+                      currentPeriodEnd: toNoonIso(form.currentPeriodEnd),
                       notes: form.notes.trim() || null,
                     }),
                   'Suscripción guardada'
@@ -237,17 +262,22 @@ export function TenantActions({ tenantId, plans, sub }: { tenantId: string; plan
             </div>
             <div className="space-y-1.5">
               <Label>Fecha</Label>
-              <Input type="date" value={pay.paidAt} onChange={(e) => setPay({ ...pay, paidAt: e.target.value })} />
+              <DatePicker value={pay.paidAt} onChange={(d) => setPay({ ...pay, paidAt: d ?? null })} />
             </div>
             <div className="space-y-1.5">
               <Label>Forma de pago</Label>
-              <select className={selectCls} value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>
-                {PAYMENT_METHODS.filter((m) => m !== 'STRIPE').map((m) => (
-                  <option key={m} value={m}>
-                    {PAYMENT_METHOD_LABELS[m]}
-                  </option>
-                ))}
-              </select>
+              <Select value={pay.method} onValueChange={(v) => setPay({ ...pay, method: v })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PAYMENT_METHODS.filter((m) => m !== 'STRIPE').map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {PAYMENT_METHOD_LABELS[m]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label>Referencia</Label>
@@ -277,7 +307,7 @@ export function TenantActions({ tenantId, plans, sub }: { tenantId: string; plan
                     send(`/api/admin/tenants/${tenantId}/payments`, 'POST', {
                       amount: Number(pay.amount),
                       method: pay.method,
-                      paidAt: fromInputDate(pay.paidAt),
+                      paidAt: toNoonIso(pay.paidAt),
                       reference: pay.reference.trim() || null,
                       notes: pay.notes.trim() || null,
                       extendPeriod: pay.extendPeriod,
@@ -409,5 +439,126 @@ export function RecomputeStorageButton({ tenantId }: { tenantId: string }) {
     >
       <RefreshCw className={`h-3 w-3 ${busy ? 'animate-spin' : ''}`} /> Recalcular
     </button>
+  );
+}
+
+/**
+ * Zona de peligro: eliminar la agencia por completo. Pide escribir el nombre exacto
+ * y tu contraseña; el boton no se habilita hasta que el nombre coincide.
+ */
+export function DeleteTenantZone({
+  tenantId,
+  name,
+  summary,
+  hasStripe,
+  protectedReason,
+}: {
+  tenantId: string;
+  name: string;
+  /** Lo que se va a borrar, para que se vea antes de confirmar. */
+  summary: { label: string; value: string | number }[];
+  hasStripe: boolean;
+  /** Si no se puede eliminar (p. ej. es tu propia agencia), el motivo. */
+  protectedReason?: string | null;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [confirmName, setConfirmName] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const nameOk = confirmName.trim() === name.trim();
+
+  const reset = (v: boolean) => {
+    setOpen(v);
+    if (!v) {
+      setConfirmName('');
+      setPassword('');
+    }
+  };
+
+  const submit = async () => {
+    if (!nameOk || !password) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/tenants/${tenantId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmName, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || 'No se pudo eliminar la agencia');
+        return;
+      }
+      toast.success(`«${name}» se eliminó por completo`);
+      if (data.stripeWarning) toast.warning(data.stripeWarning);
+      setOpen(false);
+      router.push('/admin/agencias');
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-red-200 bg-red-50/50 p-5 dark:border-red-500/30 dark:bg-red-500/5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="max-w-xl">
+          <h2 className="flex items-center gap-2 font-semibold text-red-700 dark:text-red-400">
+            <AlertTriangle className="h-4 w-4" /> Zona de peligro
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Eliminar la agencia borra para siempre sus datos, usuarios, ventas, clientes, pagos y archivos. No se puede deshacer.
+            Si solo quieres que deje de entrar, mejor <strong>pausa</strong> la cuenta.
+          </p>
+          {protectedReason && <p className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-400">{protectedReason}</p>}
+        </div>
+        <Button variant="destructive" onClick={() => setOpen(true)} disabled={Boolean(protectedReason)}>
+          <Trash2 className="mr-1.5 h-4 w-4" /> Eliminar agencia
+        </Button>
+      </div>
+
+      <Dialog open={open} onOpenChange={reset}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-700 dark:text-red-400">
+              <AlertTriangle className="h-5 w-5" /> Eliminar «{name}»
+            </DialogTitle>
+            <DialogDescription>Esto no se puede deshacer. Se borrará todo lo siguiente:</DialogDescription>
+          </DialogHeader>
+
+          <ul className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+            {summary.map((s) => (
+              <li key={s.label} className="flex justify-between gap-2">
+                <span className="text-muted-foreground">{s.label}</span>
+                <span className="font-semibold tabular-nums">{s.value}</span>
+              </li>
+            ))}
+          </ul>
+          {hasStripe && <p className="text-xs text-muted-foreground">También se cancela su suscripción en Stripe para que no se le vuelva a cobrar.</p>}
+
+          <div className="space-y-1.5">
+            <Label>
+              Escribe <span className="select-all font-mono font-semibold">{name}</span> para confirmar
+            </Label>
+            <Input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoComplete="off" disabled={busy} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Tu contraseña</Label>
+            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" disabled={busy} />
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => reset(false)} disabled={busy}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={submit} disabled={!nameOk || !password || busy}>
+              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />}
+              Eliminar para siempre
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

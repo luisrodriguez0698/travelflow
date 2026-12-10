@@ -66,3 +66,25 @@ export const settingsSchema = z.object({
   transferInstructions: z.string().max(2000).nullable(),
   showPricing: z.boolean(),
 });
+
+// Enlace de registro con descuento
+export const offerSchema = z
+  .object({
+    label: z.string().trim().max(80).nullable().optional(),
+    email: z.string().trim().toLowerCase().email('Correo inválido').max(120).nullable().optional().or(z.literal('').transform(() => null)),
+    planId: z.string().min(1).max(40).nullable().optional(),
+    discountType: z.enum(['PERCENT', 'AMOUNT']),
+    discountValue: z.number().positive('El descuento debe ser mayor a 0').max(1_000_000),
+    trialDays: z.number().int().min(0).max(365).nullable().optional(),
+    // Vigencia en minutos: de 5 minutos a 30 dias
+    minutes: z.number().int().min(5, 'Mínimo 5 minutos').max(60 * 24 * 30, 'Máximo 30 días'),
+    maxUses: z.number().int().min(1).max(100).default(1),
+  })
+  .refine((o) => o.discountType !== 'PERCENT' || o.discountValue <= 100, { message: 'El porcentaje no puede pasar de 100', path: ['discountValue'] });
+export type OfferInput = z.infer<typeof offerSchema>;
+
+// Eliminar una agencia: nombre exacto + contraseña del dueño de la plataforma
+export const deleteTenantSchema = z.object({
+  confirmName: z.string().min(1).max(200),
+  password: z.string().min(1).max(200),
+});

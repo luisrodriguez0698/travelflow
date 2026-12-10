@@ -191,7 +191,12 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
                   <span>
                     {fmtDate(p.paidAt)} · {PAYMENT_METHOD_LABELS[p.method as keyof typeof PAYMENT_METHOD_LABELS] ?? p.method}
                   </span>
-                  <b className="tabular-nums">{formatMoney(p.amount, p.currency)}</b>
+                  <span className="flex items-center gap-3">
+                    <b className="tabular-nums">{formatMoney(p.amount, p.currency)}</b>
+                    <Link href={`/cuenta/recibo/${p.id}`} target="_blank" className="text-xs text-primary hover:underline">
+                      Recibo
+                    </Link>
+                  </span>
                 </li>
               ))}
             </ul>

@@ -3,6 +3,8 @@ import { addMonths, addYears } from 'date-fns';
 import { prisma } from '@/lib/prisma';
 import { logPlatform, platformErrorResponse, requirePlatformAdmin } from '@/lib/platform';
 import { paymentSchema } from '@/lib/admin-schemas';
+import { notifyTenantAdmins } from '@/lib/billing-notify';
+import { formatMoney, PAYMENT_METHOD_LABELS } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +23,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     const start = sub.currentPeriodEnd && sub.currentPeriodEnd > new Date(p.paidAt.getTime() - 60 * 86_400_000) ? sub.currentPeriodEnd : p.paidAt;
     const end = sub.interval === 'YEARLY' ? addYears(start, 1) : addMonths(start, 1);
 
-    await prisma.$transaction([
+    const [payment] = await prisma.$transaction([
       prisma.subscriptionPayment.create({
         data: {
           tenantId: params.id,
@@ -49,6 +51,13 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
           ]
         : []),
     ]);
+
+    // La agencia recibe el aviso con su recibo
+    void notifyTenantAdmins(params.id, {
+      title: '✅ Recibimos tu pago',
+      body: `Pago de ${formatMoney(p.amount, sub.plan?.currency)} (${PAYMENT_METHOD_LABELS[p.method]}).${p.extendPeriod ? ` Tu plan queda pagado hasta el ${new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }).format(end)}.` : ''}`,
+      url: `/cuenta/recibo/${payment.id}`,
+    });
 
     await logPlatform(admin.email, 'payment.create', params.id, { amount: p.amount, method: p.method, reference: p.reference ?? null });
     return NextResponse.json({ success: true }, { status: 201 });

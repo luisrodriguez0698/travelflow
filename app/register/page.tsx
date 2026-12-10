@@ -8,11 +8,30 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Plane, Loader2 } from 'lucide-react';
+import { Plane, Loader2, Gift, Clock } from 'lucide-react';
 import { AuthShell, AuthFields, AuthItem, AuthError } from '@/components/auth/auth-shell';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { PlanPicker } from '@/components/auth/plan-picker';
 import type { PublicPlan } from '@/lib/public-plans';
+import { discounted, discountText, type DiscountType } from '@/lib/offer-math';
+
+interface OfferInfo {
+  discountType: DiscountType;
+  discountValue: number;
+  trialDays: number | null;
+  expiresAt: string;
+  label: string | null;
+  emailLocked: boolean;
+  planLocked: boolean;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+function countdown(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
+}
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -30,21 +49,61 @@ export default function RegisterPage() {
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [planId, setPlanId] = useState('');
   const [yearly, setYearly] = useState(false);
+  // Enlace con descuento: /register?oferta=<token>
+  const [offerToken, setOfferToken] = useState<string | null>(null);
+  const [offer, setOffer] = useState<OfferInfo | null>(null);
+  const [offerError, setOfferError] = useState('');
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     // Viene de la pagina de precios: /register?plan=<id>&periodo=anual
     const params = new URLSearchParams(window.location.search);
     const wanted = params.get('plan');
+    const token = params.get('oferta');
     if (params.get('periodo') === 'anual') setYearly(true);
-    fetch(`/api/public/plans${wanted ? `?plan=${encodeURIComponent(wanted)}` : ''}`)
-      .then((r) => (r.ok ? r.json() : { plans: [] }))
-      .then((d: { plans: PublicPlan[] }) => {
-        setPlans(d.plans);
-        const pre = d.plans.find((p) => p.id === wanted) ?? d.plans.find((p) => p.highlighted) ?? d.plans[0];
-        if (pre) setPlanId(pre.id);
+
+    const pick = (list: PublicPlan[]) => {
+      setPlans(list);
+      const pre = list.find((p) => p.id === wanted) ?? list.find((p) => p.highlighted) ?? list[0];
+      if (pre) setPlanId(pre.id);
+    };
+    const loadPlans = () =>
+      fetch(`/api/public/plans${wanted ? `?plan=${encodeURIComponent(wanted)}` : ''}`)
+        .then((r) => (r.ok ? r.json() : { plans: [] }))
+        .then((d: { plans: PublicPlan[] }) => pick(d.plans))
+        .catch(() => {});
+
+    if (!token) {
+      loadPlans();
+      return;
+    }
+    fetch(`/api/public/offer?token=${encodeURIComponent(token)}`)
+      .then((r) => r.json())
+      .then((d: { valid?: boolean; error?: string; offer?: OfferInfo; plans?: PublicPlan[] }) => {
+        if (d.valid && d.offer && d.plans) {
+          setOfferToken(token);
+          setOffer(d.offer);
+          pick(d.plans);
+        } else {
+          // Enlace vencido o invalido: puede registrarse igual, a precio normal
+          setOfferError(d.error || 'El enlace no es válido.');
+          loadPlans();
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        setOfferError('No se pudo revisar el enlace.');
+        loadPlans();
+      });
   }, []);
+
+  // Cuenta regresiva del enlace
+  useEffect(() => {
+    if (!offer) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [offer]);
+  const msLeft = offer ? new Date(offer.expiresAt).getTime() - now : 0;
+  const offerExpired = Boolean(offer) && msLeft <= 0;
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -78,6 +137,7 @@ export default function RegisterPage() {
         body: JSON.stringify({
           ...formData,
           ...(planId ? { planId, interval: yearly ? 'YEARLY' : 'MONTHLY' } : {}),
+          ...(offer && offerToken && !offerExpired ? { offerToken } : {}),
         }),
       });
 
@@ -113,9 +173,59 @@ export default function RegisterPage() {
         <AuthFields className="space-y-4">
           <AuthError message={error} />
 
+          {offer && (
+            <AuthItem>
+              <div
+                className={
+                  offerExpired
+                    ? 'flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200'
+                    : 'flex items-start gap-3 rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:from-emerald-500/10 dark:to-teal-500/10 dark:text-emerald-100'
+                }
+              >
+                <Gift className="mt-0.5 h-5 w-5 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">
+                    {offerExpired ? 'Este enlace ya venció' : `Tienes ${discountText(offer)}`}
+                    {offer.trialDays ? ` · ${offer.trialDays} días de prueba` : ''}
+                  </p>
+                  <p className="text-xs opacity-80">
+                    {offerExpired
+                      ? 'Pide un enlace nuevo para conservar el descuento, o regístrate con el precio normal.'
+                      : offer.emailLocked
+                        ? 'Usa el correo al que te enviaron este enlace.'
+                        : 'Termina tu registro antes de que venza.'}
+                  </p>
+                </div>
+                {!offerExpired && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/70 px-2 py-1 font-mono text-xs font-semibold tabular-nums dark:bg-black/20">
+                    <Clock className="h-3 w-3" />
+                    {countdown(msLeft)}
+                  </span>
+                )}
+              </div>
+            </AuthItem>
+          )}
+
+          {offerError && (
+            <AuthItem>
+              <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                {offerError} Puedes registrarte con el precio normal.
+              </p>
+            </AuthItem>
+          )}
+
           {plans.length > 0 && (
             <AuthItem>
-              <PlanPicker plans={plans} value={planId} onChange={setPlanId} yearly={yearly} onYearlyChange={setYearly} disabled={loading} />
+              <PlanPicker
+                plans={plans}
+                value={planId}
+                onChange={setPlanId}
+                yearly={yearly}
+                onYearlyChange={setYearly}
+                disabled={loading}
+                priceFor={offer && !offerExpired ? (price) => discounted(price, offer) : undefined}
+                trialDays={offer && !offerExpired ? offer.trialDays : null}
+              />
             </AuthItem>
           )}
 

@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
 import { CORE_MODULES, MODULE_LABELS, OPTIONAL_MODULES, formatMoney } from '@/lib/plans';
 import { cn } from '@/lib/utils';
@@ -289,10 +290,15 @@ export function PlansEditor() {
             </div>
             <div className="space-y-1.5">
               <Label>Moneda</Label>
-              <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-                <option value="MXN">MXN (pesos)</option>
-                <option value="USD">USD (dólares)</option>
-              </select>
+              <Select value={form.currency} onValueChange={(v) => setForm({ ...form, currency: v })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="MXN">MXN (pesos)</SelectItem>
+                  <SelectItem value="USD">USD (dólares)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label>Días de prueba (0 = paga desde el inicio)</Label>

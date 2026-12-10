@@ -31,6 +31,7 @@ import { CustomDomainCard } from '@/components/custom-domain-card';
 import { MessageTemplatesCard } from '@/components/message-templates-card';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
+import { PlanSummaryCard } from '@/components/billing/plan-summary-card';
 
 interface AgencySettings {
   id: string;
@@ -271,6 +272,9 @@ export default function SettingsPage() {
           Configura los datos de tu agencia
         </p>
       </div>
+
+      {/* Plan de TravelFlow: cual tiene, cuanto paga, proximo pago y recibos */}
+      <PlanSummaryCard />
 
       {/* Settings Form */}
       <Card data-tour="settings-agency" className="p-6">

@@ -13,6 +13,8 @@ export function PlanPicker({
   yearly,
   onYearlyChange,
   disabled,
+  priceFor,
+  trialDays,
 }: {
   plans: PublicPlan[];
   value: string;
@@ -20,6 +22,10 @@ export function PlanPicker({
   yearly: boolean;
   onYearlyChange: (y: boolean) => void;
   disabled?: boolean;
+  /** Precio final (p. ej. con el descuento de un enlace); si cambia, se muestra el original tachado. */
+  priceFor?: (price: number) => number;
+  /** Dias de prueba que sustituyen a los del plan. */
+  trialDays?: number | null;
 }) {
   const hasYearly = plans.some((p) => p.priceYearly != null);
   return (
@@ -46,6 +52,9 @@ export function PlanPicker({
         {plans.map((p) => {
           const selected = value === p.id;
           const showYearly = yearly && p.priceYearly != null;
+          const base = showYearly ? p.priceYearly! : p.priceMonthly;
+          const final = priceFor ? priceFor(base) : base;
+          const trial = trialDays ?? p.trialDays;
           return (
             <button
               key={p.id}
@@ -73,10 +82,11 @@ export function PlanPicker({
                 {p.description && <span className="block truncate text-xs text-muted-foreground">{p.description}</span>}
               </span>
               <span className="shrink-0 text-right">
-                <span className="block font-bold">{formatMoney(showYearly ? p.priceYearly! : p.priceMonthly, p.currency)}</span>
+                {final !== base && <span className="block text-[11px] text-muted-foreground line-through">{formatMoney(base, p.currency)}</span>}
+                <span className={cn('block font-bold', final !== base && 'text-emerald-600 dark:text-emerald-400')}>{formatMoney(final, p.currency)}</span>
                 <span className="block text-[11px] text-muted-foreground">
                   /{showYearly ? 'año' : 'mes'}
-                  {p.trialDays > 0 ? ` · ${p.trialDays} días de prueba` : ''}
+                  {trial > 0 ? ` · ${trial} días de prueba` : ''}
                 </span>
               </span>
             </button>

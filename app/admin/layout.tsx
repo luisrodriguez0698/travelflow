@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getPlatformAdmin } from '@/lib/platform';
-import { AdminNav } from '@/components/admin/admin-nav';
+import { AdminShell } from '@/components/admin/admin-shell';
 
 // Panel del dueño de TravelFlow: fuera del sistema de las agencias (sin su menu,
 // novedades ni avisos). Solo entran los correos de PLATFORM_ADMINS; para el resto
@@ -14,10 +14,5 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const admin = await getPlatformAdmin();
   if (!admin) notFound();
 
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <AdminNav email={admin.email} />
-      <main className="mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8">{children}</main>
-    </div>
-  );
+  return <AdminShell email={admin.email}>{children}</AdminShell>;
 }

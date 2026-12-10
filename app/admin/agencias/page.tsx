@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { Search } from 'lucide-react';
+import { Suspense } from 'react';
+import { TenantFilters } from '@/components/admin/tenant-filters';
 import { prisma } from '@/lib/prisma';
 import { platformAdminOr404 } from '@/lib/platform';
 import { loadTenantRows } from '@/lib/admin-data';
@@ -14,8 +15,6 @@ const FILTERS: { value: string; label: string }[] = [
   { value: 'PROBLEM', label: 'Con problema' },
   { value: 'NONE', label: 'Sin plan' },
 ];
-
-const selectCls = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
 
 export default async function AdminTenantsPage({ searchParams }: { searchParams: { q?: string; estado?: string; plan?: string } }) {
   await platformAdminOr404();
@@ -42,33 +41,12 @@ export default async function AdminTenantsPage({ searchParams }: { searchParams:
             {rows.length} de {all.length} agencia(s)
           </p>
         </div>
-        <form className="flex flex-wrap items-center gap-2" action="/admin/agencias">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input name="q" defaultValue={searchParams.q ?? ''} placeholder="Nombre, correo o teléfono" className={`${selectCls} w-56 pl-8`} />
-          </div>
-          <select name="estado" defaultValue={estado} className={selectCls}>
-            {FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-          <select name="plan" defaultValue={planFilter} className={selectCls}>
-            <option value="">Todos los planes</option>
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-            Filtrar
-          </button>
-        </form>
+        <Suspense fallback={null}>
+          <TenantFilters statuses={FILTERS.filter((f) => f.value)} plans={plans} />
+        </Suspense>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
+      <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
         <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>

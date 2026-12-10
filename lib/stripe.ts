@@ -1,7 +1,8 @@
 import Stripe from 'stripe';
 import type { Plan, Subscription } from '@prisma/client';
 import { prisma } from './prisma';
-import { effectivePrice } from './plans';
+import { effectivePrice, formatMoney } from './plans';
+import { notifyPlatformAdmins, notifyTenantAdmins } from './billing-notify';
 
 // Cobro con tarjeta. La pantalla de pago es la de Stripe (Checkout): los datos de
 // la tarjeta nunca pasan por nuestro servidor. Variables:
@@ -218,7 +219,8 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       if (!local) return;
       if (invoice.amount_paid > 0) {
         const line = invoice.lines.data[0];
-        await prisma.subscriptionPayment.upsert({
+        const already = await prisma.subscriptionPayment.findUnique({ where: { stripeInvoiceId: invoice.id }, select: { id: true } });
+        const saved = await prisma.subscriptionPayment.upsert({
           where: { stripeInvoiceId: invoice.id },
           create: {
             tenantId: local.tenantId,
@@ -230,10 +232,22 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
             periodStart: fromUnix(line?.period?.start),
             periodEnd: fromUnix(line?.period?.end),
             stripeInvoiceId: invoice.id,
+            receiptUrl: invoice.hosted_invoice_url ?? null,
             createdBy: 'stripe',
           },
-          update: {},
+          update: { receiptUrl: invoice.hosted_invoice_url ?? null },
         });
+        // Avisos solo la primera vez (Stripe puede reenviar el evento)
+        if (!already) {
+          const amount = formatMoney(invoice.amount_paid / 100, invoice.currency.toUpperCase());
+          const tenant = await prisma.tenant.findUnique({ where: { id: local.tenantId }, select: { name: true } });
+          await notifyTenantAdmins(local.tenantId, {
+            title: '✅ Recibimos tu pago',
+            body: `Pago de ${amount} de tu plan de TravelFlow. ¡Gracias!`,
+            url: `/cuenta/recibo/${saved.id}`,
+          });
+          await notifyPlatformAdmins({ title: '💳 Pago recibido', body: `${tenant?.name ?? 'Una agencia'} pagó ${amount} con tarjeta.`, url: `/admin/agencias/${local.tenantId}` });
+        }
       }
       await syncFromStripeSubscription(await stripe.subscriptions.retrieve(subId));
       return;
@@ -242,6 +256,21 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       const subId = invoiceSubscriptionId(event.data.object);
       if (!subId) return;
       await prisma.subscription.updateMany({ where: { stripeSubscriptionId: subId, status: { notIn: ['PAUSED', 'CANCELED'] } }, data: { status: 'PAST_DUE' } });
+      const local = await prisma.subscription.findUnique({ where: { stripeSubscriptionId: subId }, include: { tenant: { select: { name: true } } } });
+      if (local) {
+        await notifyTenantAdmins(local.tenantId, {
+          title: '⚠️ No se pudo cobrar tu plan',
+          body: 'Stripe no pudo cobrar a tu tarjeta. Actualízala para no perder el acceso.',
+          email: {
+            subject: 'No se pudo cobrar tu plan de TravelFlow',
+            heading: 'No se pudo cobrar tu plan',
+            paragraphs: [`Hola, ${local.tenant.name}. El cobro de tu plan con tarjeta no pasó.`, 'Actualiza tu tarjeta para no perder el acceso. Stripe reintentará el cobro.'],
+            ctaLabel: 'Actualizar tarjeta',
+            tone: 'danger',
+          },
+        });
+        await notifyPlatformAdmins({ title: '❌ Cobro fallido', body: `No se pudo cobrar a ${local.tenant.name}.`, url: `/admin/agencias/${local.tenantId}` });
+      }
       return;
     }
     default:

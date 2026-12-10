@@ -63,6 +63,8 @@ export interface SubscriptionLike {
   priceOverride: number | null;
   trialEndsAt: Date | string | null;
   currentPeriodEnd: Date | string | null;
+  /** Alta de la suscripcion: cuenta la tolerancia del primer pago. */
+  startedAt?: Date | string | null;
   plan: PlanLike | null;
 }
 
@@ -112,12 +114,24 @@ export function accessState(sub: SubscriptionLike | null, settings: BillingSetti
   // Cortesia o cobro apagado en toda la plataforma: nunca se bloquea por pago
   if (sub.billingMode === 'NONE' || !settings.billingEnabled) return { blocked: null, warning: null };
 
-  if (sub.status === 'PENDING') return { blocked: 'pending', warning: null };
+  // Sin pagar (primer pago o prueba terminada): dias de tolerancia y despues se pausa
+  const grace = (from: Date, reason: BlockReason): AccessState => {
+    const limit = new Date(from.getTime() + settings.graceDays * DAY);
+    if (now > limit) return { blocked: reason, warning: null };
+    const left = Math.max(1, Math.ceil((limit.getTime() - now.getTime()) / DAY));
+    const what = reason === 'pending' ? 'Falta el primer pago de tu plan' : 'Terminó tu periodo de prueba';
+    return { blocked: null, warning: `${what}. Te quedan ${left} día${left === 1 ? '' : 's'} de tolerancia; después se pausará la cuenta hasta que pagues.` };
+  };
+
+  if (sub.status === 'PENDING') {
+    const from = toDate(sub.startedAt ?? null);
+    return from ? grace(from, 'pending') : { blocked: 'pending', warning: null };
+  }
 
   if (sub.status === 'TRIAL') {
     const end = toDate(sub.trialEndsAt);
     if (!end) return { blocked: null, warning: null };
-    if (end < now) return { blocked: 'trial_ended', warning: null };
+    if (end < now) return grace(end, 'trial_ended');
     const left = Math.ceil((end.getTime() - now.getTime()) / DAY);
     return { blocked: null, warning: left <= 5 ? `Tu prueba termina en ${left} día${left === 1 ? '' : 's'}.` : null };
   }
@@ -129,7 +143,7 @@ export function accessState(sub: SubscriptionLike | null, settings: BillingSetti
   if (now > limit) return { blocked: 'unpaid', warning: null };
   if (now > due || sub.status === 'PAST_DUE') {
     const left = Math.max(0, Math.ceil((limit.getTime() - now.getTime()) / DAY));
-    return { blocked: null, warning: `Tu pago está vencido. Tienes ${left} día${left === 1 ? '' : 's'} para pagar antes de que se pause la cuenta.` };
+    return { blocked: null, warning: `Tu pago está vencido. Te quedan ${left} día${left === 1 ? '' : 's'} de tolerancia; después se pausará la cuenta hasta que pagues.` };
   }
   return { blocked: null, warning: null };
 }
