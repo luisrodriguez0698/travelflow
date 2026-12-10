@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { format, startOfMonth } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { AlertTriangle, Building2, CheckCircle2, Clock, Coins, Wallet } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { platformAdminOr404 } from '@/lib/platform';
 import { loadTenantRows, type TenantRow } from '@/lib/admin-data';
@@ -101,12 +100,12 @@ export default async function AdminHome() {
 
       {/* Indicadores */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Agencias" value={rows.length} icon={Building2} accent="bg-indigo-500" href="/admin/agencias" />
-        <StatCard label="Pagando" value={paying.length} icon={CheckCircle2} accent="bg-emerald-500" href="/admin/agencias?estado=ACTIVE" delay={0.05} />
-        <StatCard label="En prueba" value={trials.length} icon={Clock} accent="bg-sky-500" href="/admin/agencias?estado=TRIAL" delay={0.1} />
-        <StatCard label="Con problema" value={problems.length} hint="Bloqueadas o pago vencido" icon={AlertTriangle} accent="bg-red-500" href="/admin/agencias?estado=PROBLEM" delay={0.15} />
-        <StatCard label="Ingreso mensual" value={mrr} currency hint="Anuales ÷ 12" icon={Coins} accent="bg-violet-500" delay={0.2} />
-        <StatCard label="Cobrado este mes" value={paidThisMonth._sum.amount ?? 0} currency hint={`${paidThisMonth._count} pago(s)`} icon={Wallet} accent="bg-amber-500" delay={0.25} />
+        <StatCard label="Agencias" value={rows.length} icon="building" accent="bg-indigo-500" href="/admin/agencias" />
+        <StatCard label="Pagando" value={paying.length} icon="check" accent="bg-emerald-500" href="/admin/agencias?estado=ACTIVE" delay={0.05} />
+        <StatCard label="En prueba" value={trials.length} icon="clock" accent="bg-sky-500" href="/admin/agencias?estado=TRIAL" delay={0.1} />
+        <StatCard label="Con problema" value={problems.length} hint="Bloqueadas o pago vencido" icon="alert" accent="bg-red-500" href="/admin/agencias?estado=PROBLEM" delay={0.15} />
+        <StatCard label="Ingreso mensual" value={mrr} currency hint="Anuales ÷ 12" icon="coins" accent="bg-violet-500" delay={0.2} />
+        <StatCard label="Cobrado este mes" value={paidThisMonth._sum.amount ?? 0} currency hint={`${paidThisMonth._count} pago(s)`} icon="wallet" accent="bg-amber-500" delay={0.25} />
       </div>
 
       {legacy.length > 0 && (
