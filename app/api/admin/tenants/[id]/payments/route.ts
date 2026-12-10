@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { addMonths, addYears } from 'date-fns';
 import { prisma } from '@/lib/prisma';
 import { logPlatform, platformErrorResponse, requirePlatformAdmin } from '@/lib/platform';
-import { paymentSchema } from '@/lib/admin-schemas';
-import { notifyTenantAdmins } from '@/lib/billing-notify';
+import { invoiceSchema, paymentSchema } from '@/lib/admin-schemas';
+import { notifyPlatformAdmins, notifyTenantAdmins } from '@/lib/billing-notify';
 import { formatMoney, PAYMENT_METHOD_LABELS } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
@@ -59,6 +59,12 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       url: `/cuenta/recibo/${payment.id}`,
     });
 
+    // Si pidio factura, que no se te pase
+    const fiscal = await prisma.fiscalProfile.findUnique({ where: { tenantId: params.id }, select: { rfc: true } });
+    if (fiscal) {
+      void notifyPlatformAdmins({ title: '🧾 Factura por emitir', body: `Registraste un pago con factura (RFC ${fiscal.rfc}). Adjúntala en Facturas.`, url: '/admin/facturas' });
+    }
+
     await logPlatform(admin.email, 'payment.create', params.id, { amount: p.amount, method: p.method, reference: p.reference ?? null });
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (error) {
@@ -80,5 +86,41 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     return NextResponse.json({ success: true, note: 'El próximo cobro no se movió: ajústalo a mano si hace falta.' });
   } catch (error) {
     return platformErrorResponse(error, 'No se pudo borrar el pago');
+  }
+}
+
+// Adjuntar (o quitar) la factura de un pago
+export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const admin = await requirePlatformAdmin();
+    const parsed = invoiceSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' }, { status: 400 });
+    const { paymentId, invoiceFolio, invoiceUrl } = parsed.data;
+    const payment = await prisma.subscriptionPayment.findFirst({ where: { id: paymentId, tenantId: params.id } });
+    if (!payment) return NextResponse.json({ error: 'Pago no encontrado' }, { status: 404 });
+
+    const issued = Boolean(invoiceFolio);
+    await prisma.subscriptionPayment.update({
+      where: { id: payment.id },
+      data: issued ? { invoiceFolio, invoiceUrl, invoicedAt: payment.invoicedAt ?? new Date() } : { invoiceFolio: null, invoiceUrl: null, invoicedAt: null },
+    });
+    if (issued && !payment.invoicedAt) {
+      void notifyTenantAdmins(params.id, {
+        title: '🧾 Tu factura está lista',
+        body: `Ya está la factura de tu pago de ${formatMoney(payment.amount, payment.currency)} (folio ${invoiceFolio}).`,
+        url: '/cuenta',
+        email: {
+          subject: 'Tu factura de TravelFlow',
+          heading: 'Tu factura está lista',
+          paragraphs: [`Emitimos la factura de tu pago de ${formatMoney(payment.amount, payment.currency)}, folio ${invoiceFolio}.`, 'La puedes descargar desde «Mi plan».'],
+          ctaLabel: 'Ver mi factura',
+          tone: 'success',
+        },
+      });
+    }
+    await logPlatform(admin.email, issued ? 'invoice.attach' : 'invoice.remove', params.id, { paymentId: payment.id, folio: invoiceFolio });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return platformErrorResponse(error, 'No se pudo guardar la factura');
   }
 }

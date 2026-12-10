@@ -3,12 +3,14 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, Globe, Mail, MapPin, Phone } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { platformAdminOr404 } from '@/lib/platform';
-import { accessState, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, MODULE_LABELS, PAYMENT_METHOD_LABELS, type BillingMode } from '@/lib/plans';
+import { accessState, activeDiscount, basePrice, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, type BillingMode } from '@/lib/plans';
 import { ALL_MODULES } from '@/lib/permissions';
 import { getPlatformSettings, isPlatformAdminEmail } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
 import { SectionCard, StatusPill, UsageBar, fmtDate, fmtDateTime, fromNow, since } from '@/components/admin/ui';
-import { TenantActions, DeletePaymentButton, DeleteTenantZone, RecomputeStorageButton } from '@/components/admin/tenant-actions';
+import { TenantActions, DeletePaymentButton, DeleteTenantZone, DiscountButton, ExtrasButton, InvoiceButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
+import { CFDI_USES, TAX_REGIMES, satLabel } from '@/lib/sat';
+import { discountText } from '@/lib/offer-math';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -30,18 +32,21 @@ export default async function AdminTenantPage({ params }: { params: { id: string
       subscription: { include: { plan: true } },
       users: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true } },
       subscriptionPayments: { orderBy: { paidAt: 'desc' }, take: 50 },
+      fiscalProfile: true,
       _count: { select: { clients: true, leads: true, packages: true, suppliers: true, bankAccounts: true, roles: true, raffles: true, specialEvents: true } },
     },
   });
   if (!tenant) notFound();
 
-  const [settings, plans, sales, quotations, lastActivity, logs] = await Promise.all([
+  const [settings, plans, sales, quotations, lastActivity, logs, source] = await Promise.all([
     getPlatformSettings(true),
     prisma.plan.findMany({ orderBy: [{ sortOrder: 'asc' }, { priceMonthly: 'asc' }], select: { id: true, name: true, priceMonthly: true, priceYearly: true, currency: true, isActive: true } }),
     prisma.booking.count({ where: { tenantId: tenant.id, type: 'SALE' } }),
     prisma.booking.count({ where: { tenantId: tenant.id, type: 'QUOTATION' } }),
     prisma.auditLog.findFirst({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, userName: true } }),
     prisma.platformAuditLog.findMany({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' }, take: 20 }),
+    // De que enlace con descuento llego (si llego por uno)
+    prisma.signupOffer.findFirst({ where: { usedByTenantId: tenant.id }, select: { label: true, discountType: true, discountValue: true, discountMonths: true } }),
   ]);
 
   const sub = tenant.subscription;
@@ -49,7 +54,8 @@ export default async function AdminTenantPage({ params }: { params: { id: string
   const state = accessState(sub, settings);
   const maxUsers = sub ? (plan?.maxUsers ?? null) : LEGACY_MAX_USERS;
   const maxStorage = plan?.maxStorageMb != null ? plan.maxStorageMb * MB : null;
-  const modules = plan ? new Set([...CORE_MODULES, ...plan.modules]) : new Set<string>(ALL_MODULES);
+  const modules = plan ? new Set<string>([...CORE_MODULES, ...(planModules(sub) ?? [])]) : new Set<string>([...ALL_MODULES, ...PLAN_FEATURES]);
+  const extras = new Set<string>(sub?.extraModules ?? []);
   const totalPaid = tenant.subscriptionPayments.reduce((s, p) => s + p.amount, 0);
 
   return (
@@ -121,7 +127,29 @@ export default async function AdminTenantPage({ params }: { params: { id: string
                 {sub.billingMode === 'NONE' ? 'Sin costo' : `${formatMoney(effectivePrice(sub), plan?.currency)} / ${sub.interval === 'YEARLY' ? 'año' : 'mes'}`}
                 {sub.priceOverride != null && <span className="ml-1 text-xs text-indigo-600">(especial)</span>}
               </Row>
+              <Row label="Descuento">
+                <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                  {activeDiscount(sub) ? (
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      {discountText({ discountType: sub.discountType!, discountValue: sub.discountValue! })}
+                      {sub.discountEndsAt ? ` hasta ${fmtDate(sub.discountEndsAt)}` : ' (siempre)'}
+                      <span className="block text-[11px] text-muted-foreground">Precio normal: {formatMoney(basePrice(sub), plan?.currency)}</span>
+                    </span>
+                  ) : (
+                    'Ninguno'
+                  )}
+                  <DiscountButton
+                    tenantId={tenant.id}
+                    current={
+                      activeDiscount(sub)
+                        ? { type: sub.discountType as 'PERCENT' | 'AMOUNT', value: sub.discountValue!, endsAt: sub.discountEndsAt?.toISOString() ?? null }
+                        : null
+                    }
+                  />
+                </span>
+              </Row>
               <Row label="Inició">{fmtDate(sub.startedAt)}</Row>
+              {source && <Row label="Llegó con enlace">{`${source.label || 'Sin nombre'} · ${discountText(source)}`}</Row>}
               {sub.trialEndsAt && <Row label="Prueba hasta">{fmtDate(sub.trialEndsAt)}</Row>}
               <Row label="Próximo cobro">{sub.currentPeriodEnd ? `${fmtDate(sub.currentPeriodEnd)} (${fromNow(sub.currentPeriodEnd)})` : '—'}</Row>
               <Row label="Total pagado">{formatMoney(totalPaid, plan?.currency)}</Row>
@@ -196,17 +224,24 @@ export default async function AdminTenantPage({ params }: { params: { id: string
             </Row>
           </div>
           <div className="mt-3">
-            <p className="mb-1.5 text-xs text-muted-foreground">Módulos que tiene</p>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">Módulos y funciones que tiene {extras.size > 0 && <span className="text-violet-600">· morado = regalo fuera del plan</span>}</p>
+              {sub && plan && <ExtrasButton tenantId={tenant.id} planModules={plan.modules} extras={sub.extraModules} />}
+            </div>
             <div className="flex flex-wrap gap-1">
-              {ALL_MODULES.map((m) => (
+              {[...ALL_MODULES, ...PLAN_FEATURES].map((m) => (
                 <span
                   key={m}
                   className={cn(
                     'rounded-md px-1.5 py-0.5 text-[11px]',
-                    modules.has(m) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-muted text-muted-foreground line-through'
+                    extras.has(m) && !plan?.modules.includes(m)
+                      ? 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300'
+                      : modules.has(m)
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                        : 'bg-muted text-muted-foreground line-through'
                   )}
                 >
-                  {MODULE_LABELS[m]}
+                  {planItemLabel(m)}
                 </span>
               ))}
             </div>
@@ -256,6 +291,7 @@ export default async function AdminTenantPage({ params }: { params: { id: string
                         Factura Stripe
                       </a>
                     )}
+                    {(tenant.fiscalProfile || p.invoiceFolio) && <InvoiceButton tenantId={tenant.id} paymentId={p.id} folio={p.invoiceFolio} url={p.invoiceUrl} compact />}
                     {!p.stripeInvoiceId && <DeletePaymentButton tenantId={tenant.id} paymentId={p.id} />}
                   </span>
                 </li>
@@ -264,6 +300,35 @@ export default async function AdminTenantPage({ params }: { params: { id: string
           )}
         </SectionCard>
       </div>
+
+      {tenant.fiscalProfile && (
+        <SectionCard title="Datos de facturación">
+          <dl className="grid gap-3 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-xs text-muted-foreground">RFC</dt>
+              <dd className="select-all font-mono font-medium">{tenant.fiscalProfile.rfc}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-xs text-muted-foreground">Razón social</dt>
+              <dd className="select-all font-medium">{tenant.fiscalProfile.legalName}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Régimen</dt>
+              <dd>{satLabel(TAX_REGIMES, tenant.fiscalProfile.taxRegime)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Uso CFDI · C.P.</dt>
+              <dd>
+                {satLabel(CFDI_USES, tenant.fiscalProfile.cfdiUse)} · <span className="select-all">{tenant.fiscalProfile.zipCode}</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Enviar a</dt>
+              <dd className="select-all">{tenant.fiscalProfile.email}</dd>
+            </div>
+          </dl>
+        </SectionCard>
+      )}
 
       <SectionCard title="Cambios hechos desde la plataforma">
         {logs.length === 0 ? (

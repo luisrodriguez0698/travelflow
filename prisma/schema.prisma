@@ -35,6 +35,7 @@ model Tenant {
   // ── Uso (lo calcula lib/storage-usage) ──
   storageBytes     Float     @default(0)
   storageCheckedAt DateTime?
+  termsAcceptedAt  DateTime? // acepto terminos y aviso de privacidad al registrarse
 
   // Relations
   users       User[]
@@ -71,6 +72,7 @@ model Tenant {
   helpEvents              HelpEvent[]
   subscription            Subscription?
   subscriptionPayments    SubscriptionPayment[]
+  fiscalProfile           FiscalProfile?
 
   @@map("tenants")
 }
@@ -1275,6 +1277,7 @@ model Plan {
   isPublic        Boolean  @default(true) // se muestra en la pagina de TravelFlow
   highlighted     Boolean  @default(false) // tarjeta destacada
   badge           String? // p. ej. "Más popular"
+  badgeStyle      String   @default("slate") // insignia en el sistema: slate | blue | violet | gold (con corona)
   sortOrder       Int      @default(0)
   stripeProductId String?
   createdAt       DateTime @default(now())
@@ -1297,6 +1300,11 @@ model Subscription {
   billingMode          String    @default("MANUAL")
   interval             String    @default("MONTHLY") // MONTHLY, YEARLY
   priceOverride        Float? // precio especial para esta agencia
+  extraModules         String[] @default([]) // modulos/funciones regalados fuera del plan
+  // Descuento (p. ej. de un enlace): PERCENT | AMOUNT sobre el precio; sin fecha = para siempre
+  discountType         String?
+  discountValue        Float?
+  discountEndsAt       DateTime?
   startedAt            DateTime  @default(now())
   trialEndsAt          DateTime?
   currentPeriodEnd     DateTime? // proximo cobro
@@ -1329,6 +1337,9 @@ model SubscriptionPayment {
   periodEnd       DateTime?
   stripeInvoiceId String?   @unique
   receiptUrl      String? // recibo/factura de Stripe
+  invoiceFolio    String? // factura (CFDI) emitida por la plataforma
+  invoiceUrl      String?
+  invoicedAt      DateTime?
   notes           String?
   createdBy       String? // correo de quien lo registro o "stripe"
   createdAt       DateTime  @default(now())
@@ -1348,6 +1359,8 @@ model PlatformSetting {
   graceDays            Int      @default(5) // dias de tolerancia tras el vencimiento
   transferInstructions String?  @db.Text
   showPricing          Boolean  @default(true) // seccion de precios en la pagina de TravelFlow
+  termsText            String?  @db.Text // terminos y condiciones (vacio = texto base)
+  privacyText          String?  @db.Text // aviso de privacidad (vacio = texto base)
   updatedAt            DateTime @updatedAt
 
   @@map("platform_settings")
@@ -1389,6 +1402,7 @@ model SignupOffer {
   discountType   String // PERCENT, AMOUNT
   discountValue  Float
   trialDays      Int? // null = los del plan
+  discountMonths Int? // meses con descuento; null = para siempre
   expiresAt      DateTime
   maxUses        Int       @default(1)
   uses           Int       @default(0)
@@ -1401,4 +1415,21 @@ model SignupOffer {
 
   @@index([createdAt])
   @@map("signup_offers")
+}
+
+// Datos para facturar (CFDI) a la agencia
+model FiscalProfile {
+  id        String   @id @default(cuid())
+  tenantId  String   @unique
+  rfc       String
+  legalName String // razon social, como aparece en la constancia
+  taxRegime String // clave SAT, p. ej. 601
+  zipCode   String // codigo postal fiscal
+  cfdiUse   String // clave SAT, p. ej. G03
+  email     String // a donde mandar la factura
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("fiscal_profiles")
 }

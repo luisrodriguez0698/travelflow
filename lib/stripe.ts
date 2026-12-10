@@ -247,6 +247,8 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
             url: `/cuenta/recibo/${saved.id}`,
           });
           await notifyPlatformAdmins({ title: '💳 Pago recibido', body: `${tenant?.name ?? 'Una agencia'} pagó ${amount} con tarjeta.`, url: `/admin/agencias/${local.tenantId}` });
+          const fiscal = await prisma.fiscalProfile.findUnique({ where: { tenantId: local.tenantId }, select: { rfc: true } });
+          if (fiscal) await notifyPlatformAdmins({ title: '🧾 Factura por emitir', body: `${tenant?.name ?? 'Una agencia'} pagó con tarjeta y pidió factura (RFC ${fiscal.rfc}).`, url: '/admin/facturas' });
         }
       }
       await syncFromStripeSubscription(await stripe.subscriptions.retrieve(subId));

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/get-tenant';
 import { can } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
-import { accessState, effectivePrice, MB } from '@/lib/plans';
+import { accessState, activeDiscount, asBadgeStyle, basePrice, CORE_MODULES, effectivePrice, MB, PLAN_ITEMS, planModules } from '@/lib/plans';
 import { getPlatformSettings } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
 
@@ -25,7 +25,7 @@ export async function GET() {
           subscriptionPayments: {
             orderBy: { paidAt: 'desc' },
             take: 5,
-            select: { id: true, amount: true, currency: true, paidAt: true, method: true, receiptUrl: true },
+            select: { id: true, amount: true, currency: true, paidAt: true, method: true, receiptUrl: true, invoiceFolio: true, invoiceUrl: true },
           },
           _count: { select: { users: { where: { deletedAt: null } } } },
         },
@@ -39,10 +39,16 @@ export async function GET() {
     return NextResponse.json({
       hasPlan: Boolean(sub),
       planName: plan?.name ?? null,
+      badgeStyle: asBadgeStyle(plan?.badgeStyle),
+      // Que tiene y que no (null = todo incluido)
+      included: sub ? PLAN_ITEMS.filter((m) => (planModules(sub) ?? []).includes(m)) : null,
+      lockedItems: sub ? PLAN_ITEMS.filter((m) => !(planModules(sub) ?? []).includes(m) && !CORE_MODULES.includes(m as never)) : [],
       status: sub?.status ?? null,
       billingMode: sub?.billingMode ?? null,
       interval: sub?.interval ?? null,
       price: sub ? effectivePrice(sub) : 0,
+      normalPrice: sub ? basePrice(sub) : 0,
+      discount: sub ? activeDiscount(sub) : null,
       currency: plan?.currency ?? 'MXN',
       // Agencias anteriores a los planes: desde que se registraron
       startedAt: sub?.startedAt ?? tenant.createdAt,

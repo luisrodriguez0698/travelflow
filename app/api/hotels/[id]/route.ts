@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { tenantHasPlanItem, WEB_LOCKED_MESSAGE } from '@/lib/tenant-plan';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,12 @@ export async function PUT(
     const existing = await prisma.hotel.findFirst({ where: { id, tenantId } });
     if (!existing) {
       return NextResponse.json({ error: 'Hotel no encontrado' }, { status: 404 });
+    }
+
+    // Mostrar u ocultar en la pagina web: solo con la funcion "Página web" del plan
+    if (body.showInWeb !== undefined && Boolean(body.showInWeb) !== existing.showInWeb && !(await tenantHasPlanItem(tenantId, 'web'))) {
+      if (Object.keys(body).length === 1) return NextResponse.json({ error: WEB_LOCKED_MESSAGE }, { status: 403 });
+      delete body.showInWeb;
     }
 
     if (body.destinationId) {

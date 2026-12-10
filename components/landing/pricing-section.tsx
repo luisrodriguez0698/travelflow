@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Check, Sparkles } from 'lucide-react';
 import type { PublicPlan } from '@/lib/public-plans';
-import { CORE_MODULES, MODULE_LABELS, formatMoney } from '@/lib/plans';
+import { CORE_MODULES, formatMoney, planItemLabel } from '@/lib/plans';
 import type { ModulePermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
@@ -22,7 +22,7 @@ function planPoints(p: PublicPlan): string[] {
     p.maxStorageMb != null ? `${storageText(p.maxStorageMb)} para archivos e imágenes` : 'Espacio ilimitado',
   ];
   const modules = p.modules.filter((m) => !CORE_MODULES.includes(m as ModulePermission));
-  return [...points, ...modules.map((m) => MODULE_LABELS[m as ModulePermission] ?? m)];
+  return [...points, ...modules.map((m) => planItemLabel(m))];
 }
 
 export function PricingSection({ plans }: { plans: PublicPlan[] }) {

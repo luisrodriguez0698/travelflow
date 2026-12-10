@@ -4,12 +4,25 @@ import bcrypt from 'bcryptjs';
 import { prisma } from './prisma';
 import { ALL_MODULES, resolvePermissionList, isProtectedRole } from './permissions';
 import { rateLimit } from './rate-limit';
-import { accessState, filterPermissionsByPlan } from './plans';
+import { accessState, asBadgeStyle, CORE_MODULES, filterPermissionsByPlan, PLAN_FEATURES, planModules, type SessionPlan } from './plans';
 import { getPlatformSettings, isPlatformAdminEmail } from './platform-core';
 
 // Plan de la agencia: recorta los modulos del rol y dice si la cuenta esta bloqueada
 // Consulta aparte y tolerante: si la tabla de suscripciones aun no existe (falta
 // prisma db push) o falla, nadie se queda sin entrar: se trata como sin plan.
+// Planes a la venta (para decir "disponible en Pro"), en memoria 60 s
+let plansCache: { at: number; plans: { name: string; modules: string[] }[] } | null = null;
+async function sellablePlans() {
+  if (plansCache && Date.now() - plansCache.at < 60_000) return plansCache.plans;
+  try {
+    const plans = await prisma.plan.findMany({ where: { isActive: true }, orderBy: [{ priceMonthly: 'asc' }], select: { name: true, modules: true } });
+    plansCache = { at: Date.now(), plans };
+    return plans;
+  } catch {
+    return [];
+  }
+}
+
 async function planGate(tenantId: string, permissions: string[]) {
   let sub = null;
   try {
@@ -18,9 +31,29 @@ async function planGate(tenantId: string, permissions: string[]) {
     console.error('Plan check failed (¿falta prisma db push?):', error);
   }
   const settings = await getPlatformSettings();
+  const modules = planModules(sub);
+  const allowed = filterPermissionsByPlan(permissions, modules);
+
+  // Lo que su rol podria usar pero su plan no incluye: se muestra con candado
+  let plan: SessionPlan | null = null;
+  if (sub?.plan && modules) {
+    const roleModules = new Set(permissions.map((p) => p.split(':')[0]));
+    const lockedKeys = [
+      ...Array.from(roleModules).filter((m) => !CORE_MODULES.includes(m as never) && !modules.includes(m)),
+      ...PLAN_FEATURES.filter((f) => !modules.includes(f)),
+    ];
+    const plans = lockedKeys.length ? await sellablePlans() : [];
+    plan = {
+      name: sub.plan.name,
+      badgeStyle: asBadgeStyle(sub.plan.badgeStyle),
+      features: PLAN_FEATURES.filter((f) => modules.includes(f)),
+      locked: Object.fromEntries(lockedKeys.map((k) => [k, plans.find((p) => p.modules.includes(k))?.name ?? null])),
+    };
+  }
   return {
-    permissions: filterPermissionsByPlan(permissions, sub?.plan?.modules ?? null),
+    permissions: allowed,
     accountBlocked: accessState(sub ?? null, settings).blocked,
+    plan,
   };
 }
 
@@ -89,7 +122,7 @@ export const authOptions: NextAuthOptions = {
         }
 
         // Get permissions from role, fallback to all for legacy ADMIN users
-        const { permissions, accountBlocked } = await planGate(user.tenantId, resolvePermissions(user));
+        const { permissions, accountBlocked, plan } = await planGate(user.tenantId, resolvePermissions(user));
         const ownDataOnly = user.roleRef?.ownDataOnly ?? false;
 
         return {
@@ -103,6 +136,7 @@ export const authOptions: NextAuthOptions = {
           ownDataOnly,
           avatar: user.avatar,
           accountBlocked,
+          plan,
         };
       },
     }),
@@ -118,6 +152,7 @@ export const authOptions: NextAuthOptions = {
         token.ownDataOnly = (user as any).ownDataOnly;
         token.avatar = (user as any).avatar ?? null;
         token.accountBlocked = (user as any).accountBlocked ?? null;
+        token.plan = (user as any).plan ?? null;
         token.platformAdmin = isPlatformAdminEmail(user.email);
       } else if (token.id) {
         // Re-read permissions from the DB on every session check so role edits
@@ -142,6 +177,7 @@ export const authOptions: NextAuthOptions = {
           const gate = await planGate(dbUser.tenantId, resolvePermissions(dbUser));
           token.permissions = gate.permissions;
           token.accountBlocked = gate.accountBlocked;
+          token.plan = gate.plan;
           token.platformAdmin = isPlatformAdminEmail(dbUser.email);
           token.ownDataOnly = dbUser.roleRef?.ownDataOnly ?? false;
         }
@@ -159,6 +195,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).ownDataOnly = token.ownDataOnly ?? false;
         (session.user as any).avatar = token.avatar ?? null;
         (session.user as any).accountBlocked = token.accountBlocked ?? null;
+        (session.user as any).plan = token.plan ?? null;
         (session.user as any).platformAdmin = token.platformAdmin === true;
       }
       return session;

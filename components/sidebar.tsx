@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ChevronLeft, ChevronRight, ChevronDown, Plane } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Lock, Plane } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { useSidebar } from './sidebar-context';
 import { destinationFor, menuGroups, visibleGroups, visibleTabs, type MenuItem } from '@/lib/navigation';
+import { usePlan } from '@/hooks/use-plan';
+import { PlanBadge } from './billing/plan-badge';
 
 // El menu vive en lib/navigation.ts (ordenado por tarea, con pestañas por seccion)
 export { menuGroups, type MenuGroup, type MenuItem } from '@/lib/navigation';
@@ -22,7 +24,18 @@ export function Sidebar() {
 
   // Sin permisos cargados todavia (o admin anterior) se muestra todo; el servidor valida
   const canSee = useCallback((module: string) => !permissions || permissions.includes(module), [permissions]);
-  const filteredGroups = visibleGroups(canSee);
+  // Lo que su plan no incluye (pero su rol si) tambien se muestra, con candado
+  const { plan } = usePlan();
+  const locked = plan?.locked;
+  const canSeeOrLocked = useCallback((module: string) => canSee(module) || Boolean(locked && module in locked), [canSee, locked]);
+  const filteredGroups = visibleGroups(canSeeOrLocked);
+
+  /** Modulo bloqueado de un apartado (si TODO lo que tiene esta fuera del plan). */
+  const lockedModuleOf = (item: MenuItem): string | null => {
+    const mods = item.tabs ? visibleTabs(item, canSeeOrLocked).map((t) => t.module) : [item.module];
+    if (!mods.length || mods.some((m) => !m || canSee(m))) return null;
+    return mods[0] ?? null;
+  };
 
   // Apartado activo: el de la pagina del menu mas especifica (Metas -> Ventas)
   const activeParent = pathname ? destinationFor(pathname)?.parent : undefined;
@@ -54,6 +67,34 @@ export function Sidebar() {
   const isItemActive = (item: MenuItem) => !!activeParent && activeParent.title === item.title;
 
   const NavItem = ({ item, isMobile }: { item: MenuItem; isMobile: boolean }) => {
+    const lockedModule = lockedModuleOf(item);
+    if (lockedModule) {
+      const planName = locked?.[lockedModule];
+      return (
+        <Link
+          href={`/mejorar?modulo=${lockedModule}`}
+          className={cn(
+            'group/locked flex items-center space-x-3 rounded-lg px-3 py-2.5 text-foreground/45 hover:bg-amber-50 hover:text-foreground/80 dark:hover:bg-amber-500/10',
+            collapsed && !isMobile && 'justify-center px-2',
+          )}
+          title={`${item.title}: disponible en ${planName ? `el plan ${planName}` : 'otro plan'}`}
+        >
+          <span className="relative flex-shrink-0">
+            <item.icon className="h-5 w-5" />
+            {collapsed && !isMobile && <Lock className="absolute -bottom-1 -right-1 h-3 w-3 rounded-full bg-card text-amber-500" />}
+          </span>
+          {(!collapsed || isMobile) && (
+            <>
+              <span className="flex-1 truncate font-medium">{item.title}</span>
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                <Lock className="h-2.5 w-2.5" />
+                {planName ? <span className="max-w-[4.5rem] truncate">{planName}</span> : null}
+              </span>
+            </>
+          )}
+        </Link>
+      );
+    }
     const isActive = isItemActive(item);
     const link = (
       <Link
@@ -112,8 +153,15 @@ export function Sidebar() {
               <Plane className="w-4 h-4 text-white" />
             </div>
             {showExpanded && (
-              <span className="text-lg font-bold text-foreground whitespace-nowrap">
-                TravelFlow
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="text-lg font-bold text-foreground whitespace-nowrap">
+                  TravelFlow
+                </span>
+                {plan && (
+                  <Link href="/cuenta" title={`Tu plan: ${plan.name}`}>
+                    <PlanBadge name={plan.name} badgeStyle={plan.badgeStyle} size="xs" />
+                  </Link>
+                )}
               </span>
             )}
           </div>

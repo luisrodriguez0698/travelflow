@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
       discountType: o.discountType,
       discountValue: o.discountValue,
       trialDays: o.trialDays,
+      discountMonths: o.discountMonths,
       expiresAt: o.expiresAt,
       label: o.label,
       emailLocked: Boolean(o.email),

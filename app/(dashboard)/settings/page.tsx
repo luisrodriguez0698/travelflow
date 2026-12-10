@@ -32,6 +32,7 @@ import { MessageTemplatesCard } from '@/components/message-templates-card';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { PlanSummaryCard } from '@/components/billing/plan-summary-card';
+import { ExportDataCard } from '@/components/export-data-card';
 
 interface AgencySettings {
   id: string;
@@ -456,6 +457,9 @@ export default function SettingsPage() {
 
       {/* Dominio propio: pagina web y links a clientes con la marca de la agencia */}
       <CustomDomainCard />
+
+      {/* Descargar clientes, ventas y abonos */}
+      {can('configuracion', 'edit') && <ExportDataCard />}
 
       {/* Restablecer / eliminar agencia (solo propietario) */}
       <DangerZone />

@@ -38,7 +38,19 @@ export function discounted(price: number, o: DiscountLike): number {
   return Math.max(0, Math.round(v * 100) / 100);
 }
 
-export const discountText = (o: DiscountLike) =>
-  o.discountType === 'PERCENT'
+/** "10% de descuento" / "$300 de descuento", con "por 3 meses" si es temporal. */
+export const discountText = (o: DiscountLike & { discountMonths?: number | null }) =>
+  (o.discountType === 'PERCENT'
     ? `${o.discountValue}% de descuento`
-    : `${new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 }).format(o.discountValue)} de descuento`;
+    : `${new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 }).format(o.discountValue)} de descuento`) +
+  (o.discountMonths ? ` por ${o.discountMonths} ${o.discountMonths === 1 ? 'mes' : 'meses'}` : '');
+
+/** Fin de un descuento de N meses que empieza en `from`. */
+export function addMonths(from: Date, months: number): Date {
+  const d = new Date(from);
+  const day = d.getDate();
+  d.setMonth(d.getMonth() + months);
+  // 31 de enero + 1 mes = 28/29 de febrero, no 3 de marzo
+  if (d.getDate() < day) d.setDate(0);
+  return d;
+}

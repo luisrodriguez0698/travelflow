@@ -35,7 +35,7 @@ export function CtaSection() {
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/20 backdrop-blur-sm mb-6">
             <Zap className="w-4 h-4 text-yellow-300" />
             <span className="text-sm text-white font-medium">
-              Comienza hoy mismo, es gratis
+              Comienza hoy mismo
             </span>
           </div>
 
@@ -45,7 +45,7 @@ export function CtaSection() {
 
           <p className="mt-6 text-lg sm:text-xl text-white/80 max-w-2xl mx-auto">
             Únete a cientos de agencias que ya optimizaron su operación con TravelFlow.
-            Registro gratuito, sin tarjeta de crédito.
+            Empieza en minutos, sin instalar nada y sin tarjeta para registrarte.
           </p>
 
           <div className="mt-10 flex flex-col sm:flex-row gap-4 justify-center">
@@ -53,7 +53,7 @@ export function CtaSection() {
               href="/register"
               className="group inline-flex items-center justify-center gap-2 px-10 py-4 rounded-xl bg-white text-blue-600 font-bold text-lg hover:bg-gray-100 transition-all duration-300 shadow-2xl hover:shadow-white/25 hover:scale-[1.02]"
             >
-              Registra tu Agencia Gratis
+              Registra tu agencia
               <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </Link>
             <Link

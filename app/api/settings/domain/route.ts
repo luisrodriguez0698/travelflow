@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { isReservedDomain, normalizeDomain, verifyTenantDomain } from '@/lib/custom-domain';
+import { tenantHasPlanItem, WEB_LOCKED_MESSAGE } from '@/lib/tenant-plan';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,7 @@ export async function GET() {
 export async function PUT(request: NextRequest) {
   try {
     const access = await requireAccess('configuracion', 'edit');
+    if (!(await tenantHasPlanItem(access.tenantId, 'web'))) return NextResponse.json({ error: WEB_LOCKED_MESSAGE }, { status: 403 });
     const body = await request.json().catch(() => ({}));
     const domain = normalizeDomain(body.domain);
     if (!domain) return NextResponse.json({ error: 'Escribe un dominio válido, por ejemplo: miagencia.com' }, { status: 400 });
@@ -60,6 +62,7 @@ export async function PUT(request: NextRequest) {
 export async function POST() {
   try {
     const access = await requireAccess('configuracion', 'edit');
+    if (!(await tenantHasPlanItem(access.tenantId, 'web'))) return NextResponse.json({ error: WEB_LOCKED_MESSAGE }, { status: 403 });
     const current = await status(access.tenantId);
     if (!current.domain) return NextResponse.json({ error: 'Primero guarda tu dominio' }, { status: 400 });
     await verifyTenantDomain(access.tenantId, current.domain);

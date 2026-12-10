@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
         discountType: d.discountType,
         discountValue: d.discountValue,
         trialDays: d.trialDays ?? null,
+        discountMonths: d.discountMonths ?? null,
         expiresAt: new Date(Date.now() + d.minutes * 60_000),
         maxUses: d.maxUses,
         createdBy: admin.email,

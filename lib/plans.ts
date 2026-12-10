@@ -1,12 +1,54 @@
 // Reglas de los planes y suscripciones (sin base de datos: sirve en servidor y navegador).
 
 import { ALL_MODULES, MODULE_LABELS, type ModulePermission } from './permissions';
+import { discounted } from './offer-math';
 
 /** Siempre incluidos: sin ellos la agencia no podria ni entrar ni administrarse. */
 export const CORE_MODULES: ModulePermission[] = ['dashboard', 'configuracion', 'usuarios'];
 /** Los que se pueden quitar o poner en un plan. */
 export const OPTIONAL_MODULES = ALL_MODULES.filter((m) => !CORE_MODULES.includes(m));
 export { MODULE_LABELS };
+
+/** Funciones del plan que no son un modulo del menu. */
+export const PLAN_FEATURES = ['web'] as const;
+export type PlanFeature = (typeof PLAN_FEATURES)[number];
+export const FEATURE_LABELS: Record<PlanFeature, string> = {
+  web: 'Página web de la agencia',
+};
+/** Todo lo que se puede prender o apagar en un plan (modulos + funciones). */
+export const PLAN_ITEMS: string[] = [...OPTIONAL_MODULES, ...PLAN_FEATURES];
+export const planItemLabel = (key: string): string =>
+  (MODULE_LABELS as Record<string, string>)[key] ?? (FEATURE_LABELS as Record<string, string>)[key] ?? key;
+
+/**
+ * Modulos y funciones que tiene la agencia: los del plan + los regalados.
+ * null = sin plan (agencia anterior a los planes): tiene todo.
+ */
+export function planModules(sub: { plan: { modules: string[] } | null; extraModules?: string[] | null } | null | undefined): string[] | null {
+  if (!sub?.plan) return null;
+  return Array.from(new Set([...sub.plan.modules, ...(sub.extraModules ?? [])]));
+}
+export const hasPlanItem = (modules: string[] | null | undefined, key: string) => modules == null || modules.includes(key);
+
+/** Estilo de la insignia del plan dentro del sistema. */
+export const BADGE_STYLES = ['slate', 'blue', 'violet', 'gold'] as const;
+export type BadgeStyle = (typeof BADGE_STYLES)[number];
+export const BADGE_STYLE_LABELS: Record<BadgeStyle, string> = {
+  slate: 'Gris (básico)',
+  blue: 'Azul',
+  violet: 'Morado',
+  gold: 'Dorado con corona',
+};
+/** Plan dentro de la sesion (null = sin plan: todo incluido). */
+export interface SessionPlan {
+  name: string;
+  badgeStyle: BadgeStyle;
+  /** Funciones incluidas (p. ej. 'web'). */
+  features: string[];
+  /** Modulo o funcion bloqueada -> plan que la incluye (o null si ninguno). */
+  locked: Record<string, string | null>;
+}
+export const asBadgeStyle = (v: string | null | undefined): BadgeStyle => (BADGE_STYLES as readonly string[]).includes(v ?? '') ? (v as BadgeStyle) : 'slate';
 
 export const SUBSCRIPTION_STATUSES = ['TRIAL', 'PENDING', 'ACTIVE', 'PAST_DUE', 'PAUSED', 'CANCELED'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
@@ -65,6 +107,10 @@ export interface SubscriptionLike {
   currentPeriodEnd: Date | string | null;
   /** Alta de la suscripcion: cuenta la tolerancia del primer pago. */
   startedAt?: Date | string | null;
+  /** Descuento temporal o permanente (p. ej. de un enlace). */
+  discountType?: string | null;
+  discountValue?: number | null;
+  discountEndsAt?: Date | string | null;
   plan: PlanLike | null;
 }
 
@@ -86,15 +132,32 @@ export const BLOCK_MESSAGES: Record<BlockReason, string> = {
 const DAY = 86_400_000;
 const toDate = (d: Date | string | null) => (d ? new Date(d) : null);
 
-/** Precio que paga la agencia por periodo (el especial manda). */
-export function effectivePrice(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan'>): number {
+type PriceSub = Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'discountType' | 'discountValue' | 'discountEndsAt'>;
+
+/** ¿Tiene un descuento vigente? */
+export function activeDiscount(sub: Partial<PriceSub>, now = new Date()): { type: string; value: number; endsAt: Date | null } | null {
+  if (!sub.discountType || !sub.discountValue) return null;
+  const endsAt = sub.discountEndsAt ? new Date(sub.discountEndsAt) : null;
+  if (endsAt && endsAt <= now) return null;
+  return { type: sub.discountType, value: sub.discountValue, endsAt };
+}
+
+/** Precio sin descuento (el especial manda sobre el del plan). */
+export function basePrice(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan'>): number {
   if (sub.priceOverride != null) return sub.priceOverride;
   if (!sub.plan) return 0;
   return sub.interval === 'YEARLY' ? (sub.plan.priceYearly ?? sub.plan.priceMonthly * 12) : sub.plan.priceMonthly;
 }
 
+/** Precio que paga la agencia por periodo (con su descuento, si sigue vigente). */
+export function effectivePrice(sub: PriceSub, now = new Date()): number {
+  const base = basePrice(sub);
+  const d = activeDiscount(sub, now);
+  return d ? discounted(base, { discountType: d.type, discountValue: d.value }) : base;
+}
+
 /** Ingreso mensual equivalente (para sumar anuales y mensuales). */
-export function monthlyValue(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'billingMode'>): number {
+export function monthlyValue(sub: PriceSub & Pick<SubscriptionLike, 'billingMode'>): number {
   if (sub.billingMode === 'NONE') return 0;
   const p = effectivePrice(sub);
   return sub.interval === 'YEARLY' ? p / 12 : p;

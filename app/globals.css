@@ -27,6 +27,13 @@ html, body {
   to   { transform: translateX(-50%); }
 }
 .marquee-track { animation: marquee 28s linear infinite; }
+
+/* Brillo de la insignia dorada del plan */
+@keyframes plan-shine {
+  0%, 60% { transform: translateX(0); }
+  100%    { transform: translateX(400%); }
+}
+@media (prefers-reduced-motion: reduce) { .animate-\[plan-shine_3\.5s_ease-in-out_infinite\] { animation: none; } }
  
 @layer base {
   :root {

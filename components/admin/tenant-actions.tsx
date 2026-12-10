@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Ban, CalendarPlus, Loader2, Pause, Pencil, Play, RefreshCw, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarPlus, Check, FileCheck2, Gift, Loader2, Pause, Pencil, Play, RefreshCw, Trash2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { toast } from '@/lib/toast';
-import { BILLING_MODES, BILLING_MODE_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS, STATUS_LABELS, SUBSCRIPTION_STATUSES, formatMoney } from '@/lib/plans';
+import { BILLING_MODES, BILLING_MODE_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PLAN_ITEMS, STATUS_LABELS, SUBSCRIPTION_STATUSES, formatMoney, planItemLabel } from '@/lib/plans';
+import { cn } from '@/lib/utils';
 
 interface PlanOption {
   id: string;
@@ -560,5 +561,239 @@ export function DeleteTenantZone({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Regalar modulos o funciones (p. ej. la pagina web) a una agencia sin cambiarle el plan. */
+export function ExtrasButton({ tenantId, planModules, extras }: { tenantId: string; planModules: string[]; extras: string[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<string[]>(extras);
+  const available = PLAN_ITEMS.filter((m) => !planModules.includes(m));
+
+  const toggle = (m: string) => setSelected((cur) => (cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m]));
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/tenants/${tenantId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'extras', extraModules: selected.filter((m) => available.includes(m)) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
+      toast.success('Funciones extra guardadas');
+      setOpen(false);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setSelected(extras); setOpen(true); }}>
+        <Gift className="mr-1 h-3.5 w-3.5" /> Funciones extra{extras.length ? ` (${extras.length})` : ''}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Funciones extra</DialogTitle>
+            <DialogDescription>Regálale algo que su plan no trae, sin cambiarle el plan ni el precio. Se aplica en unos segundos.</DialogDescription>
+          </DialogHeader>
+          {available.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">Su plan ya incluye todo.</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {available.map((m) => {
+                const on = selected.includes(m);
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => toggle(m)}
+                    className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors', on ? 'border-violet-500 bg-violet-50 text-foreground dark:bg-violet-500/10' : 'text-muted-foreground hover:bg-muted')}
+                  >
+                    <span className={cn('flex h-4 w-4 items-center justify-center rounded border', on ? 'border-violet-600 bg-violet-600 text-white' : 'border-input')}>
+                      {on && <Check className="h-3 w-3" />}
+                    </span>
+                    {planItemLabel(m)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
+              Cancelar
+            </Button>
+            <Button onClick={save} disabled={busy || available.length === 0}>
+              {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Guardar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Poner, cambiar o quitar el descuento de una agencia (sin fecha = para siempre). */
+export function DiscountButton({ tenantId, current }: { tenantId: string; current: { type: 'PERCENT' | 'AMOUNT'; value: number; endsAt: string | null } | null }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [type, setType] = useState<'PERCENT' | 'AMOUNT'>(current?.type ?? 'PERCENT');
+  const [value, setValue] = useState(current ? String(current.value) : '10');
+  const [endsAt, setEndsAt] = useState<Date | null>(toDate(current?.endsAt ?? null));
+
+  const send = async (remove: boolean) => {
+    const v = Number(value);
+    if (!remove && !(v > 0)) return toast.error('Escribe el descuento');
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/tenants/${tenantId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          remove
+            ? { action: 'discount', discountType: null, discountValue: null, discountEndsAt: null }
+            : { action: 'discount', discountType: type, discountValue: v, discountEndsAt: toNoonIso(endsAt) }
+        ),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
+      toast.success(remove ? 'Descuento quitado' : 'Descuento guardado');
+      if (data.warning) toast.warning(data.warning);
+      setOpen(false);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setOpen(true)}>
+        <Pencil className="mr-1 h-3 w-3" /> {current ? 'Cambiar' : 'Dar descuento'}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Descuento de la agencia</DialogTitle>
+            <DialogDescription>Se aplica sobre su precio normal. Al llegar la fecha vuelve solo al precio normal (y se le avisa una semana antes).</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Tipo</Label>
+              <Select value={type} onValueChange={(v) => setType(v as 'PERCENT' | 'AMOUNT')}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PERCENT">Porcentaje (%)</SelectItem>
+                  <SelectItem value="AMOUNT">Cantidad fija ($)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{type === 'PERCENT' ? 'Porcentaje' : 'Cantidad'}</Label>
+              <Input type="number" min={0} step="any" value={value} onChange={(e) => setValue(e.target.value)} />
+            </div>
+            <div className="col-span-2 space-y-1.5">
+              <Label>Hasta (vacío = para siempre)</Label>
+              <DatePicker value={endsAt} onChange={(d) => setEndsAt(d ?? null)} placeholder="Para siempre" />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            {current && (
+              <Button variant="outline" className="text-red-600" onClick={() => send(true)} disabled={busy}>
+                Quitar descuento
+              </Button>
+            )}
+            <Button onClick={() => send(false)} disabled={busy}>
+              {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Guardar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Adjuntar la factura (folio + link) a un pago. */
+export function InvoiceButton({ tenantId, paymentId, folio, url, compact }: { tenantId: string; paymentId: string; folio: string | null; url: string | null; compact?: boolean }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [f, setF] = useState(folio ?? '');
+  const [u, setU] = useState(url ?? '');
+
+  const send = async (remove: boolean) => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/tenants/${tenantId}/payments`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId, invoiceFolio: remove ? null : f.trim() || null, invoiceUrl: remove ? null : u.trim() || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
+      toast.success(remove ? 'Factura quitada' : folio ? 'Factura actualizada' : 'Factura adjuntada: la agencia ya fue avisada');
+      setOpen(false);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button
+        size="sm"
+        variant={folio ? 'ghost' : 'outline'}
+        className={cn('h-7 px-2 text-xs', folio ? 'text-emerald-700 dark:text-emerald-400' : 'border-amber-300 text-amber-700 dark:text-amber-300')}
+        onClick={() => {
+          setF(folio ?? '');
+          setU(url ?? '');
+          setOpen(true);
+        }}
+      >
+        <FileCheck2 className="mr-1 h-3.5 w-3.5" />
+        {folio ? (compact ? 'Facturado' : `Folio ${folio}`) : 'Adjuntar factura'}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Factura del pago</DialogTitle>
+            <DialogDescription>Emítela en tu sistema de facturación y pega aquí el folio y el link para descargarla. La agencia recibe el aviso.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Folio o UUID</Label>
+              <Input value={f} onChange={(e) => setF(e.target.value)} placeholder="A-1024" maxLength={60} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Link de la factura (PDF/XML, opcional)</Label>
+              <Input value={u} onChange={(e) => setU(e.target.value)} placeholder="https://…" />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            {folio && (
+              <Button variant="outline" className="text-red-600" onClick={() => send(true)} disabled={busy}>
+                Quitar
+              </Button>
+            )}
+            <Button onClick={() => send(false)} disabled={busy || !f.trim()}>
+              {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Guardar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

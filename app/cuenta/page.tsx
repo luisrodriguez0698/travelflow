@@ -2,11 +2,14 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import type { Metadata } from 'next';
-import { CheckCircle2, Clock, CreditCard, Landmark, Lock, Plane } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Clock, CreditCard, Crown, FileCheck2, Gift, Landmark, Lock, Plane } from 'lucide-react';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { can } from '@/lib/permissions';
-import { accessState, BLOCK_MESSAGES, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, MODULE_LABELS, PAYMENT_METHOD_LABELS, STATUS_LABELS, type SubscriptionStatus } from '@/lib/plans';
+import { accessState, activeDiscount, asBadgeStyle, basePrice, BLOCK_MESSAGES, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, STATUS_LABELS, type SubscriptionStatus } from '@/lib/plans';
+import { PlanBadge } from '@/components/billing/plan-badge';
+import { FiscalProfileCard } from '@/components/billing/fiscal-profile-card';
+import { discountText } from '@/lib/offer-math';
 import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
 import { ALL_MODULES } from '@/lib/permissions';
 import { fmtDate } from '@/components/admin/ui';
@@ -46,8 +49,10 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
   const isAdmin = can(user.permissions ?? [], 'configuracion');
   const payByCard = Boolean(sub && sub.billingMode === 'STRIPE' && stripeActive(settings) && effectivePrice(sub) > 0);
   const payByTransfer = Boolean(sub && sub.billingMode === 'MANUAL' && settings.billingEnabled && settings.manualEnabled);
-  const modules = plan ? new Set([...CORE_MODULES, ...plan.modules]) : new Set<string>(ALL_MODULES);
+  const modules = plan ? new Set<string>([...CORE_MODULES, ...(planModules(sub) ?? [])]) : new Set<string>([...ALL_MODULES, ...PLAN_FEATURES]);
   const paidOk = searchParams.pago === 'ok';
+  const discount = sub ? activeDiscount(sub) : null;
+  const wantsInvoice = isAdmin && Boolean(await prisma.fiscalProfile.findUnique({ where: { tenantId: user.tenantId }, select: { id: true } }));
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-blue-50/50 px-4 py-8 dark:from-slate-950 dark:to-slate-900">
@@ -107,14 +112,27 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">Tu plan</p>
-                  <h2 className="text-xl font-bold">{plan.name}</h2>
+                  <h2 className="flex items-center gap-2 text-xl font-bold">{plan.name} <PlanBadge name={plan.name} badgeStyle={asBadgeStyle(plan.badgeStyle)} /></h2>
                   <span className="text-xs text-muted-foreground">{STATUS_LABELS[sub.status as SubscriptionStatus] ?? sub.status}</span>
                 </div>
                 <div className="text-right">
                   <p className="text-2xl font-bold">{sub.billingMode === 'NONE' ? 'Sin costo' : formatMoney(effectivePrice(sub), plan.currency)}</p>
                   {sub.billingMode !== 'NONE' && <p className="text-xs text-muted-foreground">por {sub.interval === 'YEARLY' ? 'año' : 'mes'}</p>}
+                  {discount && sub.billingMode !== 'NONE' && <p className="text-xs text-muted-foreground line-through">{formatMoney(basePrice(sub), plan.currency)}</p>}
                 </div>
               </div>
+              {discount && sub.billingMode !== 'NONE' && (
+                <p className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
+                  <Gift className="h-4 w-4 shrink-0" />
+                  Tienes {discountText({ discountType: discount.type, discountValue: discount.value })}
+                  {discount.endsAt ? ` hasta el ${fmtDate(discount.endsAt)}; después pagas ${formatMoney(basePrice(sub), plan.currency)}.` : '.'}
+                </p>
+              )}
+              {isAdmin && !user.accountBlocked && (
+                <Link href="/mejorar" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 hover:underline dark:text-amber-300">
+                  <Crown className="h-4 w-4" /> Mejorar mi plan <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
               <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                 {sub.status === 'TRIAL' && sub.trialEndsAt && (
                   <p className="flex items-center gap-2">
@@ -136,12 +154,12 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
                 </p>
               </div>
               <div className="mt-4 flex flex-wrap gap-1">
-                {ALL_MODULES.map((m) => (
+                {[...ALL_MODULES, ...PLAN_FEATURES].map((m) => (
                   <span
                     key={m}
                     className={cn('rounded-md px-1.5 py-0.5 text-[11px]', modules.has(m) ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground line-through')}
                   >
-                    {MODULE_LABELS[m]}
+                    {planItemLabel(m)}
                   </span>
                 ))}
               </div>
@@ -196,11 +214,29 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
                     <Link href={`/cuenta/recibo/${p.id}`} target="_blank" className="text-xs text-primary hover:underline">
                       Recibo
                     </Link>
+                    {p.invoiceFolio ? (
+                      p.invoiceUrl ? (
+                        <a href={p.invoiceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                          <FileCheck2 className="h-3.5 w-3.5" /> Factura
+                        </a>
+                      ) : (
+                        <span className="text-xs text-emerald-700 dark:text-emerald-400">Factura {p.invoiceFolio}</span>
+                      )
+                    ) : (
+                      wantsInvoice && <span className="text-xs text-muted-foreground">Factura en proceso</span>
+                    )}
                   </span>
                 </li>
               ))}
             </ul>
           </section>
+        )}
+
+        {/* Datos para facturar (solo quien administra la agencia) */}
+        {isAdmin && sub && (
+          <div id="facturacion">
+            <FiscalProfileCard canEdit={can(user.permissions ?? [], 'configuracion', 'edit')} />
+          </div>
         )}
       </div>
     </div>

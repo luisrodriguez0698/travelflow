@@ -42,6 +42,8 @@ const PUBLIC_PATHS = [
   '/c/', // cotizacion para el cliente (link unico por cotizacion)
   '/api/quote/',
   '/api/billing/webhook', // Stripe avisa de pagos (lo protege su firma)
+  '/terminos', // textos legales de TravelFlow
+  '/privacidad',
 ];
 
 /** Lo unico que se puede abrir con la cuenta de la agencia bloqueada (pausada, sin pago). */
@@ -151,6 +153,15 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
         // Formularios: /<seccion>/new exige crear; /<seccion>/<id>/edit exige editar
         const action = /\/new$/.test(pathname) ? 'create' : /\/edit$/.test(pathname) ? 'edit' : null;
         const denied = !permissions.includes(requiredModule) || (action !== null && !can(permissions, requiredModule, action));
+        // No viene en su plan: pantalla "disponible en el plan X"
+        const locked = (sessionToken?.plan as { locked?: Record<string, unknown> } | null | undefined)?.locked;
+        if (denied && locked && requiredModule in locked) {
+          const url = req.nextUrl.clone();
+          url.pathname = '/mejorar';
+          url.search = '';
+          url.searchParams.set('modulo', requiredModule);
+          return NextResponse.redirect(url);
+        }
         if (denied) {
           const url = req.nextUrl.clone();
           url.pathname = '/session-refresh';

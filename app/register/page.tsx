@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Plane, Loader2, Gift, Clock } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { AuthShell, AuthFields, AuthItem, AuthError } from '@/components/auth/auth-shell';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { PlanPicker } from '@/components/auth/plan-picker';
@@ -19,6 +20,7 @@ interface OfferInfo {
   discountType: DiscountType;
   discountValue: number;
   trialDays: number | null;
+  discountMonths: number | null;
   expiresAt: string;
   label: string | null;
   emailLocked: boolean;
@@ -45,6 +47,7 @@ export default function RegisterPage() {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   // Planes a la venta (si no hay ninguno, el registro funciona como antes)
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [planId, setPlanId] = useState('');
@@ -123,6 +126,11 @@ export default function RegisterPage() {
       return;
     }
 
+    if (!acceptTerms) {
+      setError('Acepta los términos y el aviso de privacidad para continuar');
+      return;
+    }
+
     if (plans.length > 0 && !planId) {
       setError('Elige un plan para tu agencia');
       return;
@@ -138,6 +146,7 @@ export default function RegisterPage() {
           ...formData,
           ...(planId ? { planId, interval: yearly ? 'YEARLY' : 'MONTHLY' } : {}),
           ...(offer && offerToken && !offerExpired ? { offerToken } : {}),
+          acceptTerms,
         }),
       });
 
@@ -306,6 +315,23 @@ export default function RegisterPage() {
                 disabled={loading}
               />
             </div>
+          </AuthItem>
+
+          <AuthItem>
+            <label className="flex items-start gap-2.5 text-sm text-muted-foreground">
+              <Checkbox checked={acceptTerms} onCheckedChange={(v) => setAcceptTerms(v === true)} disabled={loading} className="mt-0.5" />
+              <span>
+                Acepto los{' '}
+                <Link href="/terminos" target="_blank" className="font-medium text-blue-600 hover:underline dark:text-blue-400">
+                  términos y condiciones
+                </Link>{' '}
+                y el{' '}
+                <Link href="/privacidad" target="_blank" className="font-medium text-blue-600 hover:underline dark:text-blue-400">
+                  aviso de privacidad
+                </Link>
+                .
+              </span>
+            </label>
           </AuthItem>
 
           <AuthItem>

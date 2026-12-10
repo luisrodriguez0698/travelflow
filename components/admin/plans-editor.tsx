@@ -10,7 +10,8 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
-import { CORE_MODULES, MODULE_LABELS, OPTIONAL_MODULES, formatMoney } from '@/lib/plans';
+import { asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
+import { PlanBadge } from '@/components/billing/plan-badge';
 import { cn } from '@/lib/utils';
 
 interface Plan {
@@ -30,6 +31,7 @@ interface Plan {
   isPublic: boolean;
   highlighted: boolean;
   badge: string | null;
+  badgeStyle: string;
   sortOrder: number;
   _count: { subscriptions: number };
 }
@@ -51,6 +53,7 @@ interface Form {
   isPublic: boolean;
   highlighted: boolean;
   badge: string;
+  badgeStyle: BadgeStyle;
   sortOrder: string;
 }
 
@@ -61,7 +64,7 @@ const EMPTY: Form = {
   priceYearly: '',
   currency: 'MXN',
   trialDays: '14',
-  modules: [...OPTIONAL_MODULES],
+  modules: [...PLAN_ITEMS],
   maxUsers: '5',
   maxStorageGb: '2',
   maxFileMb: '10',
@@ -70,6 +73,7 @@ const EMPTY: Form = {
   isPublic: true,
   highlighted: false,
   badge: '',
+  badgeStyle: 'slate',
   sortOrder: '0',
 };
 
@@ -89,6 +93,7 @@ const toForm = (p: Plan): Form => ({
   isPublic: p.isPublic,
   highlighted: p.highlighted,
   badge: p.badge ?? '',
+  badgeStyle: asBadgeStyle(p.badgeStyle),
   sortOrder: String(p.sortOrder),
 });
 
@@ -114,6 +119,7 @@ function toPayload(f: Form) {
     isPublic: f.isPublic,
     highlighted: f.highlighted,
     badge: f.badge.trim() || null,
+    badgeStyle: f.badgeStyle,
     sortOrder: Math.max(0, Math.round(Number(f.sortOrder) || 0)),
   };
 }
@@ -203,6 +209,7 @@ export function PlansEditor() {
                     {p.name}
                     {p.highlighted && <Star className="h-4 w-4 fill-amber-400 text-amber-400" />}
                   </h2>
+                  <PlanBadge name={p.name} badgeStyle={asBadgeStyle(p.badgeStyle)} size="xs" className="mr-1" />
                   {p.badge && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">{p.badge}</span>}
                 </div>
                 <div className="flex gap-1">
@@ -245,9 +252,9 @@ export function PlansEditor() {
                 </div>
               </dl>
               <div className="mt-3 flex flex-wrap gap-1">
-                {OPTIONAL_MODULES.map((m) => (
+                {PLAN_ITEMS.map((m) => (
                   <span key={m} className={cn('rounded px-1.5 py-0.5 text-[11px]', p.modules.includes(m) ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground line-through')}>
-                    {MODULE_LABELS[m]}
+                    {planItemLabel(m)}
                   </span>
                 ))}
               </div>
@@ -343,6 +350,49 @@ export function PlansEditor() {
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <Label>Funciones extra</Label>
+              <p className="mb-2 text-xs text-muted-foreground">Sin «Página web», la agencia no puede editar su sitio ni lo que sale en él (si ya tenía uno, sigue visible).</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {PLAN_FEATURES.map((m) => {
+                  const on = form.modules.includes(m);
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => toggleModule(m)}
+                      className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors', on ? 'border-primary bg-primary/5 text-foreground' : 'text-muted-foreground hover:bg-muted')}
+                    >
+                      <span className={cn('flex h-4 w-4 items-center justify-center rounded border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-input')}>
+                        {on && <Check className="h-3 w-3" />}
+                      </span>
+                      {FEATURE_LABELS[m]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Insignia dentro del sistema</Label>
+              <div className="flex flex-wrap items-center gap-3">
+                <Select value={form.badgeStyle} onValueChange={(v) => setForm({ ...form, badgeStyle: v as BadgeStyle })}>
+                  <SelectTrigger className="w-56">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BADGE_STYLES.map((b) => (
+                      <SelectItem key={b} value={b}>
+                        {BADGE_STYLE_LABELS[b]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <span className="text-xs text-muted-foreground">Así se verá junto al logo:</span>
+                <PlanBadge name={form.name.trim() || 'Plan'} badgeStyle={form.badgeStyle} />
               </div>
             </div>
 

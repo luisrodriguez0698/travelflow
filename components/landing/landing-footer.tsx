@@ -54,6 +54,8 @@ export function LandingFooter() {
               <li><Link href="/login" className="hover:text-cyan-400 transition-colors">Iniciar Sesión</Link></li>
               <li><a href="mailto:soporte@travelflow.app" className="hover:text-cyan-400 transition-colors">soporte@travelflow.app</a></li>
               <li><a href="https://wa.me/529611234567" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-400 transition-colors">WhatsApp Soporte</a></li>
+              <li><Link href="/terminos" className="hover:text-cyan-400 transition-colors">Términos y condiciones</Link></li>
+              <li><Link href="/privacidad" className="hover:text-cyan-400 transition-colors">Aviso de privacidad</Link></li>
             </ul>
           </div>
         </div>

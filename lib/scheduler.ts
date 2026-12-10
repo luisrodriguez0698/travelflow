@@ -2,6 +2,7 @@ import { runFixedExpenseReminders } from './fixed-expense-reminders';
 import { announceLatestRelease } from './release-announcer';
 import { recomputeStaleStorage } from './storage-usage';
 import { runSubscriptionReminders } from './billing-notify';
+import { runDiscountEndings, runOnboardingNudges } from './account-jobs';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -27,6 +28,18 @@ async function tick() {
     await runSubscriptionReminders();
   } catch (error) {
     console.error('Scheduler: subscription reminders failed', error);
+  }
+  try {
+    // Descuentos por meses: aviso antes de terminar y regreso al precio normal
+    await runDiscountEndings();
+  } catch (error) {
+    console.error('Scheduler: discount endings failed', error);
+  }
+  try {
+    // Agencias nuevas sin ventas a los 3 dias: un empujon amable
+    await runOnboardingNudges();
+  } catch (error) {
+    console.error('Scheduler: onboarding nudges failed', error);
   }
   try {
     // Espacio usado por cada agencia (una vez al dia por agencia)

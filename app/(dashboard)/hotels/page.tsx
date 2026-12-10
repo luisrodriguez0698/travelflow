@@ -34,6 +34,8 @@ import { PaginationFooter } from '@/components/ui/pagination-footer';
 import { CreatorHistoryButton } from '@/components/record-history';
 import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
+import { usePlan } from '@/hooks/use-plan';
+import { LockChip } from '@/components/billing/upgrade-notice';
 import { useInitialQuery } from '@/hooks/use-initial-query';
 import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';
 import { SortableHead, SortSelect, type SortState } from '@/components/list-controls';
@@ -105,6 +107,8 @@ const HOTEL_SORT_OPTIONS: { field: HotelSortField; label: string; ascLabel?: str
 
 export default function HotelsPage() {
   const can = useCan();
+  // Mostrar en la web: solo con "Página web" en el plan
+  const webOn = usePlan().hasFeature('web');
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [loading, setLoading] = useState(true);
@@ -473,14 +477,23 @@ export default function HotelsPage() {
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   <div className="flex items-center gap-2">
-                    <Switch
-                      checked={hotel.showInWeb ?? true}
-                      disabled={togglingWebId === hotel.id}
-                      onCheckedChange={(next) => setToggleWebTarget({ id: hotel.id, name: hotel.name, next })}
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      {hotel.showInWeb ? 'Visible en la web' : 'Oculto de la web'}
-                    </span>
+                    {webOn ? (
+                      <>
+                        <Switch
+                          checked={hotel.showInWeb ?? true}
+                          disabled={togglingWebId === hotel.id}
+                          onCheckedChange={(next) => setToggleWebTarget({ id: hotel.id, name: hotel.name, next })}
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {hotel.showInWeb ? 'Visible en la web' : 'Oculto de la web'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <LockChip feature="web" />
+                        <span className="text-xs text-muted-foreground">Página web</span>
+                      </>
+                    )}
                   </div>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" onClick={() => setCardImageHotel(hotel)}>
@@ -547,6 +560,9 @@ export default function HotelsPage() {
                   <TableCell className="text-sm">{hotel.plan || '—'}</TableCell>
                   <TableCell className="text-sm">{hotel.roomType || '—'}</TableCell>
                   <TableCell className="text-center">
+                    {!webOn ? (
+                      <LockChip feature="web" />
+                    ) : (
                     <TooltipProvider>
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -565,6 +581,7 @@ export default function HotelsPage() {
                         </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
+                    )}
                   </TableCell>
                   <TableCell className="text-center">
                     <CreatorHistoryButton entity="hotels" entityId={hotel.id} creatorName={hotel.creatorName} />
@@ -817,7 +834,7 @@ export default function HotelsPage() {
                     </p>
                   </div>
                 </div>
-                <Switch
+                {!webOn ? <LockChip feature="web" /> : <Switch
                   checked={formData.showInWeb}
                   onCheckedChange={(checked) => {
                     if (!checked) {
@@ -826,7 +843,7 @@ export default function HotelsPage() {
                       setFormData({ ...formData, showInWeb: true });
                     }
                   }}
-                />
+                />}
               </div>
             </div>
 

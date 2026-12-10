@@ -22,6 +22,7 @@ interface Offer {
   discountType: 'PERCENT' | 'AMOUNT';
   discountValue: number;
   trialDays: number | null;
+  discountMonths: number | null;
   expiresAt: string;
   maxUses: number;
   uses: number;
@@ -39,6 +40,16 @@ interface PlanOption {
 }
 
 const ANY_PLAN = '__any';
+const FOREVER = '__forever';
+
+const MONTHS = [
+  { value: FOREVER, label: 'Siempre' },
+  { value: '1', label: '1 mes' },
+  { value: '2', label: '2 meses' },
+  { value: '3', label: '3 meses' },
+  { value: '6', label: '6 meses' },
+  { value: '12', label: '12 meses' },
+];
 
 const DURATIONS = [
   { value: '20', label: '20 minutos' },
@@ -56,6 +67,7 @@ interface Form {
   discountType: 'PERCENT' | 'AMOUNT';
   discountValue: string;
   trialDays: string;
+  months: string;
   minutes: string;
   maxUses: string;
 }
@@ -67,6 +79,7 @@ const EMPTY: Form = {
   discountType: 'PERCENT',
   discountValue: '10',
   trialDays: '',
+  months: '3',
   minutes: '20',
   maxUses: '1',
 };
@@ -144,6 +157,7 @@ export function OffersManager() {
           discountType: form.discountType,
           discountValue: value,
           trialDays: form.trialDays.trim() === '' ? null : Number(form.trialDays),
+          discountMonths: form.months === FOREVER ? null : Number(form.months),
           minutes: Number(form.minutes),
           maxUses: Number(form.maxUses) || 1,
         }),
@@ -327,6 +341,23 @@ export function OffersManager() {
                   />
                 </div>
 
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>¿Por cuánto tiempo aplica el descuento?</Label>
+                  <Select value={form.months} onValueChange={(v) => setForm({ ...form, months: v })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MONTHS.map((m) => (
+                        <SelectItem key={m.value} value={m.value}>
+                          {m.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Cuenta desde su primer pago (después de la prueba). Al terminar, paga el precio normal y se le avisa una semana antes.</p>
+                </div>
+
                 <div className="space-y-1.5">
                   <Label>Plan</Label>
                   <Select value={form.planId} onValueChange={(v) => setForm({ ...form, planId: v })}>
@@ -381,7 +412,7 @@ export function OffersManager() {
                   <span className="font-semibold text-emerald-600">
                     {formatMoney(discounted(previewPlan.priceMonthly, { discountType: form.discountType, discountValue: previewValue }), previewPlan.currency)}
                   </span>{' '}
-                  al mes. El precio con descuento se queda en su suscripción.
+                  al mes{form.months === FOREVER ? ', siempre.' : <>{` durante ${form.months} ${form.months === '1' ? 'mes' : 'meses'}; después `}{formatMoney(previewPlan.priceMonthly, previewPlan.currency)}.</>}
                 </div>
               )}
 

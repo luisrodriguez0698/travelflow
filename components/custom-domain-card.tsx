@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useCan } from '@/hooks/use-can';
+import { usePlan } from '@/hooks/use-plan';
+import { UpgradeNotice } from '@/components/billing/upgrade-notice';
 
 interface DomainStatus {
   domain: string | null;
@@ -25,7 +27,10 @@ export function CustomDomainCard() {
   const [status, setStatus] = useState<DomainStatus | null>(null);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState<'save' | 'verify' | 'remove' | null>(null);
-  const canEdit = can('configuracion', 'edit');
+  const { hasFeature } = usePlan();
+  // Sin "Página web" en el plan: su sitio sigue visible, pero no se puede cambiar
+  const webLocked = !hasFeature('web');
+  const canEdit = can('configuracion', 'edit') && !webLocked;
 
   useEffect(() => {
     fetch('/api/settings/domain')
@@ -73,6 +78,15 @@ export function CustomDomainCard() {
         Tu página web y los links que envías a tus clientes (su viaje y sus pagos) se verán con tu marca, por ejemplo{' '}
         <span className="font-medium text-foreground">miagencia.com</span>. Es opcional: sin dominio propio todo sigue funcionando con el dominio del sistema.
       </p>
+
+      {webLocked && (
+        <UpgradeNotice
+          feature="web"
+          className="mb-5"
+          title="Página web de tu agencia"
+          text={status.domain ? 'Tu página sigue publicada, pero para editarla o cambiar el dominio necesitas un plan con página web.' : 'Ten tu propia página con tus hoteles y paquetes, con tu dominio y tu marca.'}
+        />
+      )}
 
       {status.domain && (
         <div
@@ -124,7 +138,7 @@ export function CustomDomainCard() {
         </div>
       )}
 
-      {!status.verified && (
+      {!status.verified && !webLocked && (
         <div className="mt-5 rounded-lg bg-muted/50 p-4 text-sm space-y-2">
           <p className="font-medium">¿Cómo conectarlo?</p>
           <ol className="list-decimal pl-5 space-y-1 text-muted-foreground">

@@ -49,7 +49,7 @@ export async function notifyPlatformAdmins(n: { title: string; body: string; url
 }
 
 /** Marca un recordatorio como enviado; false si ya se habia enviado. */
-async function claim(tenantId: string, key: string): Promise<boolean> {
+export async function claim(tenantId: string, key: string): Promise<boolean> {
   try {
     await prisma.subscriptionReminder.create({ data: { tenantId, key } });
     return true;

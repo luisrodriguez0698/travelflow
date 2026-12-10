@@ -7,7 +7,8 @@ import { rateLimit } from '@/lib/rate-limit';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
 import { notifyPlatformAdmins } from '@/lib/billing-notify';
-import { discounted, discountText, findValidOffer, type ValidOffer } from '@/lib/offers';
+import { sendWelcomeEmail } from '@/lib/account-jobs';
+import { addMonths, discountText, findValidOffer, type ValidOffer } from '@/lib/offers';
 
 const signupSchema = z.object({
   email: z.string().email('Correo inválido'),
@@ -18,6 +19,7 @@ const signupSchema = z.object({
   planId: z.string().max(40).optional(),
   interval: z.enum(['MONTHLY', 'YEARLY']).optional(),
   offerToken: z.string().max(60).optional(),
+  acceptTerms: z.literal(true, { errorMap: () => ({ message: 'Acepta los términos y el aviso de privacidad para continuar' }) }),
 });
 
 export async function POST(request: NextRequest) {
@@ -73,8 +75,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Este enlace es para otro plan.' }, { status: 400 });
       }
     }
-    const basePrice = plan ? (chosenInterval === 'YEARLY' ? (plan.priceYearly ?? plan.priceMonthly * 12) : plan.priceMonthly) : 0;
-    const priceOverride = offer && plan ? discounted(basePrice, offer) : null;
     const trialDays = offer?.trialDays ?? plan?.trialDays ?? 0;
 
     // Hash password
@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
           email: email,
           phone: phone,
           address: address || '',
+          termsAcceptedAt: new Date(),
         },
       });
 
@@ -132,6 +133,8 @@ export async function POST(request: NextRequest) {
       if (plan) {
         const now = new Date();
         const trial = trialDays > 0;
+        const trialEndsAt = trial ? new Date(now.getTime() + trialDays * 86_400_000) : null;
+        // El descuento por meses cuenta desde el primer pago (despues de la prueba)
         await tx.subscription.create({
           data: {
             tenantId: tenant.id,
@@ -140,8 +143,12 @@ export async function POST(request: NextRequest) {
             billingMode: stripeActive(settings) ? 'STRIPE' : 'MANUAL',
             status: !settings.billingEnabled ? 'ACTIVE' : trial ? 'TRIAL' : 'PENDING',
             startedAt: now,
-            trialEndsAt: trial ? new Date(now.getTime() + trialDays * 86_400_000) : null,
-            priceOverride,
+            trialEndsAt,
+            ...(offer && {
+              discountType: offer.discountType,
+              discountValue: offer.discountValue,
+              discountEndsAt: offer.discountMonths ? addMonths(trialEndsAt ?? now, offer.discountMonths) : null,
+            }),
             notes: offer ? `Enlace con ${discountText(offer)}${offer.label ? ` (${offer.label})` : ''}.` : null,
           },
         });
@@ -151,6 +158,8 @@ export async function POST(request: NextRequest) {
 
       return { tenant, user };
     });
+
+    void sendWelcomeEmail(email, agencyName);
 
     // Aviso al dueño de la plataforma
     void notifyPlatformAdmins({

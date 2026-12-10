@@ -109,6 +109,24 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         }
         break;
       }
+      case 'discount': {
+        if (!sub) return NextResponse.json({ error: 'Primero asígnale un plan' }, { status: 400 });
+        const on = body.discountType != null && body.discountValue != null;
+        if (on && body.discountType === 'PERCENT' && body.discountValue! > 100) return NextResponse.json({ error: 'El porcentaje no puede pasar de 100' }, { status: 400 });
+        await prisma.subscription.update({
+          where: { tenantId: tenant.id },
+          data: on
+            ? { discountType: body.discountType, discountValue: body.discountValue, discountEndsAt: body.discountEndsAt }
+            : { discountType: null, discountValue: null, discountEndsAt: null },
+        });
+        if (sub.stripeSubscriptionId) await stripeTry(() => syncStripePrice(tenant.id));
+        break;
+      }
+      case 'extras': {
+        if (!sub) return NextResponse.json({ error: 'Primero asígnale un plan' }, { status: 400 });
+        await prisma.subscription.update({ where: { tenantId: tenant.id }, data: { extraModules: Array.from(new Set(body.extraModules)) } });
+        break;
+      }
     }
 
     await logPlatform(admin.email, `tenant.${body.action}`, tenant.id, JSON.parse(JSON.stringify(body)));

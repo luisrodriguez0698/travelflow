@@ -6,6 +6,7 @@ import { RecentSales } from '@/components/dashboard/recent-sales';
 import { SalesChart, type MonthlySalesPoint } from '@/components/dashboard/sales-chart';
 import { LiveRefresh } from '@/components/live-refresh';
 import { DashboardGreeting } from '@/components/dashboard/greeting';
+import { PlanReminder } from '@/components/billing/plan-reminder';
 import { CockpitGauges, type CockpitData } from '@/components/dashboard/cockpit-gauges';
 import { getDashboardInsights } from '@/lib/dashboard-insights';
 import { getMonthCashFlow, getNetProfit, getRecontacts, getTodayTasks, type MessageContext } from '@/lib/dashboard-today';
@@ -281,6 +282,9 @@ export default async function DashboardPage() {
         departuresToday={departuresToday}
         overdueCount={overdueBeforeToday}
       />
+
+      {/* Recordatorio del plan: proximo pago y uso (solo administradores) */}
+      <PlanReminder />
 
       {/* Tiempo real: si alguien vende o registra un abono, el Dashboard se actualiza solo */}
       <LiveRefresh entities={['sales', 'clients']} />

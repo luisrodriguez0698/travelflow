@@ -180,7 +180,7 @@ export function HeroSection() {
                     animate={reduce ? undefined : { x: ['0%', '450%'] }}
                     transition={{ duration: 2.6, repeat: Infinity, repeatDelay: 1.4, ease: 'easeInOut' }}
                   />
-                  <span className="relative">Comenzar gratis</span>
+                  <span className="relative">Comenzar ahora</span>
                   <ArrowRight className="relative w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </Link>
               </motion.div>
@@ -208,7 +208,7 @@ export function HeroSection() {
               </span>
               <span className="flex items-center gap-2 text-sm">
                 <Sparkles className="w-4 h-4 text-fuchsia-400" />
-                Gratis para empezar
+                Listo en minutos
               </span>
             </motion.div>
           </div>

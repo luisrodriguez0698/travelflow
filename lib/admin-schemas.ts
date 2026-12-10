@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BILLING_MODES, OPTIONAL_MODULES, PAYMENT_METHODS, SUBSCRIPTION_STATUSES } from './plans';
+import { BADGE_STYLES, BILLING_MODES, PAYMENT_METHODS, PLAN_ITEMS, SUBSCRIPTION_STATUSES } from './plans';
 
 // Validacion de lo que llega a las APIs de /admin
 
@@ -12,7 +12,7 @@ export const planSchema = z.object({
   priceYearly: z.number().min(0).max(10_000_000).nullable(),
   currency: z.enum(['MXN', 'USD']).default('MXN'),
   trialDays: z.number().int().min(0).max(365),
-  modules: z.array(z.enum(OPTIONAL_MODULES as unknown as [string, ...string[]])).max(50),
+  modules: z.array(z.enum(PLAN_ITEMS as [string, ...string[]])).max(50),
   maxUsers: optionalLimit,
   maxStorageMb: optionalLimit,
   maxFileMb: optionalLimit,
@@ -21,6 +21,7 @@ export const planSchema = z.object({
   isPublic: z.boolean(),
   highlighted: z.boolean(),
   badge: z.string().trim().max(30).nullable().optional(),
+  badgeStyle: z.enum(BADGE_STYLES).default('slate'),
   sortOrder: z.number().int().min(0).max(1000),
 });
 export type PlanInput = z.infer<typeof planSchema>;
@@ -46,6 +47,15 @@ export const tenantActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('resume') }),
   z.object({ action: z.literal('cancel') }),
   z.object({ action: z.literal('extend_trial'), days: z.number().int().min(1).max(365) }),
+  // Modulos o funciones regalados a esta agencia fuera de su plan
+  // Descuento de la agencia (null = quitarlo); sin fecha = para siempre
+  z.object({
+    action: z.literal('discount'),
+    discountType: z.enum(['PERCENT', 'AMOUNT']).nullable(),
+    discountValue: z.number().positive().max(10_000_000).nullable(),
+    discountEndsAt: dateish.nullable(),
+  }),
+  z.object({ action: z.literal('extras'), extraModules: z.array(z.enum(PLAN_ITEMS as [string, ...string[]])).max(50) }),
 ]);
 
 export const paymentSchema = z.object({
@@ -76,6 +86,8 @@ export const offerSchema = z
     discountType: z.enum(['PERCENT', 'AMOUNT']),
     discountValue: z.number().positive('El descuento debe ser mayor a 0').max(1_000_000),
     trialDays: z.number().int().min(0).max(365).nullable().optional(),
+    // Meses con descuento (null = para siempre)
+    discountMonths: z.number().int().min(1).max(36).nullable().optional(),
     // Vigencia en minutos: de 5 minutos a 30 dias
     minutes: z.number().int().min(5, 'Mínimo 5 minutos').max(60 * 24 * 30, 'Máximo 30 días'),
     maxUses: z.number().int().min(1).max(100).default(1),
@@ -87,4 +99,17 @@ export type OfferInput = z.infer<typeof offerSchema>;
 export const deleteTenantSchema = z.object({
   confirmName: z.string().min(1).max(200),
   password: z.string().min(1).max(200),
+});
+
+// Factura (CFDI) de un pago: folio y link al PDF/XML (solo https). Folio vacio = quitarla.
+export const invoiceSchema = z.object({
+  paymentId: z.string().min(1).max(40),
+  invoiceFolio: z.string().trim().max(60).nullable(),
+  invoiceUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .url('El link no es válido')
+    .refine((u) => u.startsWith('https://'), 'El link debe empezar con https://')
+    .nullable(),
 });
