@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth-options';
 import { LandingPage } from '@/components/landing/landing-page';
 import { getPublicPlans } from '@/lib/public-plans';
 import { getPlatformSettings } from '@/lib/platform-core';
+import { demoInfo } from '@/lib/demo-jobs';
 
 export default async function HomePage() {
   const session = await getServerSession(authOptions);
@@ -16,5 +17,7 @@ export default async function HomePage() {
   const settings = await getPlatformSettings();
   const plans = settings.showPricing ? await getPublicPlans() : [];
 
-  return <LandingPage plans={plans} />;
+  const demo = await demoInfo();
+
+  return <LandingPage plans={plans} hasDemo={Boolean(demo)} />;
 }

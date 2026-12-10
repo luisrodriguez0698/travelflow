@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { EntityLink } from '@/components/entity-link';
+import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
 
 // Pestaña "Proveedores" de la venta: cuanto se le debe a cada proveedor por esta
 // venta, sus pagos y el boton Pagar, sin ir a Deudas.
@@ -43,6 +44,9 @@ interface SupplierPaymentRow {
   date: string;
   notes: string | null;
   account: string | null;
+  fxCurrency?: string | null;
+  fxAmount?: number | null;
+  fxRate?: number | null;
 }
 
 export interface SaleSupplierRow {
@@ -103,6 +107,7 @@ export function SaleSuppliers({
 }) {
   const [paying, setPaying] = useState<SaleSupplierRow | null>(null);
   const [amount, setAmount] = useState('');
+  const [fx, setFx] = useState<FxValue | null>(null);
   const [accountId, setAccountId] = useState('');
   const [date, setDate] = useState<Date>(new Date());
   const [notes, setNotes] = useState('');
@@ -137,6 +142,7 @@ export function SaleSuppliers({
   const startPay = (s: SaleSupplierRow) => {
     setPaying(s);
     setAmount(String(Math.round(s.pending * 100) / 100));
+    setFx(null);
     setAccountId('');
     setDate(new Date());
     setNotes('');
@@ -160,7 +166,7 @@ export function SaleSuppliers({
       const res = await fetch(`/api/suppliers/${paying.supplierId}/debts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingId: saleId, bankAccountId: accountId, amount: parsed, notes: notes.trim() || null, date: at.toISOString() }),
+        body: JSON.stringify({ bookingId: saleId, bankAccountId: accountId, amount: parsed, fx: fx && fx.amount > 0 && fx.rate > 0 ? fx : null, notes: notes.trim() || null, date: at.toISOString() }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'No se pudo registrar el pago');
@@ -273,6 +279,7 @@ export function SaleSuppliers({
                         {money(p.amount)} <span className="font-normal text-muted-foreground">· {fmt(p.date)}</span>
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
+                        {fxText(p) ? `${fxText(p)} · ` : ''}
                         {p.account}
                         {p.notes ? ` · ${p.notes}` : ''}
                       </p>
@@ -323,7 +330,7 @@ export function SaleSuppliers({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>Monto *</Label>
-                <Input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <Input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} readOnly={fx !== null} className={fx ? 'bg-muted' : undefined} />
                 {overDebt && <p className="text-xs text-red-600">Máximo {paying ? money(paying.pending) : ''}.</p>}
               </div>
               <div className="space-y-2">
@@ -331,6 +338,7 @@ export function SaleSuppliers({
                 <DatePicker value={date} onChange={(d) => d && setDate(d)} maxDate={new Date()} />
               </div>
             </div>
+            <FxAmount value={fx} onChange={setFx} onPesos={setAmount} />
             <div className="space-y-2">
               <Label>Notas (opcional)</Label>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Referencia de la transferencia, etc." rows={2} />

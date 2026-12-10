@@ -34,7 +34,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Plus, Users, Edit, Trash2, ChevronLeft, ChevronRight, Search, Loader2, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { Upload, Plus, Users, Edit, Trash2, ChevronLeft, ChevronRight, Search, Loader2, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { format } from 'date-fns';
@@ -45,6 +45,7 @@ import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useLiveList } from '@/hooks/use-live-list';
 import { EntityLink } from '@/components/entity-link';
+import { ImportClientsDialog } from '@/components/clients/import-clients-dialog';
 
 interface Client {
   id: string;
@@ -53,6 +54,7 @@ interface Client {
   phone: string | null;
   ine: string | null;
   passport: string | null;
+  passportExpiresAt: string | null;
   curp: string | null;
   birthDate: string | null;
   creatorName?: string | null;
@@ -114,6 +116,7 @@ export default function ClientsPage() {
   
   // Modal states
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
@@ -128,6 +131,7 @@ export default function ClientsPage() {
     passport: '',
     curp: '',
     birthDate: null as Date | null,
+    passportExpiresAt: null as Date | null,
   });
 
   const [totalPages, setTotalPages] = useState(1);
@@ -206,6 +210,7 @@ export default function ClientsPage() {
       passport: '',
       curp: '',
       birthDate: null,
+      passportExpiresAt: null,
     });
   };
 
@@ -222,6 +227,7 @@ export default function ClientsPage() {
       phone: client.phone || '',
       ine: client.ine || '',
       passport: client.passport || '',
+      passportExpiresAt: client.passportExpiresAt ? new Date(client.passportExpiresAt) : null,
       curp: client.curp || '',
       birthDate: client.birthDate ? new Date(client.birthDate) : null,
     });
@@ -246,6 +252,7 @@ export default function ClientsPage() {
         body: JSON.stringify({
           ...formData,
           birthDate: formData.birthDate ? formData.birthDate.toISOString() : null,
+          passportExpiresAt: formData.passportExpiresAt ? formData.passportExpiresAt.toISOString() : null,
         }),
       });
       if (res.ok) {
@@ -276,6 +283,7 @@ export default function ClientsPage() {
         body: JSON.stringify({
           ...formData,
           birthDate: formData.birthDate ? formData.birthDate.toISOString() : null,
+          passportExpiresAt: formData.passportExpiresAt ? formData.passportExpiresAt.toISOString() : null,
         }),
       });
       if (res.ok) {
@@ -385,6 +393,19 @@ export default function ClientsPage() {
           />
         </div>
       </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid gap-2">
+          <Label>Vigencia del pasaporte</Label>
+          <DatePicker
+            value={formData.passportExpiresAt}
+            onChange={(date) => setFormData(prev => ({ ...prev, passportExpiresAt: date || null }))}
+            placeholder="¿Hasta cuándo es válido?"
+            fromYear={new Date().getFullYear() - 2}
+            toYear={new Date().getFullYear() + 12}
+          />
+        </div>
+        <p className="self-end pb-2 text-xs text-muted-foreground">Te avisamos en tu Inicio si vence antes de un viaje.</p>
+      </div>
     </div>
   );
 
@@ -401,13 +422,22 @@ export default function ClientsPage() {
           <h1 className="text-3xl font-bold text-foreground">Clientes</h1>
           <p className="text-muted-foreground mt-1">Gestiona tu directorio de clientes</p>
         </div>
-        {can('clientes', 'create') && (<Button data-tour="page-action"
-          onClick={openCreateModal}
-          variant="gradient"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Nuevo Cliente
-        </Button>)}
+        {can('clientes', 'create') && (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="w-4 h-4 mr-2" />
+              Importar
+            </Button>
+            <Button data-tour="page-action"
+              onClick={openCreateModal}
+              variant="gradient"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Nuevo Cliente
+            </Button>
+          </div>
+        )}
+        <ImportClientsDialog open={importOpen} onOpenChange={setImportOpen} onDone={() => fetchClients(1, searchTerm)} />
       </div>
 
       {/* Search */}

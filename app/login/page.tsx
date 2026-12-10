@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Plane, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Plane, Loader2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { AuthShell, AuthFields, AuthItem, AuthError } from '@/components/auth/auth-shell';
 
 export default function LoginPage() {
@@ -17,6 +17,9 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Verificacion en dos pasos: despues de la contraseña se pide el codigo de la app
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState('');
 
   // Llega aqui desde el dashboard cuando su usuario fue desactivado o eliminado
   useEffect(() => {
@@ -35,10 +38,14 @@ export default function LoginPage() {
       const result = await signIn('credentials', {
         email,
         password,
+        code: needCode ? code : '',
         redirect: false,
       });
 
-      if (result?.error) {
+      if (result?.error === 'TWO_FACTOR_REQUIRED') {
+        setNeedCode(true);
+        setCode('');
+      } else if (result?.error) {
         // 'CredentialsSignin' = email/contraseña incorrectos; otros son mensajes
         // propios lanzados en authorize (usuario desactivado, rate limit)
         setError(result.error === 'CredentialsSignin' ? 'Credenciales inválidas' : result.error);
@@ -59,6 +66,44 @@ export default function LoginPage() {
         <AuthFields className="space-y-5">
           <AuthError message={error} />
 
+          {needCode ? (
+            <>
+              <AuthItem className="space-y-3 text-center">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                  <ShieldCheck className="h-6 w-6" />
+                </span>
+                <div>
+                  <p className="font-semibold">Verificación en dos pasos</p>
+                  <p className="text-sm text-muted-foreground">Abre tu app de códigos (Google Authenticator u otra) y escribe el código de 6 dígitos de TravelFlow.</p>
+                </div>
+                <Input
+                  id="code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 12))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  placeholder="123 456"
+                  className="text-center text-2xl tracking-[0.4em]"
+                  disabled={loading}
+                  required
+                />
+                <p className="text-xs text-muted-foreground">¿Perdiste tu celular? Escribe uno de tus códigos de respaldo (como ABCD-EFGH).</p>
+              </AuthItem>
+              <AuthItem>
+                <Button type="submit" variant="gradient" className="w-full" disabled={loading || code.replace(/\s/g, '').length < 6}>
+                  {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+                  Verificar y entrar
+                </Button>
+              </AuthItem>
+              <AuthItem className="text-center">
+                <button type="button" className="text-sm text-blue-600 hover:underline dark:text-blue-400" onClick={() => { setNeedCode(false); setCode(''); setError(''); }}>
+                  Usar otra cuenta
+                </button>
+              </AuthItem>
+            </>
+          ) : (
+          <>
           <AuthItem className="space-y-2">
             <Label htmlFor="email">Correo electrónico</Label>
             <Input
@@ -131,6 +176,8 @@ export default function LoginPage() {
               </Link>
             </p>
           </AuthItem>
+          </>
+          )}
         </AuthFields>
       </form>
     </AuthShell>

@@ -1,10 +1,12 @@
 import { NextAuthOptions } from 'next-auth';
+import type { Prisma } from '@prisma/client';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { prisma } from './prisma';
 import { ALL_MODULES, resolvePermissionList, isProtectedRole } from './permissions';
 import { rateLimit } from './rate-limit';
 import { accessState, asBadgeStyle, CORE_MODULES, filterPermissionsByPlan, PLAN_FEATURES, planModules, type SessionPlan } from './plans';
+import { checkSecondFactor } from './totp';
 import { getPlatformSettings, isPlatformAdminEmail } from './platform-core';
 
 // Plan de la agencia: recorta los modulos del rol y dice si la cuenta esta bloqueada
@@ -72,6 +74,26 @@ function resolvePermissions(user: {
       : [];
 }
 
+/** Datos de la sesion al entrar (permisos del rol + lo que permite el plan). */
+async function sessionUserFor(user: Prisma.UserGetPayload<{ include: { tenant: true; roleRef: true } }>) {
+  // Get permissions from role, fallback to all for legacy ADMIN users
+  const { permissions, accountBlocked, plan } = await planGate(user.tenantId, resolvePermissions(user));
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    tenantId: user.tenantId,
+    tenantName: user.tenant.name,
+    role: user.role,
+    permissions,
+    ownDataOnly: user.roleRef?.ownDataOnly ?? false,
+    avatar: user.avatar,
+    accountBlocked,
+    plan,
+    demo: user.tenant.isDemo,
+  };
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -79,6 +101,7 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
+        code: { label: 'Code', type: 'text' },
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
@@ -121,23 +144,33 @@ export const authOptions: NextAuthOptions = {
           throw new Error('Tu usuario está desactivado. Contacta al administrador de tu agencia.');
         }
 
-        // Get permissions from role, fallback to all for legacy ADMIN users
-        const { permissions, accountBlocked, plan } = await planGate(user.tenantId, resolvePermissions(user));
-        const ownDataOnly = user.roleRef?.ownDataOnly ?? false;
+        // Verificacion en dos pasos: la pantalla de login pide el codigo al ver TWO_FACTOR_REQUIRED
+        if (user.totpEnabledAt) {
+          const code = (credentials.code ?? '').trim();
+          if (!code) throw new Error('TWO_FACTOR_REQUIRED');
+          const check = checkSecondFactor(user, code);
+          if (!check.ok) throw new Error('El código de verificación no es correcto.');
+          if (check.remainingRecovery) {
+            await prisma.user.update({ where: { id: user.id }, data: { totpRecoveryCodes: check.remainingRecovery } });
+          }
+        }
 
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          tenantId: user.tenantId,
-          tenantName: user.tenant.name,
-          role: user.role,
-          permissions,
-          ownDataOnly,
-          avatar: user.avatar,
-          accountBlocked,
-          plan,
-        };
+        return sessionUserFor(user);
+      },
+    }),
+    // "Ver demo": entra a la agencia de demostracion (solo lectura) sin contraseña
+    CredentialsProvider({
+      id: 'demo',
+      name: 'Demo',
+      credentials: {},
+      async authorize() {
+        const user = await prisma.user.findFirst({
+          where: { tenant: { isDemo: true }, deletedAt: null, isActive: true },
+          include: { tenant: true, roleRef: true },
+          orderBy: { createdAt: 'asc' },
+        });
+        if (!user) throw new Error('La demostración no está disponible por ahora.');
+        return sessionUserFor(user);
       },
     }),
   ],
@@ -154,6 +187,7 @@ export const authOptions: NextAuthOptions = {
         token.accountBlocked = (user as any).accountBlocked ?? null;
         token.plan = (user as any).plan ?? null;
         token.platformAdmin = isPlatformAdminEmail(user.email);
+        token.demo = (user as any).demo === true;
       } else if (token.id) {
         // Re-read permissions from the DB on every session check so role edits
         // take effect immediately instead of only after the next login.
@@ -197,6 +231,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).accountBlocked = token.accountBlocked ?? null;
         (session.user as any).plan = token.plan ?? null;
         (session.user as any).platformAdmin = token.platformAdmin === true;
+        (session.user as any).demo = token.demo === true;
       }
       return session;
     },

@@ -143,7 +143,23 @@ export async function POST(
     const tenantId = access.tenantId;
     const { id: supplierId } = await params;
     const body = await request.json();
-    const { bookingId, bankAccountId, amount, notes, date } = body;
+    const { bookingId, bankAccountId, notes, date } = body;
+    let amount = body.amount;
+
+    // Pagado en otra moneda: los pesos se calculan aqui (monto x tipo de cambio)
+    let fx: { fxCurrency: string; fxAmount: number; fxRate: number } | null = null;
+    if (body.fx != null) {
+      const { currency, amount: fxAmount, rate } = body.fx ?? {};
+      const okNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0 && n < 1e9;
+      if (!['USD', 'EUR'].includes(currency) || !okNum(fxAmount) || !okNum(rate) || rate > 1000) {
+        return NextResponse.json({ error: 'Revisa el monto y el tipo de cambio' }, { status: 400 });
+      }
+      fx = { fxCurrency: currency, fxAmount: Math.round(fxAmount * 100) / 100, fxRate: rate };
+      amount = Math.round(fxAmount * rate * 100) / 100;
+    }
+    if (typeof amount !== 'number' || !Number.isFinite(amount)) {
+      return NextResponse.json({ error: 'Venta, cuenta bancaria y monto (> 0) son requeridos' }, { status: 400 });
+    }
 
     if (!bookingId || !bankAccountId || !amount || amount <= 0) {
       return NextResponse.json(
@@ -223,7 +239,7 @@ export async function POST(
           type: 'EXPENSE',
           amount,
           description: `Pago a proveedor: ${supplierName}`,
-          reference: notes || null,
+          reference: [fx ? `${fx.fxCurrency} ${fx.fxAmount} x ${fx.fxRate}` : null, notes || null].filter(Boolean).join(' · ') || null,
           bookingId,
           date: txDate,
         },
@@ -240,6 +256,7 @@ export async function POST(
           notes: notes || null,
           date: txDate,
           createdBy: sessionUser?.id || null,
+          ...(fx ?? {}),
         },
       });
 

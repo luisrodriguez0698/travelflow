@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { driver, type DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { PlayCircle, Compass, BookOpen, Sparkles, Search, Map as MapIcon, Lightbulb, MessageCircleQuestion } from 'lucide-react';
+import { PlayCircle, Compass, BookOpen, Sparkles, Search, Map as MapIcon, Lightbulb, MessageCircleQuestion, LifeBuoy } from 'lucide-react';
 import { openWhatsNew } from './app-updates';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PlaneMascot } from './plane-mascot';
@@ -262,6 +262,10 @@ export function HelpMenu() {
           <Search className="mr-2 h-4 w-4 text-amber-500" />
           <span className="flex-1">¿Dónde está…?</span>
           <kbd className="ml-2 rounded border bg-muted px-1.5 text-[10px] text-muted-foreground">Ctrl K</kbd>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/ayuda')}>
+          <LifeBuoy className="mr-2 h-4 w-4 text-sky-500" />
+          <span>Centro de ayuda</span>
         </DropdownMenuItem>
         <DropdownMenuItem className="cursor-pointer" onClick={openWhatsNew}>
           <Sparkles className="mr-2 h-4 w-4 text-indigo-500" />

@@ -17,6 +17,7 @@ import { InstallAppCard } from '@/components/install-app-card';
 import { PushNotificationsToggle } from '@/components/push-notifications-toggle';
 import { NotificationSoundToggle } from '@/components/notification-sound-toggle';
 import { WhatsAppModeToggle } from '@/components/whatsapp-mode-toggle';
+import { TwoFactorCard } from '@/components/two-factor-card';
 
 interface Profile {
   id: string;
@@ -469,6 +470,9 @@ export default function ProfilePage() {
           </div>
         </form>
       </Card>
+
+      {/* Verificacion en dos pasos (app de codigos) */}
+      <TwoFactorCard />
 
       {/* Preferencias de este dispositivo: disponibles para todos los usuarios */}
       <Card data-tour="profile-app" className="p-6">

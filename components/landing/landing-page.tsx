@@ -15,12 +15,12 @@ import { ScrollPilo, ScrollProgress } from './scroll-pilo';
 import { PricingSection } from './pricing-section';
 import type { PublicPlan } from '@/lib/public-plans';
 
-export function LandingPage({ plans = [] }: { plans?: PublicPlan[] }) {
+export function LandingPage({ plans = [], hasDemo = false }: { plans?: PublicPlan[]; hasDemo?: boolean }) {
   return (
     <div className="min-h-screen bg-white dark:bg-gray-950 overflow-x-clip">
       <ScrollProgress />
       <LandingNavbar showPricing={plans.length > 0} />
-      <HeroSection />
+      <HeroSection hasDemo={hasDemo} />
       <MarqueeStrip />
       <FeaturesSection />
       <ShowcaseSection />

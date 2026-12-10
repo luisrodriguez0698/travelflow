@@ -41,6 +41,7 @@ export default function EditClientPage() {
     fullName: '',
     ine: '',
     passport: '',
+    passportExpiresAt: '',
     curp: '',
     phone: '',
     email: '',
@@ -61,6 +62,7 @@ export default function EditClientPage() {
         fullName: client.fullName || '',
         ine: client.ine || '',
         passport: client.passport || '',
+        passportExpiresAt: client.passportExpiresAt ? new Date(client.passportExpiresAt).toISOString().split('T')[0] : '',
         curp: client.curp || '',
         phone: client.phone || '',
         email: client.email || '',
@@ -257,6 +259,19 @@ export default function EditClientPage() {
                 onChange={handleChange}
                 disabled={saving}
               />
+            </div>
+
+            <div>
+              <Label>Vigencia del pasaporte</Label>
+              <DatePicker
+                value={formData.passportExpiresAt ? parseISO(formData.passportExpiresAt) : null}
+                onChange={(d) => setFormData({ ...formData, passportExpiresAt: d ? format(d, 'yyyy-MM-dd') : '' })}
+                disabled={saving}
+                placeholder="¿Hasta cuándo es válido?"
+                fromYear={new Date().getFullYear() - 2}
+                toYear={new Date().getFullYear() + 12}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">Te avisamos en tu Inicio si vence antes de un viaje.</p>
             </div>
           </div>
 

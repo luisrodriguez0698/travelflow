@@ -51,7 +51,7 @@ function startOfTodayMx(now: Date) {
 /** Dias calendario (en Mexico) desde hoy hasta la fecha: -3 = hace 3 dias. */
 const daysFrom = (today: Date, d: Date) => Math.floor((startOfTodayMx(d).getTime() - today.getTime()) / DAY);
 
-export type TodayKind = 'overdue' | 'due' | 'supplier' | 'quote' | 'accepted' | 'viewed' | 'departure' | 'trip' | 'review' | 'lead';
+export type TodayKind = 'overdue' | 'due' | 'supplier' | 'quote' | 'accepted' | 'viewed' | 'departure' | 'trip' | 'review' | 'lead' | 'passport';
 
 export interface TodayTask {
   id: string; // estable por dia (para marcar "hecho")
@@ -420,6 +420,51 @@ export async function getTodayTasks(access: Access, ctx: MessageContext, now: Da
         href: `/sales/${t.id}`,
         ...message('TRIP_RETURN', t.id, t.client?.phone, { ...vars, link: ctx.reviewUrl }),
         urgency: 45,
+      });
+    }
+  }
+
+  // ─── Pasaportes: vencen antes del viaje o con menos de 6 meses de vigencia al regresar ───
+  if (canSales) {
+    const upcoming = await prisma.booking.findMany({
+      where: {
+        ...saleScope,
+        departureDate: { gte: today, lt: new Date(today.getTime() + 120 * DAY) },
+        client: { passportExpiresAt: { not: null } },
+      },
+      select: {
+        id: true,
+        departureDate: true,
+        returnDate: true,
+        client: { select: { fullName: true, phone: true, passportExpiresAt: true } },
+        destination: { select: { name: true } },
+      },
+      orderBy: { departureDate: 'asc' },
+      take: 30,
+    });
+    const fmt = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    for (const t of upcoming) {
+      const exp = t.client?.passportExpiresAt;
+      if (!exp || !t.departureDate) continue;
+      const end = t.returnDate ?? t.departureDate;
+      const sixMonthsAfter = new Date(end.getTime() + 183 * DAY);
+      if (exp >= sixMonthsAfter) continue;
+      const name = t.client?.fullName ?? 'Cliente';
+      const dest = t.destination?.name ?? null;
+      const expired = exp < end;
+      const text = expired
+        ? `Hola ${firstName(name)}, revisando tu viaje${dest ? ` a ${dest}` : ''} vimos que tu pasaporte vence el ${fmt.format(exp)}, antes de que regreses. Es importante renovarlo antes de viajar. ¿Te ayudamos con la cita?`
+        : `Hola ${firstName(name)}, revisando tu viaje${dest ? ` a ${dest}` : ''} vimos que tu pasaporte vence el ${fmt.format(exp)}. Varios países piden 6 meses de vigencia al entrar; te recomendamos revisarlo o renovarlo.`;
+      push({
+        id: `passport-${t.id}-${todayKey}`,
+        kind: 'passport',
+        title: expired ? `El pasaporte de ${name} vence antes de su viaje` : `Pasaporte de ${name}: menos de 6 meses de vigencia`,
+        detail: `Vence el ${fmt.format(exp)} · viaja el ${fmt.format(t.departureDate)}${dest ? ` a ${dest}` : ''}`,
+        amount: null,
+        href: `/sales/${t.id}`,
+        whatsapp: whatsappUrl(t.client?.phone, text),
+        followUp: null,
+        urgency: expired ? 8 : 38,
       });
     }
   }

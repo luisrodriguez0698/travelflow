@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import gsap from 'gsap';
-import { AlertCircle, Building2, Check, ClipboardList, Eye, FileText, HandHeart, Luggage, MessageCircle, PlaneTakeoff, Star, UserPlus, Wallet } from 'lucide-react';
+import { AlertCircle, BookUser, Building2, Check, ClipboardList, Eye, FileText, HandHeart, Luggage, MessageCircle, PlaneTakeoff, Star, UserPlus, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { InfoHint } from '@/components/info-hint';
@@ -28,6 +28,7 @@ const KIND: Record<TodayKind, { icon: typeof AlertCircle; color: string; bg: str
   review: { icon: Star, color: 'text-yellow-600 dark:text-yellow-400', bg: 'bg-yellow-500/10' },
   departure: { icon: PlaneTakeoff, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
   lead: { icon: UserPlus, color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-500/10' },
+  passport: { icon: BookUser, color: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-500/10' },
 };
 
 function readDone(): Set<string> {

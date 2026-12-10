@@ -44,6 +44,7 @@ const PUBLIC_PATHS = [
   '/api/billing/webhook', // Stripe avisa de pagos (lo protege su firma)
   '/terminos', // textos legales de TravelFlow
   '/privacidad',
+  '/demo', // entra a la agencia de demostracion (solo lectura)
 ];
 
 /** Lo unico que se puede abrir con la cuenta de la agencia bloqueada (pausada, sin pago). */
@@ -138,6 +139,14 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     url.pathname = '/cuenta';
     url.search = '';
     return NextResponse.redirect(url);
+  }
+
+  // ── 4b. Agencia de demostracion: se ve todo, pero no se guarda nada
+  if (sessionToken?.demo === true && pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !pathname.startsWith('/api/help-events')) {
+    return NextResponse.json(
+      { error: 'Estás en la demostración: puedes ver todo, pero los cambios no se guardan. Registra tu agencia para empezar.' },
+      { status: 403 }
+    );
   }
 
   // ── 5. Permiso por pagina: sin el modulo del rol, redirige a una pagina permitida.

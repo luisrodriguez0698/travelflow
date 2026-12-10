@@ -3,6 +3,7 @@ import { announceLatestRelease } from './release-announcer';
 import { recomputeStaleStorage } from './storage-usage';
 import { runSubscriptionReminders } from './billing-notify';
 import { runDiscountEndings, runOnboardingNudges } from './account-jobs';
+import { refreshDemoIfStale } from './demo-jobs';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -40,6 +41,12 @@ async function tick() {
     await runOnboardingNudges();
   } catch (error) {
     console.error('Scheduler: onboarding nudges failed', error);
+  }
+  try {
+    // Agencia de demostracion: datos frescos (fechas de hoy) una vez al dia
+    await refreshDemoIfStale();
+  } catch (error) {
+    console.error('Scheduler: demo refresh failed', error);
   }
   try {
     // Espacio usado por cada agencia (una vez al dia por agencia)

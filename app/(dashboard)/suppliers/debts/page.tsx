@@ -74,6 +74,7 @@ import { useCrumbLabel } from '@/components/nav-trail';
 import { openSalePeek } from '@/components/sale-peek';
 import { EntityLink } from '@/components/entity-link';
 import { InfoHint } from '@/components/info-hint';
+import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -95,6 +96,9 @@ interface SupplierPayment {
   date: string;
   notes: string | null;
   status: string;
+  fxCurrency?: string | null;
+  fxAmount?: number | null;
+  fxRate?: number | null;
   bankAccount: {
     id: string;
     bankName: string;
@@ -198,6 +202,7 @@ function SupplierDebtsContent() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentBookingId, setPaymentBookingId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentFx, setPaymentFx] = useState<FxValue | null>(null);
   const [paymentBankAccountId, setPaymentBankAccountId] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
   const [paymentDate, setPaymentDate] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -310,6 +315,7 @@ function SupplierDebtsContent() {
   const openPaymentModal = (sale: SaleDebt) => {
     setPaymentBookingId(sale.id);
     setPaymentAmount('');
+    setPaymentFx(null);
     setPaymentBankAccountId('');
     setPaymentNotes('');
     setPaymentDate(format(new Date(), 'yyyy-MM-dd'));
@@ -346,6 +352,7 @@ function SupplierDebtsContent() {
           bookingId: paymentBookingId,
           bankAccountId: paymentBankAccountId,
           amount,
+          fx: paymentFx && paymentFx.amount > 0 && paymentFx.rate > 0 ? paymentFx : null,
           notes: paymentNotes || null,
           date: paymentDate,
         }),
@@ -723,6 +730,7 @@ function SupplierDebtsContent() {
                                         <div className="flex items-center gap-4">
                                           <span className="text-sm font-medium">
                                             {formatCurrency(payment.amount)}
+                                            {fxText(payment) && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({fxText(payment)})</span>}
                                           </span>
                                           <span className="text-xs text-muted-foreground">
                                             {format(new Date(payment.date), "d MMM yyyy", { locale: es })}
@@ -808,9 +816,10 @@ function SupplierDebtsContent() {
                     value={paymentAmount}
                     onChange={(e) => setPaymentAmount(e.target.value)}
                     placeholder="0.00"
-                    className={exceedsBalance || exceedsDebt ? 'border-red-500 focus-visible:ring-red-500' : ''}
+                    readOnly={paymentFx !== null}
+                    className={exceedsBalance || exceedsDebt ? 'border-red-500 focus-visible:ring-red-500' : paymentFx ? 'bg-muted' : ''}
                   />
-                  {currentSale && currentSale.remaining > 0 && (
+                  {currentSale && currentSale.remaining > 0 && !paymentFx && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -834,6 +843,7 @@ function SupplierDebtsContent() {
                   </p>
                 )}
               </div>
+              <FxAmount value={paymentFx} onChange={setPaymentFx} onPesos={setPaymentAmount} />
               <div className="grid gap-2">
                 <Label>Fecha</Label>
                 <DatePicker

@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
+import { MadeWithTravelFlow } from './made-with';
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from '@/components/ui/carousel';
 import { AnimatedNumber } from '@/components/animated-number';
 import { daysUntil } from '@/lib/fixed-expense-rules';
@@ -526,7 +527,7 @@ export function DepositAccounts({ accounts, note }: { accounts: Data['accounts']
   );
 }
 
-export function TripPortal({ data, trips = [], currentToken = '' }: { data: Data; trips?: Trip[]; currentToken?: string }) {
+export function TripPortal({ data, trips = [], currentToken = '', madeWith = null }: { data: Data; trips?: Trip[]; currentToken?: string; madeWith?: string | null }) {
   const firstName = data.clientName.split(/\s+/)[0];
   const days = data.departureDate ? daysUntil(data.departureDate) : null;
   const nextPayment = data.payments.find((p) => p.paidAmount < p.amount - 0.01);
@@ -734,6 +735,7 @@ export function TripPortal({ data, trips = [], currentToken = '' }: { data: Data
             {data.agency.name} · Folio {data.folio} · Información actualizada al momento
           </p>
         </Reveal>
+        {madeWith && <MadeWithTravelFlow href={madeWith} />}
       </main>
     </div>
   );

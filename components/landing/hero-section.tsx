@@ -44,7 +44,7 @@ function FloatCard({
   );
 }
 
-export function HeroSection() {
+export function HeroSection({ hasDemo = false }: { hasDemo?: boolean }) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLElement>(null);
   const rawX = useMotionValue(0);
@@ -185,10 +185,10 @@ export function HeroSection() {
                 </Link>
               </motion.div>
               <Link
-                href="/login"
+                href={hasDemo ? '/demo' : '/login'}
                 className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl bg-white/10 backdrop-blur-sm border border-white/20 text-white font-semibold text-lg hover:bg-white/20 transition-all duration-300"
               >
-                Iniciar sesión
+                {hasDemo ? 'Ver demo' : 'Iniciar sesión'}
               </Link>
             </motion.div>
 

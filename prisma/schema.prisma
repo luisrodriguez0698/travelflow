@@ -15,6 +15,7 @@ datasource db {
 model Tenant {
   id        String   @id @default(cuid())
   name      String
+  isDemo    Boolean  @default(false) // agencia de demostracion: solo lectura
   logo      String?  // Cloud storage path
   email     String
   phone     String
@@ -100,6 +101,12 @@ model User {
   passwordResetToken   String?   @unique
   passwordResetExpires DateTime?
 
+  // Verificacion en dos pasos (app de codigos). El secreto va cifrado; los codigos de
+  // respaldo, como hash. totpEnabledAt null = no activada (o a medio configurar).
+  totpSecret        String?
+  totpEnabledAt     DateTime?
+  totpRecoveryCodes String[]  @default([])
+
   // Relations
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   roleRef           Role?              @relation(fields: [roleId], references: [id], onDelete: SetNull)
@@ -121,6 +128,7 @@ model Client {
   fullName  String
   ine       String?
   passport  String?
+  passportExpiresAt DateTime? // vigencia del pasaporte (avisa si vence antes de un viaje)
   curp      String?
   phone     String?
   email     String?
@@ -701,6 +709,11 @@ model SupplierPayment {
   status            String   @default("ACTIVE") // ACTIVE, CANCELLED
   createdBy         String?
   createdAt         DateTime @default(now())
+
+  // Pagado en otra moneda: amount (pesos) = fxAmount x fxRate
+  fxCurrency String?
+  fxAmount   Float?
+  fxRate     Float?
 
   // Relations
   tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1361,6 +1374,11 @@ model PlatformSetting {
   showPricing          Boolean  @default(true) // seccion de precios en la pagina de TravelFlow
   termsText            String?  @db.Text // terminos y condiciones (vacio = texto base)
   privacyText          String?  @db.Text // aviso de privacidad (vacio = texto base)
+  // Aviso para todas las agencias (p. ej. mantenimiento). Vacio = sin aviso.
+  announcementText     String?
+  announcementLevel    String   @default("info") // info | warning
+  announcementEndsAt   DateTime?
+  announcementId       String? // cambia en cada aviso nuevo (para que vuelva a salir aunque lo hayan cerrado)
   updatedAt            DateTime @updatedAt
 
   @@map("platform_settings")

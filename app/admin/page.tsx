@@ -50,10 +50,11 @@ function Pill({ on, label }: { on: boolean; label: string }) {
 
 export default async function AdminHome() {
   const admin = await platformAdminOr404();
-  const [rows, settings, paidThisMonth] = await Promise.all([
+  const [rows, settings, paidThisMonth, me] = await Promise.all([
     loadTenantRows(),
     getPlatformSettings(true),
     prisma.subscriptionPayment.aggregate({ where: { paidAt: { gte: startOfMonth(new Date()) } }, _sum: { amount: true }, _count: true }),
+    prisma.user.findUnique({ where: { email: admin.email }, select: { totpEnabledAt: true } }),
   ]);
   const stats = await loadAdminStats(rows);
   const now = Date.now();
@@ -72,6 +73,16 @@ export default async function AdminHome() {
 
   return (
     <div className="space-y-6">
+      {/* Tu cuenta controla todas las agencias: recomendar la verificacion en dos pasos */}
+      {me && !me.totpEnabledAt && (
+        <Link href="/profile" className="flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+          <span className="text-lg">🔐</span>
+          <span className="flex-1">
+            <b>Protege este panel:</b> activa la verificación en dos pasos en Mi perfil. Es gratis y toma 1 minuto.
+          </span>
+          <span className="font-semibold">Activar →</span>
+        </Link>
+      )}
       {/* Encabezado */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-blue-900 p-6 text-white shadow-xl sm:p-8">
         <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-indigo-500/30 blur-3xl" />

@@ -206,3 +206,8 @@ export function pageHelpFor(pathname: string): { key: string; help: PageHelp } |
   if (/^\/sales\/(?!new$|goals$|margins$|tower$)[^/]+$/.test(pathname)) return { key: '/sales/[id]', help: SALE_DETAIL };
   return null;
 }
+
+/** Todas las pantallas con explicacion (para el Centro de ayuda). */
+export function allPageHelp(): { path: string; help: PageHelp }[] {
+  return Object.entries(HELP).map(([path, help]) => ({ path, help }));
+}

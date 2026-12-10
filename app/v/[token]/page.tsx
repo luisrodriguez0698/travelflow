@@ -12,6 +12,7 @@ import {
 } from '@/lib/client-portal';
 import { PortalUnlock } from '@/components/portal/portal-unlock';
 import { TripPortal } from '@/components/portal/trip-portal';
+import { madeWithHref } from '@/lib/portal-branding';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,5 +71,5 @@ export default async function TripPortalPage({ params }: { params: { token: stri
   const visibleTrips = trips
     .filter((t) => t.token === token || verified || !pin || !t.pinRequired)
     .map(({ pinRequired: _pinRequired, ...t }) => t);
-  return <TripPortal data={data} trips={visibleTrips} currentToken={token} />;
+  return <TripPortal data={data} trips={visibleTrips} currentToken={token} madeWith={await madeWithHref(booking.tenantId)} />;
 }

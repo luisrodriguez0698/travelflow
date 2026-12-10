@@ -44,7 +44,7 @@ async function updateClient(
     const clientId = params?.id;
     const body = await request.json();
 
-    const { fullName, ine, passport, curp, phone, email, birthDate } = body;
+    const { fullName, ine, passport, passportExpiresAt, curp, phone, email, birthDate } = body;
 
     if (!fullName) {
       return NextResponse.json(
@@ -59,6 +59,12 @@ async function updateClient(
       return NextResponse.json({ error: `Teléfono: ${phoneIssue}` }, { status: 400 });
     }
 
+    // Vigencia del pasaporte (opcional): fecha valida o nada
+    const passportExpiry = passportExpiresAt ? new Date(passportExpiresAt) : null;
+    if (passportExpiry && Number.isNaN(passportExpiry.getTime())) {
+      return NextResponse.json({ error: 'La vigencia del pasaporte no es una fecha válida' }, { status: 400 });
+    }
+
     const client = await prisma.client.updateMany({
       where: {
         id: clientId,
@@ -68,6 +74,7 @@ async function updateClient(
         fullName,
         ine: ine || null,
         passport: passport || null,
+        passportExpiresAt: passportExpiry,
         curp: curp || null,
         phone: phone || null,
         email: email || null,

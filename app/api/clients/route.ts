@@ -149,7 +149,7 @@ export async function POST(request: NextRequest) {
     const tenantId = access.tenantId;
     const body = await request.json();
 
-    const { fullName, ine, passport, curp, phone, email, birthDate } = body;
+    const { fullName, ine, passport, passportExpiresAt, curp, phone, email, birthDate } = body;
 
     if (!fullName) {
       return NextResponse.json(
@@ -164,6 +164,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Teléfono: ${phoneIssue}` }, { status: 400 });
     }
 
+    // Vigencia del pasaporte (opcional): fecha valida o nada
+    const passportExpiry = passportExpiresAt ? new Date(passportExpiresAt) : null;
+    if (passportExpiry && Number.isNaN(passportExpiry.getTime())) {
+      return NextResponse.json({ error: 'La vigencia del pasaporte no es una fecha válida' }, { status: 400 });
+    }
+
     const sessionUser = await getSessionUser();
 
     const client = await prisma.client.create({
@@ -172,6 +178,7 @@ export async function POST(request: NextRequest) {
         fullName,
         ine: ine || null,
         passport: passport || null,
+        passportExpiresAt: passportExpiry,
         curp: curp || null,
         phone: phone || null,
         email: email || null,

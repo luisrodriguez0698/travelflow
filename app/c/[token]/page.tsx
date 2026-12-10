@@ -8,6 +8,7 @@ import { authOptions } from '@/lib/auth-options';
 import { findSharedQuote, loadQuoteData as loadQuoteDataRaw } from '@/lib/client-portal';
 import { isBotUserAgent, registerQuoteView } from '@/lib/quote-tracking';
 import { QuotePortal } from '@/components/portal/quote-portal';
+import { madeWithHref } from '@/lib/portal-branding';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,5 +80,5 @@ export default async function QuotePortalPage({ params }: { params: { token: str
     await registerQuoteView(quote.id);
   }
 
-  return <QuotePortal data={data} token={token} preview={preview} />;
+  return <QuotePortal data={data} token={token} preview={preview} madeWith={await madeWithHref(quote.tenantId)} />;
 }

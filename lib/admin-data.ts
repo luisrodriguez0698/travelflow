@@ -36,6 +36,7 @@ export interface TenantRow {
 export async function loadTenantRows(): Promise<TenantRow[]> {
   const [tenants, settings, activity] = await Promise.all([
     prisma.tenant.findMany({
+      where: { isDemo: false },
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,

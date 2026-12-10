@@ -7,6 +7,7 @@ import { CalendarDays, Check, ChevronDown, Clock, Eye, FileText, Loader2, Messag
 import { daysUntil } from '@/lib/fixed-expense-rules';
 import type { QuoteData } from '@/lib/client-portal';
 import { cn } from '@/lib/utils';
+import { MadeWithTravelFlow } from './made-with';
 import { DepositAccounts, Reveal, Section, TripServices, fmtDate, money, whatsappLink } from './trip-portal';
 
 const FREQUENCY: Record<string, string> = { QUINCENAL: 'quincenales', MENSUAL: 'mensuales', PERSONALIZADO: '' };
@@ -24,7 +25,7 @@ const initials = (name: string) =>
  * Cotizacion para el cliente (/c/<token>): se ve bien en el celular, dice hasta
  * cuando es valida y tiene "Quiero apartar" (avisa al agente) y "Tengo dudas".
  */
-export function QuotePortal({ data, token, preview = false }: { data: QuoteData; token: string; preview?: boolean }) {
+export function QuotePortal({ data, token, preview = false, madeWith = null }: { data: QuoteData; token: string; preview?: boolean; madeWith?: string | null }) {
   const firstName = data.clientName.split(/\s+/)[0];
   const [accepted, setAccepted] = useState(!!data.acceptedAt);
   const [sending, setSending] = useState(false);
@@ -364,6 +365,7 @@ export function QuotePortal({ data, token, preview = false }: { data: QuoteData;
           {data.agency.name} · Cotización {data.folio}
           {data.expirationDate && !expired ? ` · precios válidos hasta el ${fmtDate(data.expirationDate)}` : ''}
         </p>
+        {madeWith && <MadeWithTravelFlow href={madeWith} />}
       </main>
 
       {/* Barra fija (celular) */}
