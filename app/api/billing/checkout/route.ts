@@ -3,7 +3,7 @@ import { getSessionUser } from '@/lib/get-tenant';
 import { can } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
 import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
-import { appUrl, createCheckoutSession, createPortalSession } from '@/lib/stripe';
+import { appUrl, createCheckoutSession, createPortalSession, verifyStripeSubscription } from '@/lib/stripe';
 import { rateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,8 @@ export async function POST(request: NextRequest) {
     if (sub.billingMode !== 'STRIPE') return NextResponse.json({ error: 'Tu plan se paga por transferencia.' }, { status: 400 });
 
     const base = appUrl(new URL(request.url).origin);
-    const hasLiveSubscription = sub.stripeSubscriptionId && sub.status !== 'CANCELED';
+    // verifyStripeSubscription limpia ids viejos (p. ej. de modo prueba) para poder pagar de nuevo
+    const hasLiveSubscription = sub.stripeSubscriptionId && sub.status !== 'CANCELED' && (await verifyStripeSubscription(user.tenantId));
     const url = hasLiveSubscription ? await createPortalSession(user.tenantId, base) : await createCheckoutSession(user.tenantId, base);
     return NextResponse.json({ url });
   } catch (error) {

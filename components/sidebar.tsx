@@ -66,6 +66,10 @@ export function Sidebar() {
 
   const isItemActive = (item: MenuItem) => !!activeParent && activeParent.title === item.title;
 
+  // Apartados con subpaginas desplegados a mano (sin entrar). El activo se abre solo.
+  const [openItems, setOpenItems] = useState<Record<string, boolean>>({});
+  const toggleItem = (title: string, current: boolean) => setOpenItems((prev) => ({ ...prev, [title]: !current }));
+
   const NavItem = ({ item, isMobile }: { item: MenuItem; isMobile: boolean }) => {
     const lockedModule = lockedModuleOf(item);
     if (lockedModule) {
@@ -96,6 +100,10 @@ export function Sidebar() {
       );
     }
     const isActive = isItemActive(item);
+    const tabs = visibleTabs(item, canSee);
+    const iconOnly = collapsed && !isMobile;
+    const hasTabs = tabs.length >= 2 && !iconOnly;
+    const expanded = hasTabs && (openItems[item.title] ?? isActive);
     const link = (
       <Link
         href={item.href}
@@ -105,20 +113,36 @@ export function Sidebar() {
           isActive
             ? 'bg-gradient-to-r from-blue-500 to-cyan-500 text-white shadow-md'
             : 'text-foreground/80 hover:bg-accent',
-          collapsed && !isMobile && 'justify-center px-2',
+          iconOnly && 'justify-center px-2',
+          hasTabs && 'pr-10',
         )}
-        title={collapsed && !isMobile ? item.title : undefined}
+        title={iconOnly ? item.title : undefined}
       >
         <item.icon className="w-5 h-5 flex-shrink-0" />
-        {(!collapsed || isMobile) && <span className="font-medium">{item.title}</span>}
+        {!iconOnly && <span className="font-medium">{item.title}</span>}
       </Link>
     );
-    const tabs = visibleTabs(item, canSee);
-    // Apartado abierto con varias paginas: se muestran debajo para saber donde estas
-    if (!isActive || tabs.length < 2 || (collapsed && !isMobile)) return link;
+    if (!hasTabs) return link;
+    // Apartado con varias paginas: la flecha despliega sus paginas sin tener que entrar
     return (
       <div>
-        {link}
+        <div className="relative">
+          {link}
+          <button
+            type="button"
+            onClick={() => toggleItem(item.title, expanded)}
+            aria-expanded={expanded}
+            aria-label={`${expanded ? 'Ocultar' : 'Ver'} páginas de ${item.title}`}
+            title={expanded ? 'Ocultar páginas' : 'Ver páginas'}
+            className={cn(
+              'absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors',
+              isActive ? 'text-white/90 hover:bg-white/20' : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground',
+            )}
+          >
+            <ChevronDown className={cn('h-4 w-4 transition-transform', !expanded && '-rotate-90')} />
+          </button>
+        </div>
+        {expanded && (
         <div className="ml-5 mt-1 mb-1.5 space-y-0.5 border-l border-border pl-3">
           {tabs.map((t) => {
             const on = pathname === t.href || (pathname?.startsWith(t.href + '/') && !tabs.some((o) => o.href !== t.href && o.href.length > t.href.length && pathname?.startsWith(o.href)));
@@ -137,6 +161,7 @@ export function Sidebar() {
             );
           })}
         </div>
+        )}
       </div>
     );
   };
@@ -148,7 +173,7 @@ export function Sidebar() {
       <div className="flex flex-col h-full">
         {/* Logo */}
         <div className="flex items-center justify-between h-16 px-4 border-b border-border">
-          <div className="flex items-center space-x-2 overflow-hidden">
+          <div className="flex min-w-0 items-center space-x-2 overflow-x-clip py-1">
             <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-lg flex items-center justify-center flex-shrink-0">
               <Plane className="w-4 h-4 text-white" />
             </div>

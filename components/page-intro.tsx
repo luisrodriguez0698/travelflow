@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, PlayCircle, X } from 'lucide-react';
+import { Check, ChevronDown, PlayCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PlaneMascot } from '@/components/plane-mascot';
 import { pageHelpFor } from '@/lib/page-help';
@@ -12,7 +12,7 @@ import { trackHelp } from '@/lib/help-track';
 import { HelpVote } from '@/components/help-feedback';
 
 // Globo de Pilo "¿Qué ves aquí?" la primera vez que alguien entra a una pantalla.
-// Se cierra con "Entendido" y se puede volver a abrir desde Pilo.
+// Al cerrarlo queda contraido en una pestañita para volver a abrirlo (o desde Pilo).
 // Los textos con <b> vienen fijos de lib/page-help.ts (codigo, nunca datos de usuarios),
 // por eso es seguro pintarlos como HTML.
 
@@ -42,17 +42,19 @@ export function PageIntro() {
   const userId = (session?.user as { id?: string } | undefined)?.id;
   const found = pathname ? pageHelpFor(pathname) : null;
   const seenKey = userId && found ? `tf-page-help:${userId}:${found.key}` : null;
-  const [open, setOpen] = useState(false);
+  // hidden: aun no se decide (o espera el recorrido); chip: contraido; open: completo
+  const [mode, setMode] = useState<'hidden' | 'chip' | 'open'>('hidden');
+  const setOpen = (v: boolean) => setMode(v ? 'open' : 'chip');
   // Para el listener (se registra una sola vez)
   const foundKey = useRef<string | null>(null);
   foundKey.current = found?.key ?? null;
 
   useEffect(() => {
-    setOpen(false);
+    setMode('hidden');
     if (!seenKey || !userId) return;
-    if (store.get(seenKey)) return;
+    if (store.get(seenKey)) return setMode('chip');
     // A quien es nuevo, el recorrido general corre primero en el Inicio
-    if (!store.get(`tf-tour-general-seen:${userId}`)) return;
+    if (!store.get(`tf-tour-general-seen:${userId}`)) return setMode('chip');
     const t = setTimeout(() => {
       setOpen(true);
       if (found) trackHelp('intro_shown', found.key);
@@ -62,7 +64,7 @@ export function PageIntro() {
 
   useEffect(() => {
     const onShow = () => {
-      setOpen(true);
+      setMode('open');
       if (foundKey.current) trackHelp('intro_shown', foundKey.current);
     };
     window.addEventListener(SHOW_EVENT, onShow);
@@ -86,9 +88,30 @@ export function PageIntro() {
     if (help.tour) setTimeout(() => window.dispatchEvent(new CustomEvent('tf:start-tour', { detail: help.tour })), 200);
   };
 
+  if (mode === 'chip') {
+    return (
+      <div className="mb-3 flex">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            trackHelp('intro_shown', found.key);
+          }}
+          className="group inline-flex max-w-full items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 py-1 pl-1.5 pr-3 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-foreground"
+          title="Ver la explicación de esta pantalla"
+        >
+          <PlaneMascot size={18} mood="idle" />
+          <span className="font-semibold text-primary">¿Qué ves aquí?</span>
+          <span className="truncate">{help.title}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-y-0.5" />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <AnimatePresence>
-      {open && (
+      {mode === 'open' && (
         <motion.div
           initial={{ opacity: 0, y: -8, height: 0 }}
           animate={{ opacity: 1, y: 0, height: 'auto' }}

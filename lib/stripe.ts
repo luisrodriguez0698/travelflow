@@ -59,11 +59,62 @@ function priceData(productId: string, sub: Pick<Subscription, 'interval' | 'pric
   };
 }
 
-/** Cliente de Stripe de la agencia (se crea la primera vez). */
+/** Stripe dice que el objeto no existe (p. ej. un id de modo prueba usado con claves reales). */
+function isStripeMissing(error: unknown): boolean {
+  const e = error as { code?: string; statusCode?: number } | null;
+  return e?.code === 'resource_missing' || e?.statusCode === 404;
+}
+
+/** Olvida los ids de Stripe que ya no existen (al pasar de modo prueba a real). */
+async function forgetStripeIds(tenantId: string, alsoCustomer: boolean): Promise<void> {
+  await prisma.subscription.update({
+    where: { tenantId },
+    data: alsoCustomer ? { stripeSubscriptionId: null, stripeCustomerId: null } : { stripeSubscriptionId: null },
+  });
+}
+
+/**
+ * Revisa que la suscripcion guardada siga existiendo en Stripe. Si no existe (o el
+ * cliente tampoco), borra los ids para que la agencia pueda pagar de nuevo.
+ * Devuelve true si hay una suscripcion viva.
+ */
+export async function verifyStripeSubscription(tenantId: string): Promise<boolean> {
+  const stripe = requireStripe();
+  const sub = await prisma.subscription.findUnique({ where: { tenantId } });
+  if (!sub?.stripeSubscriptionId) return false;
+  try {
+    const remote = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+    return remote.status !== 'canceled';
+  } catch (error) {
+    if (!isStripeMissing(error)) throw error;
+    let customerMissing = true;
+    if (sub.stripeCustomerId) {
+      try {
+        const c = await stripe.customers.retrieve(sub.stripeCustomerId);
+        customerMissing = Boolean(c.deleted);
+      } catch (err) {
+        if (!isStripeMissing(err)) throw err;
+      }
+    }
+    await forgetStripeIds(tenantId, customerMissing);
+    return false;
+  }
+}
+
+/** Cliente de Stripe de la agencia (se crea la primera vez, o de nuevo si el guardado ya no existe). */
 export async function ensureStripeCustomer(tenantId: string): Promise<string> {
   const stripe = requireStripe();
   const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId }, include: { tenant: true } });
-  if (sub.stripeCustomerId) return sub.stripeCustomerId;
+  if (sub.stripeCustomerId) {
+    try {
+      const existing = await stripe.customers.retrieve(sub.stripeCustomerId);
+      if (!existing.deleted) return sub.stripeCustomerId;
+    } catch (error) {
+      if (!isStripeMissing(error)) throw error;
+    }
+    // El cliente guardado no existe en esta cuenta/modo de Stripe: se crea otro
+    await forgetStripeIds(tenantId, true);
+  }
   const customer = await stripe.customers.create({
     name: sub.tenant.name,
     email: sub.tenant.email,
@@ -117,7 +168,14 @@ export async function syncStripePrice(tenantId: string): Promise<void> {
   if (!stripe) return;
   const sub = await prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true } });
   if (!sub?.stripeSubscriptionId || !sub.plan) return;
-  const remote = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+  let remote: Stripe.Subscription;
+  try {
+    remote = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+  } catch (error) {
+    if (!isStripeMissing(error)) throw error;
+    await forgetStripeIds(tenantId, false);
+    return;
+  }
   const item = remote.items.data[0];
   if (!item || remote.status === 'canceled') return;
   const productId = await ensureStripeProduct(sub.plan);
@@ -133,7 +191,12 @@ export async function setStripePaused(tenantId: string, paused: boolean): Promis
   if (!stripe) return;
   const sub = await prisma.subscription.findUnique({ where: { tenantId } });
   if (!sub?.stripeSubscriptionId) return;
-  await stripe.subscriptions.update(sub.stripeSubscriptionId, { pause_collection: paused ? { behavior: 'void' } : '' });
+  try {
+    await stripe.subscriptions.update(sub.stripeSubscriptionId, { pause_collection: paused ? { behavior: 'void' } : '' });
+  } catch (error) {
+    if (!isStripeMissing(error)) throw error;
+    await forgetStripeIds(tenantId, false);
+  }
 }
 
 export async function cancelStripeSubscription(tenantId: string): Promise<void> {
@@ -144,6 +207,10 @@ export async function cancelStripeSubscription(tenantId: string): Promise<void> 
   try {
     await stripe.subscriptions.cancel(sub.stripeSubscriptionId);
   } catch (error) {
+    if (isStripeMissing(error)) {
+      await forgetStripeIds(tenantId, false);
+      return;
+    }
     // Ya cancelada en Stripe
     console.error('Stripe cancel failed:', error);
   }
