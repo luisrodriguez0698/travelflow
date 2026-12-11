@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Headset, Loader2, Mail, MapPin, MessageCircle, RotateCcw, Send } from 'lucide-react';
+import { ArrowLeft, Check, CheckCheck, CheckCircle2, Headset, Loader2, Mail, MapPin, MessageCircle, RotateCcw, Send } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { CHAT_MAX_LENGTH, chatPlainText, chatTime, isImageType, type ChatMessageDTO } from '@/lib/chat-shared';
@@ -32,6 +32,7 @@ export function SupportInbox() {
   const [activeId, setActiveId] = useState<string | null>(params.get('c'));
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
   const [resolved, setResolved] = useState(false);
+  const [clientReadAt, setClientReadAt] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -47,6 +48,7 @@ export function SupportInbox() {
     if (!d) return;
     setMessages(d.messages);
     setResolved(d.resolved);
+    setClientReadAt(d.clientReadAt ?? null);
   }, []);
 
   useEffect(() => {
@@ -231,8 +233,17 @@ export function SupportInbox() {
                               📎 {m.file.name}
                             </a>
                           ))}
-                        {chatPlainText(m.body)}
-                        <span className={cn('ml-2 inline-block text-[10px]', m.fromSupport ? 'text-white/70' : 'text-slate-400')}>{hourOf(m.createdAt)}</span>
+                        {m.deleted ? <span className="italic opacity-70">🚫 Mensaje eliminado</span> : chatPlainText(m.body)}
+                        {m.editedAt && !m.deleted && <span className="ml-1 text-[10px] italic opacity-70">Editado</span>}
+                        <span className={cn('ml-2 inline-flex items-center gap-0.5 text-[10px]', m.fromSupport ? 'text-white/70' : 'text-slate-400')}>
+                          {hourOf(m.createdAt)}
+                          {m.fromSupport &&
+                            (clientReadAt && clientReadAt >= m.createdAt ? (
+                              <CheckCheck className="h-3.5 w-3.5 text-sky-300" aria-label="Visto" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5" aria-label="Enviado" />
+                            ))}
+                        </span>
                       </div>
                     </div>
                   </Fragment>

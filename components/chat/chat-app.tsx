@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ArrowLeft, AtSign, Check, CheckCheck, Clock, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MonitorUp, Paperclip, Reply, Search, Send, Users, X } from 'lucide-react';
+import { AlarmClock, ArrowLeft, ArrowUpRight, AtSign, Bell, BellOff, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, X } from 'lucide-react';
 import { EntityLink } from '@/components/entity-link';
 import { compressImage } from '@/components/package-image-upload';
 import { usePresence, useRealtimeEvent } from '@/components/realtime-provider';
@@ -15,6 +15,14 @@ import { cn } from '@/lib/utils';
 import {
   CHAT_FILE_TYPES,
   CHAT_REACTIONS,
+  REMINDER_MAX_LENGTH,
+  canChangeMessage,
+  chatPlainText,
+  hasCardNumber,
+  maskCardNumbers,
+  splitRefs,
+  type ChatPinDTO,
+  type ChatReminderDTO,
   isImageType,
   parseChatBody,
   refToken,
@@ -63,9 +71,34 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join('');
 
-function Avatar({ name, src, online, className }: { name: string; src?: string | null; online?: boolean; className?: string }) {
+// Un color fijo por persona: nombre y avatar del mismo tono en el chat del grupo
+const TONES = [
+  { text: 'text-rose-600 dark:text-rose-400', bg: 'from-rose-500 to-pink-600' },
+  { text: 'text-orange-600 dark:text-orange-400', bg: 'from-orange-500 to-amber-600' },
+  { text: 'text-emerald-600 dark:text-emerald-400', bg: 'from-emerald-500 to-green-600' },
+  { text: 'text-teal-600 dark:text-teal-400', bg: 'from-teal-500 to-cyan-600' },
+  { text: 'text-sky-600 dark:text-sky-400', bg: 'from-sky-500 to-blue-600' },
+  { text: 'text-indigo-600 dark:text-indigo-400', bg: 'from-indigo-500 to-blue-700' },
+  { text: 'text-violet-600 dark:text-violet-400', bg: 'from-violet-500 to-purple-600' },
+  { text: 'text-fuchsia-600 dark:text-fuchsia-400', bg: 'from-fuchsia-500 to-pink-600' },
+  { text: 'text-lime-700 dark:text-lime-400', bg: 'from-lime-500 to-green-600' },
+  { text: 'text-amber-700 dark:text-amber-400', bg: 'from-amber-500 to-orange-600' },
+] as const;
+const toneOf = (seed: string) => {
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return TONES[h % TONES.length];
+};
+
+function Avatar({ name, src, online, className, seed }: { name: string; src?: string | null; online?: boolean; className?: string; seed?: string }) {
   return (
-    <span className={cn('relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-xs font-bold text-white', className)}>
+    <span
+      className={cn(
+        'relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-xs font-bold text-white',
+        seed ? toneOf(seed).bg : 'from-sky-500 to-blue-600',
+        className
+      )}
+    >
       {src ? <img src={src} alt="" className="h-full w-full rounded-full object-cover" /> : initials(name)}
       {online !== undefined && (
         <span className={cn('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-card', online ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600')} />
@@ -110,11 +143,18 @@ function MessageBody({ body, mentionNames, onDark }: { body: string; mentionName
     <>
       {parseChatBody(body).map((seg, i) => {
         if (seg.type === 'ref') {
+          // Tarjeta para ir directo a la venta, cotizacion o cliente
           return (
-            <span key={i} className={cn('my-0.5 flex w-fit max-w-full items-center rounded-lg px-1.5 py-0.5 text-xs font-medium', onDark ? 'bg-white/20' : 'bg-muted')}>
-              <EntityLink kind={seg.kind} id={seg.id} showIcon className={onDark ? 'text-white' : ''}>
+            <span
+              key={i}
+              onClick={(e) => e.stopPropagation()}
+              className={cn('my-1 flex w-fit max-w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-xs', onDark ? 'border-white/25 bg-white/15' : 'border-border bg-muted/60')}
+            >
+              <EntityLink kind={seg.kind} id={seg.id} showIcon className={cn('font-semibold', onDark && 'text-white')}>
                 {seg.label}
+                <span className="ml-1.5 font-normal opacity-70">· {REF_LABELS[seg.kind]}</span>
               </EntityLink>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
             </span>
           );
         }
@@ -123,7 +163,7 @@ function MessageBody({ body, mentionNames, onDark }: { body: string; mentionName
           <Fragment key={i}>
             {seg.text.split(re).map((part, j) =>
               j % 2 === 1 ? (
-                <span key={j} className={cn('rounded px-0.5 font-semibold', onDark ? 'bg-white/20' : 'bg-sky-500/15 text-sky-700 dark:text-sky-300')}>
+                <span key={j} className={cn('font-semibold', onDark ? 'underline decoration-white/60 underline-offset-2' : 'text-sky-600 dark:text-sky-400')}>
                   {part}
                 </span>
               ) : (
@@ -200,9 +240,33 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [mentioned, setMentioned] = useState<Person[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [actionsFor, setActionsFor] = useState<string | null>(null);
+  // Menu del mensaje (flechita) o barra de reacciones (carita), como WhatsApp
+  const [actionsFor, setActionsFor] = useState<{ id: string; mode: 'react' | 'menu' } | null>(null);
   const [refOpen, setRefOpen] = useState(false);
   const [refQuery, setRefQuery] = useState('');
+  // Fijados, silenciar, editar, eliminar y recordatorios
+  const [pins, setPins] = useState<ChatPinDTO[]>([]);
+  const [pinIdx, setPinIdx] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; tokens: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [reminderFor, setReminderFor] = useState<{ messageId: string | null } | null>(null);
+  const [remText, setRemText] = useState('');
+  const [remAssignee, setRemAssignee] = useState('');
+  const [remDue, setRemDue] = useState('');
+  const [remSaving, setRemSaving] = useState(false);
+  const [reminders, setReminders] = useState<ChatReminderDTO[] | null>(null);
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [pendingJump, setPendingJump] = useState<string | null>(null);
+  // Aviso: el texto parece traer un numero de tarjeta
+  const [cardWarn, setCardWarn] = useState(false);
+  // "#venta" escrito directo en el mensaje (sin abrir el buscador)
+  const [refInline, setRefInline] = useState(false);
+  // Buscar dentro de la conversacion
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQ, setSearchQ] = useState('');
+  const [searchHits, setSearchHits] = useState<{ id: string; authorId: string | null; authorName: string; fromSupport: boolean; text: string; createdAt: string }[] | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
   const [refHits, setRefHits] = useState<{ kind: ChatRefKind; id: string; title: string; subtitle: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -259,6 +323,15 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     setMentioned([]);
     setMentionQuery(null);
     setActionsFor(null);
+    setSearchOpen(false);
+    setSearchQ('');
+    setSearchHits(null);
+    setPins([]);
+    setPinIdx(0);
+    setMuted(false);
+    setEditing(null);
+    setConfirmDelete(null);
+    setReminderFor(null);
     if (!selectedKey || !currentId) {
       setConvId(null);
       setMessages([]);
@@ -278,6 +351,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         setMessages(d.messages);
         setHasMore(d.hasMore);
         setPeerReadAt(d.peerReadAt);
+        setPins(d.pins ?? []);
+        setMuted(!!d.muted);
         stickBottom.current = true;
         setList((l) => l && { ...l, conversations: l.conversations.map((c) => (c.id === currentId ? { ...c, unread: 0 } : c)) });
       })
@@ -297,6 +372,17 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   useEffect(() => {
     if (sel && !compact) inputRef.current?.focus();
   }, [selectedKey, compact, sel]);
+
+  // Si el area se achica (se abre el teclado en el celular), seguir viendo lo ultimo
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (stickBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [selectedKey]);
 
   // ─── Tiempo real ───
   useRealtimeEvent<{ message: ChatMessageDTO }>('chat', ({ message }) => {
@@ -326,6 +412,90 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     if (d?.conversationId === convIdRef.current) setPeerReadAt(d.at);
   });
 
+  useRealtimeEvent<{ message: ChatMessageDTO }>('chat-update', (d) => {
+    if (!d?.message) return;
+    if (d.message.conversationId === convIdRef.current) setMessages((prev) => prev.map((m) => (m.id === d.message.id ? d.message : m)));
+    scheduleReload();
+  });
+
+  useRealtimeEvent<{ conversationId: string; pins: ChatPinDTO[] }>('chat-pin', (d) => {
+    if (d?.conversationId !== convIdRef.current) return;
+    applyPins(d.pins);
+  });
+
+  /** Fijados nuevos: barra de arriba y marca en cada mensaje. */
+  const applyPins = (next: ChatPinDTO[]) => {
+    setPins(next);
+    setPinIdx(0);
+    const byId = new Map(next.map((x) => [x.id, x.pinnedAt]));
+    setMessages((prev) => prev.map((m) => ((byId.get(m.id) ?? null) === m.pinnedAt ? m : { ...m, pinnedAt: byId.get(m.id) ?? null })));
+  };
+
+  // Recordatorios: lista (se recarga cuando llega uno nuevo o vence)
+  const loadReminders = useCallback(async () => {
+    const d = await fetch('/api/chat/reminders', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    if (d) setReminders(d.reminders);
+  }, []);
+  useEffect(() => {
+    void loadReminders();
+    // Desde el aviso de la campanita: /chat?recordatorios=1
+    if (window.location.pathname === '/chat' && new URLSearchParams(window.location.search).has('recordatorios')) setRemindersOpen(true);
+  }, [loadReminders]);
+  useRealtimeEvent('chat-reminder', () => void loadReminders());
+
+  // Cerrar el menu o las reacciones al tocar fuera o con Esc
+  useEffect(() => {
+    if (!actionsFor) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest('[data-chat-pop]')) setActionsFor(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setActionsFor(null);
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [actionsFor]);
+
+  // Respaldo: si un aviso en vivo se pierde (reconexion, celular en segundo plano,
+  // red inestable), se pone al dia con lo ultimo de la conversacion abierta.
+  const catchUp = useCallback(async () => {
+    const id = convIdRef.current;
+    if (!id || document.visibilityState !== 'visible') return;
+    const d = await fetch(`/api/chat/${id}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    if (!d || id !== convIdRef.current) return;
+    const fresh = d.messages as ChatMessageDTO[];
+    const byId = new Set(fresh.map((m) => m.id));
+    setMessages((prev) => {
+      if (fresh.every((m) => prev.some((p) => p.id === m.id && p.reactions.length === m.reactions.length))) return prev;
+      // Se quedan los anteriores ya cargados y los "enviando" que aun no llegan
+      const kept = prev.filter((m) => !byId.has(m.id) && !(m.id.startsWith('tmp-') && fresh.some((f) => f.authorId === m.authorId && f.body === m.body)));
+      stickBottom.current = true;
+      return sortMsgs([...kept, ...fresh]);
+    });
+    setPeerReadAt(d.peerReadAt ?? null);
+    if (d.pins) setPins(d.pins);
+  }, []);
+
+  useRealtimeEvent('ready', () => void catchUp());
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && void catchUp();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    // Soporte: revision ligera cada 20 s mientras la conversacion esta abierta
+    const t = sel?.kind === 'SUPPORT' ? setInterval(() => void catchUp(), 20_000) : undefined;
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      clearInterval(t);
+    };
+  }, [catchUp, sel?.kind]);
+
   useRealtimeEvent<{ conversationId: string; userId: string; name: string }>('chat-typing', (d) => {
     if (!d || d.conversationId !== convIdRef.current || d.userId === me) return;
     setTyping(d.name);
@@ -334,7 +504,150 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   });
 
   // ─── Acciones ───
+  const startEdit = (m: ChatMessageDTO) => {
+    const parts = splitRefs(m.body);
+    setEditing({ id: m.id, tokens: parts.tokens });
+    setReplyTo(null);
+    setRefs([]);
+    setText(parts.text);
+    setActionsFor(null);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+  const cancelEdit = () => {
+    setEditing(null);
+    setText('');
+  };
+  const saveEdit = async () => {
+    if (!editing || !convId) return;
+    if (hasCardNumber(text)) return setCardWarn(true);
+    const typed = text.trim();
+    const extra = refs.map((r) => refToken(r.kind, r.id, r.label)).join(' ');
+    const body = [typed, [editing.tokens, extra].filter(Boolean).join(' ')].filter(Boolean).join('\n');
+    const before = messages.find((m) => m.id === editing.id);
+    if (!before) return cancelEdit();
+    if (!body && !before.file) return toast.error('Escribe un mensaje o elimínalo');
+    if (body.length > CHAT_MAX_LENGTH) return toast.error(`Máximo ${CHAT_MAX_LENGTH} letras por mensaje`);
+    const id = editing.id;
+    setMessages((p) => p.map((m) => (m.id === id ? { ...m, body, editedAt: new Date().toISOString() } : m)));
+    setEditing(null);
+    setText('');
+    setRefs([]);
+    const res = await fetch(`/api/chat/${convId}/message`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messageId: id, body }) }).catch(() => null);
+    const d = res ? await res.json().catch(() => null) : null;
+    if (!res?.ok) {
+      setMessages((p) => p.map((m) => (m.id === id ? before : m)));
+      return toast.error(d?.error ?? 'No se pudo editar');
+    }
+    setMessages((p) => p.map((m) => (m.id === id ? d.message : m)));
+  };
+  const removeMessage = async (m: ChatMessageDTO) => {
+    if (!convId) return;
+    setActionsFor(null);
+    setConfirmDelete(null);
+    setMessages((p) => p.map((x) => (x.id === m.id ? { ...x, body: '', file: null, replyTo: null, mentions: [], reactions: [], deleted: true, pinnedAt: null } : x)));
+    const res = await fetch(`/api/chat/${convId}/message?messageId=${encodeURIComponent(m.id)}`, { method: 'DELETE' }).catch(() => null);
+    const d = res ? await res.json().catch(() => null) : null;
+    if (!res?.ok) {
+      setMessages((p) => p.map((x) => (x.id === m.id ? m : x)));
+      return toast.error(d?.error ?? 'No se pudo eliminar');
+    }
+    scheduleReload();
+  };
+  const togglePin = async (messageId: string, pinned: boolean) => {
+    if (!convId) return;
+    setActionsFor(null);
+    const res = await fetch(`/api/chat/${convId}/pin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messageId, pinned }) }).catch(() => null);
+    const d = res ? await res.json().catch(() => null) : null;
+    if (!res?.ok) return toast.error(d?.error ?? 'No se pudo fijar');
+    applyPins(d.pins);
+    if (pinned) toast.success('Mensaje fijado arriba');
+  };
+  const toggleMute = async () => {
+    if (!convId) return;
+    const next = !muted;
+    setMuted(next);
+    const res = await fetch(`/api/chat/${convId}/mute`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ muted: next }) }).catch(() => null);
+    if (!res?.ok) {
+      setMuted(!next);
+      return toast.error('No se pudo guardar');
+    }
+    setList((l) => l && { ...l, conversations: l.conversations.map((c) => (c.id === convId ? { ...c, muted: next } : c)) });
+    window.dispatchEvent(new Event('tf-chat-mute'));
+    toast.success(next ? 'Silenciada: solo te avisaremos si te mencionan' : 'Avisos activados');
+  };
+
+  // Fecha para <input type="datetime-local"> (hora de este dispositivo)
+  const localInput = (d: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const quickDue = () => {
+    const now = new Date();
+    const inHour = new Date(now.getTime() + 60 * 60 * 1000);
+    const today6 = new Date(now);
+    today6.setHours(18, 0, 0, 0);
+    const tomorrow9 = new Date(now);
+    tomorrow9.setDate(now.getDate() + 1);
+    tomorrow9.setHours(9, 0, 0, 0);
+    const monday9 = new Date(now);
+    monday9.setDate(now.getDate() + ((8 - now.getDay()) % 7 || 7));
+    monday9.setHours(9, 0, 0, 0);
+    return [
+      { label: 'En 1 hora', at: inHour },
+      ...(now.getHours() < 17 ? [{ label: 'Hoy 6 p.m.', at: today6 }] : []),
+      { label: 'Mañana 9 a.m.', at: tomorrow9 },
+      { label: 'Lunes 9 a.m.', at: monday9 },
+    ];
+  };
+  const openReminder = (m: ChatMessageDTO | null) => {
+    setActionsFor(null);
+    setRefOpen(false);
+    setReminderFor({ messageId: m?.id ?? null });
+    setRemText(m ? chatPlainText(m.body).slice(0, REMINDER_MAX_LENGTH) : '');
+    setRemAssignee(me);
+    setRemDue(localInput(new Date(Date.now() + 60 * 60 * 1000)));
+  };
+  const saveReminder = async () => {
+    if (!reminderFor || !convId) return;
+    const due = new Date(remDue);
+    if (!remText.trim()) return toast.error('Escribe qué hay que recordar');
+    if (Number.isNaN(due.getTime()) || due.getTime() < Date.now() - 60_000) return toast.error('Elige una fecha de hoy en adelante');
+    setRemSaving(true);
+    const res = await fetch('/api/chat/reminders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversationId: convId, messageId: reminderFor.messageId, assigneeId: remAssignee || me, text: remText.trim(), dueAt: due.toISOString() }),
+    }).catch(() => null);
+    const d = res ? await res.json().catch(() => null) : null;
+    setRemSaving(false);
+    if (!res?.ok) return toast.error(d?.error ?? 'No se pudo guardar');
+    setReminderFor(null);
+    void loadReminders();
+    const forName = remAssignee && remAssignee !== me ? nameById.get(remAssignee)?.split(' ')[0] : null;
+    toast.success(forName ? `Listo: a ${forName} le llegará el aviso` : 'Listo: te avisaremos a esa hora');
+  };
+  const toggleReminderDone = async (r: ChatReminderDTO) => {
+    setReminders((cur) => cur && cur.map((x) => (x.id === r.id ? { ...x, done: !r.done } : x)));
+    const res = await fetch('/api/chat/reminders', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id, done: !r.done }) }).catch(() => null);
+    if (!res?.ok) {
+      setReminders((cur) => cur && cur.map((x) => (x.id === r.id ? r : x)));
+      return toast.error('No se pudo guardar');
+    }
+    // Los hechos se quitan de la lista al rato
+    if (!r.done) setTimeout(() => setReminders((cur) => cur && cur.filter((x) => x.id !== r.id || !x.done)), 1500);
+  };
+  /** Abrir la conversacion de un recordatorio y llevar al mensaje. */
+  const openReminderMessage = (r: ChatReminderDTO) => {
+    const c = list?.conversations.find((x) => x.id === r.conversationId);
+    if (!c) return toast.error('Esa conversación ya no está disponible');
+    setSel(c.kind === 'DIRECT' ? { kind: 'DIRECT', userId: c.peer!.id } : { kind: c.kind as 'SUPPORT' | 'TEAM' });
+    if (r.messageId) setPendingJump(r.messageId);
+  };
+
   const send = async (file?: { key: string; name: string; type: string; size: number }) => {
+    if (editing && !file) return saveEdit();
+    // Tarjeta: primero se avisa; al confirmar se manda con solo los ultimos 4 digitos
+    if (hasCardNumber(text)) return setCardWarn(true);
     const typed = text.trim();
     const tokens = refs.map((r) => refToken(r.kind, r.id, r.label)).join(' ');
     const body = [typed, tokens].filter(Boolean).join('\n');
@@ -359,6 +672,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         mentions,
         file: file ? { name: file.name, type: file.type, size: file.size, url: '' } : null,
         reactions: [],
+        editedAt: null,
+        deleted: false,
+        pinnedAt: null,
       },
     ]);
     const saved = { text, refs, replyTo, mentioned };
@@ -463,12 +779,90 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     return () => clearTimeout(t);
   }, [refOpen, refQuery]);
 
+  // Buscar mensajes en la conversacion abierta
+  useEffect(() => {
+    const q = searchQ.trim();
+    if (!searchOpen || !convId || q.length < 2) {
+      setSearchHits(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      fetch(`/api/chat/${convId}/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : { hits: [] }))
+        .then((d) => setSearchHits(d.hits ?? []))
+        .catch(() => setSearchHits([]));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchOpen, searchQ, convId]);
+
+  /** Lleva a un mensaje (carga los anteriores si hace falta) y lo resalta un momento. */
+  const jumpTo = async (id: string) => {
+    const conv = convIdRef.current;
+    if (!conv) return;
+    let loaded = messages;
+    let more = hasMore;
+    for (let guard = 0; !loaded.some((m) => m.id === id) && more && loaded.length > 0 && guard < 20; guard++) {
+      const d = await fetch(`/api/chat/${conv}?before=${encodeURIComponent(loaded[0].createdAt)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (!d || conv !== convIdRef.current) return;
+      loaded = sortMsgs([...(d.messages as ChatMessageDTO[]), ...loaded]);
+      more = d.hasMore;
+    }
+    if (!loaded.some((m) => m.id === id)) return toast.error('Ese mensaje ya no está disponible');
+    stickBottom.current = false;
+    if (loaded !== messages) {
+      setMessages((prev) => sortMsgs([...loaded.filter((m) => !prev.some((p) => p.id === m.id)), ...prev]));
+      setHasMore(more);
+    }
+    setTimeout(() => {
+      document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setFlashId(id);
+      setTimeout(() => setFlashId((f) => (f === id ? null : f)), 2200);
+    }, 60);
+  };
+
+  // Ir al mensaje de un recordatorio cuando su conversacion ya cargo
+  useEffect(() => {
+    if (!pendingJump || loadingThread || !convId || messages.length === 0) return;
+    const id = pendingJump;
+    setPendingJump(null);
+    void jumpTo(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingJump, loadingThread, convId, messages.length]);
+
+  /** Elegir una venta, cotizacion o cliente para mandar en el mensaje. */
+  const pickRef = (h: { kind: ChatRefKind; id: string; title: string }) => {
+    setRefs((p) => (p.some((x) => x.id === h.id) ? p : [...p, { kind: h.kind, id: h.id, label: h.title }].slice(0, 5)));
+    if (refInline) {
+      // Quita el "#texto" que se escribio para buscar
+      const el = inputRef.current;
+      const caret = el?.selectionStart ?? text.length;
+      const before = text.slice(0, caret).replace(/(^|\s)#[^\s#]{0,30}$/u, '$1');
+      setText(before + text.slice(caret));
+    }
+    setRefInline(false);
+    setRefOpen(false);
+    setRefQuery('');
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
   const onType = (v: string, caret?: number) => {
     setText(v);
     // "@nom" justo antes del cursor -> sugerencias de personas
     const before = v.slice(0, caret ?? v.length);
     const m = /(^|\s)@([\p{L}\p{N}]{0,20})$/u.exec(before);
     setMentionQuery(m && sel?.kind !== 'SUPPORT' ? m[2].toLowerCase() : null);
+    const h = sel?.kind !== 'SUPPORT' ? /(^|\s)#([^\s#]{0,30})$/u.exec(before) : null;
+    if (h) {
+      setRefInline(true);
+      setRefOpen(true);
+      setRefQuery(h[2]);
+    } else if (refInline) {
+      setRefInline(false);
+      setRefOpen(false);
+      setRefQuery('');
+    }
     if (convId && v && Date.now() - lastTypingSent.current > 3000) {
       lastTypingSent.current = Date.now();
       void fetch(`/api/chat/${convId}/typing`, { method: 'POST' }).catch(() => undefined);
@@ -531,7 +925,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         {c.kind === 'DIRECT' ? <Avatar name={c.title} src={c.peer?.avatar} online={isOnline(c.peer!.id)} /> : <ConvIcon kind={c.kind as 'SUPPORT' | 'TEAM'} />}
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between gap-2">
-            <span className={cn('truncate text-sm', c.unread ? 'font-bold' : 'font-medium')}>{c.title}</span>
+            <span className={cn('flex min-w-0 items-center gap-1 text-sm', c.unread ? 'font-bold' : 'font-medium')}>
+              <span className="truncate">{c.title}</span>
+              {c.muted && <BellOff className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="Silenciada" />}
+            </span>
             {c.lastMessage && <span className="shrink-0 text-[10px] text-muted-foreground">{chatTime(c.lastMessage.createdAt)}</span>}
           </span>
           <span className="flex items-center justify-between gap-2">
@@ -542,7 +939,11 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                   ? '¿Dudas? Escríbenos aquí'
                   : 'Saluda a tu equipo 👋'}
             </span>
-            {c.unread > 0 && <span className="shrink-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">{c.unread > 99 ? '99+' : c.unread}</span>}
+            {c.unread > 0 && (
+              <span className={cn('shrink-0 rounded-full px-1.5 text-[10px] font-bold', c.muted ? 'bg-muted-foreground/40 text-white' : 'bg-primary text-primary-foreground')}>
+                {c.unread > 99 ? '99+' : c.unread}
+              </span>
+            )}
           </span>
         </span>
       </button>
@@ -573,6 +974,48 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           </div>
         )}
         {error && <p className="p-4 text-center text-sm text-muted-foreground">{error}</p>}
+        {reminders && reminders.length > 0 && (
+          <div className="mb-1 overflow-hidden rounded-xl border bg-amber-50/60 dark:bg-amber-950/20">
+            <button type="button" onClick={() => setRemindersOpen((o) => !o)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold">
+              <AlarmClock className="h-4 w-4 text-amber-600" />
+              <span className="flex-1">Recordatorios</span>
+              {reminders.some((r) => !r.done && r.assignee.id === me && new Date(r.dueAt).getTime() <= Date.now()) && (
+                <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">Ya es hora</span>
+              )}
+              <span className="rounded-full bg-amber-500/20 px-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">{reminders.filter((r) => !r.done).length}</span>
+              <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition', remindersOpen && 'rotate-180')} />
+            </button>
+            {remindersOpen && (
+              <div className="max-h-72 space-y-0.5 overflow-y-auto border-t p-1">
+                {reminders.map((r) => {
+                  const late = !r.done && new Date(r.dueAt).getTime() <= Date.now();
+                  const forMe = r.assignee.id === me;
+                  return (
+                    <div key={r.id} className={cn('flex items-start gap-2 rounded-lg px-2 py-1.5', r.done && 'opacity-50')}>
+                      <button type="button" onClick={() => void toggleReminderDone(r)} aria-label={r.done ? 'Marcar pendiente' : 'Marcar como hecho'} className="mt-0.5 text-muted-foreground hover:text-emerald-600">
+                        {r.done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4" />}
+                      </button>
+                      <span className="min-w-0 flex-1">
+                        <span className={cn('line-clamp-2 text-sm', r.done && 'line-through')}>{r.text}</span>
+                        <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+                          <span className={cn(late && 'font-semibold text-red-600')}>
+                            {chatTime(r.dueAt).includes(':') ? `Hoy ${hourOf(r.dueAt)}` : `${dayLabel(r.dueAt)} · ${hourOf(r.dueAt)}`}
+                          </span>
+                          <span>{forMe ? (r.createdById === me ? 'Para ti' : `De ${r.createdByName.split(' ')[0]}`) : `Para ${r.assignee.name.split(' ')[0]}`}</span>
+                          {r.messageId && (
+                            <button type="button" onClick={() => openReminderMessage(r)} className="font-medium text-primary hover:underline">
+                              Ver mensaje
+                            </button>
+                          )}
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
         {list?.conversations.map(renderItem)}
 
         {list && !list.teamEnabled && (
@@ -630,6 +1073,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
 
   // Nombres para menciones y reacciones
   const nameById = new Map<string, string>((list?.people ?? []).map((p) => [p.id, p.name]));
+  const personById = new Map((list?.people ?? []).map((p) => [p.id, p]));
   if (me) nameById.set(me, (session?.user as { name?: string } | undefined)?.name ?? 'Tú');
   const mentionPool = sel?.kind === 'DIRECT' ? (list?.people ?? []).filter((p) => p.id === sel.userId) : list?.people ?? [];
   const mentionCandidates =
@@ -652,7 +1096,6 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const peer = sel?.kind === 'DIRECT' ? list?.people.find((p) => p.id === sel.userId) ?? current?.peer ?? null : null;
   const title = sel?.kind === 'SUPPORT' ? 'Soporte NIIX' : sel?.kind === 'TEAM' ? 'Toda la agencia' : peer?.name ?? 'Chat';
   const open = supportOpenNow();
-  const myLast = [...messages].reverse().find((m) => m.authorId === me);
 
   const threadView = sel && (
     <div className="flex h-full min-h-0 flex-col">
@@ -678,6 +1121,32 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                   : 'Desconectado'}
           </p>
         </div>
+        {convId && sel.kind !== 'SUPPORT' && (
+          <button
+            type="button"
+            onClick={() => void toggleMute()}
+            aria-label={muted ? 'Activar avisos' : 'Silenciar'}
+            title={muted ? 'Activar avisos de esta conversación' : 'Silenciar (solo te avisamos si te mencionan)'}
+            className={cn('rounded-lg p-1.5 hover:bg-muted', muted ? 'text-amber-600' : 'text-muted-foreground hover:text-foreground')}
+          >
+            {muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+          </button>
+        )}
+        {convId && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((o) => !o);
+              setSearchQ('');
+              setSearchHits(null);
+            }}
+            aria-label="Buscar en la conversación"
+            title="Buscar mensajes"
+            className={cn('rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground', searchOpen && 'bg-muted text-foreground')}
+          >
+            <Search className="h-4 w-4" />
+          </button>
+        )}
         {sel.kind === 'SUPPORT' && (
           <button
             type="button"
@@ -696,6 +1165,92 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           </button>
         )}
       </div>
+
+      {/* Mensajes fijados: tocar lleva al mensaje; con varios, va pasando de uno en uno */}
+      {pins.length > 0 &&
+        (() => {
+          const idx = pinIdx % pins.length;
+          const p = pins[idx];
+          return (
+            <div className="flex items-center gap-2 border-b bg-card px-3 py-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  void jumpTo(p.id);
+                  setPinIdx((n) => n + 1);
+                }}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              >
+                {pins.length > 1 && (
+                  <span className="flex flex-col gap-0.5">
+                    {pins.map((x, n) => (
+                      <span key={x.id} className={cn('h-2 w-0.5 rounded-full', n === idx ? 'bg-primary' : 'bg-muted-foreground/30')} />
+                    ))}
+                  </span>
+                )}
+                <Pin className="h-3.5 w-3.5 shrink-0 rotate-45 text-primary" />
+                <span className="min-w-0 flex-1 text-xs">
+                  <span className="block font-semibold text-primary">Fijado{pins.length > 1 ? ` ${idx + 1} de ${pins.length}` : ''}</span>
+                  <span className="block truncate text-muted-foreground">
+                    {p.authorName.split(' ')[0]}: {p.text}
+                  </span>
+                </span>
+              </button>
+              <button type="button" onClick={() => void togglePin(p.id, false)} title="Desfijar" aria-label="Desfijar" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <PinOff className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        })()}
+
+      {/* Buscar mensajes */}
+      {searchOpen && (
+        <div className="relative border-b bg-card px-3 py-2">
+          <div className="flex items-center gap-2 rounded-lg bg-muted px-2">
+            <Search className="h-3.5 w-3.5 text-muted-foreground" />
+            <input
+              autoFocus
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setSearchOpen(false)}
+              placeholder="Buscar en esta conversación…"
+              className="h-9 flex-1 bg-transparent text-base outline-none sm:text-sm"
+            />
+            <button type="button" onClick={() => setSearchOpen(false)} aria-label="Cerrar búsqueda" className="rounded p-0.5 hover:bg-background">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {searchHits && (
+            <div className="absolute inset-x-3 top-full z-40 mt-1 max-h-72 overflow-y-auto rounded-xl border bg-popover p-1 shadow-xl">
+              {searchHits.length === 0 ? (
+                <p className="px-3 py-3 text-center text-xs text-muted-foreground">Sin mensajes con “{searchQ.trim()}”</p>
+              ) : (
+                searchHits.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => {
+                      setSearchHits(null);
+                      void jumpTo(h.id);
+                    }}
+                    className="flex w-full flex-col rounded-lg px-2.5 py-2 text-left hover:bg-muted"
+                  >
+                    <span className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className={cn('truncate font-semibold', h.fromSupport ? 'text-violet-600 dark:text-violet-400' : h.authorId === me ? 'text-primary' : toneOf(h.authorId ?? h.authorName).text)}>
+                        {h.authorId === me && !h.fromSupport ? 'Tú' : h.authorName}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground">
+                        {dayOf(h.createdAt) === dayOf(new Date().toISOString()) ? hourOf(h.createdAt) : `${dayLabel(h.createdAt)} · ${hourOf(h.createdAt)}`}
+                      </span>
+                    </span>
+                    <span className="line-clamp-2 text-sm">{h.text}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div
         ref={scrollRef}
@@ -747,11 +1302,30 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           const mine = m.authorId === me && !m.fromSupport;
           const prev = messages[i - 1];
           const newDay = !prev || dayOf(prev.createdAt) !== dayOf(m.createdAt);
-          const showName = !mine && (sel.kind !== 'DIRECT' || m.fromSupport) && (newDay || prev?.authorName !== m.authorName);
+          const firstOfRun = newDay || prev?.authorName !== m.authorName || prev?.fromSupport !== m.fromSupport;
+          // Grupo: foto y color por persona (los mensajes propios y de soporte no llevan)
+          const inGroup = sel.kind === 'TEAM' && !mine && !m.fromSupport;
+          const showName = !mine && (sel.kind !== 'DIRECT' || m.fromSupport) && firstOfRun;
           const pending = m.id.startsWith('tmp-');
-          const isLastMine = myLast?.id === m.id;
           const seen = !!peerReadAt && peerReadAt >= m.createdAt;
-          const tone = mine ? 'text-white/70' : m.fromSupport ? 'text-white/70' : 'text-muted-foreground';
+          const dark = mine || m.fromSupport;
+          const tone = dark ? 'text-white/70' : 'text-muted-foreground';
+          const canReact = !pending && !m.deleted && sel.kind !== 'SUPPORT';
+          const canChange = mine && !pending && !m.deleted && canChangeMessage(m.createdAt);
+          const open = actionsFor?.id === m.id ? actionsFor.mode : null;
+          const author = m.authorId ? personById.get(m.authorId) : undefined;
+          // Cerca del final, los menus abren hacia arriba para no salirse
+          const nearEnd = i >= messages.length - 3 && messages.length > 3;
+          const total = m.reactions.reduce((n, r) => n + r.userIds.length, 0);
+          const startReply = () => {
+            setReplyTo({ id: m.id, authorName: mine ? 'Tú' : m.authorName, body: chatPlainText(m.body).slice(0, 120) || `📎 ${m.file?.name ?? 'Archivo'}` });
+            setActionsFor(null);
+            inputRef.current?.focus();
+          };
+          const copy = () => {
+            setActionsFor(null);
+            void navigator.clipboard?.writeText(chatPlainText(m.body)).then(() => toast.success('Mensaje copiado'));
+          };
           return (
             <Fragment key={m.id}>
               {newDay && (
@@ -759,92 +1333,322 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                   <span className="rounded-full bg-card px-2.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground shadow-sm">{dayLabel(m.createdAt)}</span>
                 </div>
               )}
-              <div id={`msg-${m.id}`} className={cn('group flex flex-col', mine ? 'items-end' : 'items-start')}>
-                {showName && (
-                  <span className={cn('mb-0.5 px-1 text-[11px] font-semibold', m.fromSupport ? 'text-violet-600 dark:text-violet-400' : 'text-muted-foreground')}>{m.authorName}</span>
-                )}
-                <div className={cn('flex max-w-[85%] items-center gap-1', mine && 'flex-row-reverse')}>
+              <div
+                id={`msg-${m.id}`}
+                className={cn('group flex items-start gap-1.5 rounded-xl transition-colors duration-700', flashId === m.id && 'bg-amber-300/30', mine ? 'justify-end' : 'justify-start', firstOfRun && !newDay && i > 0 && 'pt-1.5', m.reactions.length > 0 && 'pb-3')}
+              >
+                {inGroup &&
+                  (firstOfRun ? (
+                    <Avatar name={m.authorName} src={author?.avatar} seed={m.authorId ?? m.authorName} className="h-7 w-7 text-[10px]" />
+                  ) : (
+                    <span className="w-7 shrink-0" />
+                  ))}
+                <div className="relative min-w-0 max-w-[80%]">
                   <div
-                    onClick={() => setActionsFor((cur) => (cur === m.id ? null : m.id))}
+                    onClick={() => {
+                      // En celular (sin mouse) tocar el mensaje abre el menu
+                      if (!pending && !m.deleted && window.matchMedia('(hover: none)').matches) setActionsFor(open ? null : { id: m.id, mode: 'menu' });
+                    }}
                     className={cn(
-                      'min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-sm shadow-sm',
-                      mine ? 'rounded-br-md bg-primary text-primary-foreground' : m.fromSupport ? 'rounded-bl-md bg-violet-600 text-white' : 'rounded-bl-md bg-card',
+                      'relative min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-sm shadow-sm',
+                      mine ? 'bg-primary text-primary-foreground' : m.fromSupport ? 'bg-violet-600 text-white' : 'bg-card',
+                      firstOfRun && (mine ? 'rounded-tr-sm' : 'rounded-tl-sm'),
                       pending && 'opacity-70'
                     )}
                   >
+                    {showName && (
+                      <span className={cn('block text-xs font-semibold', m.fromSupport ? 'text-white/90' : toneOf(m.authorId ?? m.authorName).text)}>{m.authorName}</span>
+                    )}
+                    {m.deleted && <span className="italic opacity-75">🚫 {mine ? 'Eliminaste este mensaje' : 'Se eliminó este mensaje'}</span>}
                     {m.replyTo && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          document.getElementById(`msg-${m.replyTo!.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          void jumpTo(m.replyTo!.id);
                         }}
-                        className={cn('mb-1 block w-full rounded-lg border-l-4 px-2 py-1 text-left text-xs', mine || m.fromSupport ? 'border-white/60 bg-white/15' : 'border-primary/60 bg-muted')}
+                        className={cn('mb-1 block w-full rounded-lg border-l-4 px-2 py-1 text-left text-xs', dark ? 'border-white/60 bg-white/15' : 'border-primary/60 bg-muted')}
                       >
                         <span className="block font-semibold">{m.replyTo.authorName}</span>
                         <span className="line-clamp-2 opacity-90">{m.replyTo.body}</span>
                       </button>
                     )}
-                    {m.file && <FileBlock file={m.file} pending={pending} light={mine || m.fromSupport} />}
-                    <MessageBody body={m.body} mentionNames={m.mentions.map((id) => nameById.get(id)).filter((n): n is string => !!n)} onDark={mine || m.fromSupport} />
-                    <span className={cn('ml-2 inline-block translate-y-0.5 text-[10px]', tone)}>{hourOf(m.createdAt)}</span>
-                  </div>
-                  {/* Acciones: responder y reaccionar (al pasar el mouse o al tocar el mensaje) */}
-                  {!pending && sel.kind !== 'SUPPORT' && (
-                    <div className={cn('shrink-0 items-center gap-0.5', actionsFor === m.id ? 'flex' : 'hidden group-hover:flex')}>
-                      <button type="button" title="Responder" onClick={() => { setReplyTo({ id: m.id, authorName: mine ? 'Tú' : m.authorName, body: m.body.slice(0, 120) || `📎 ${m.file?.name ?? 'Archivo'}` }); setActionsFor(null); inputRef.current?.focus(); }} className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
-                        <Reply className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="flex items-center rounded-full border bg-card px-0.5 shadow-sm">
-                        {CHAT_REACTIONS.map((e) => (
-                          <button key={e} type="button" onClick={() => void react(m.id, e)} className="rounded-full px-0.5 text-sm transition hover:scale-125">
-                            {e}
-                          </button>
+                    {m.file && <FileBlock file={m.file} pending={pending} light={dark} />}
+                    <MessageBody body={m.body} mentionNames={m.mentions.map((id) => nameById.get(id)).filter((n): n is string => !!n)} onDark={dark} />
+                    <span className={cn('ml-2 inline-flex translate-y-0.5 items-center gap-0.5 text-[10px]', tone)}>
+                      {m.pinnedAt && <Pin className="h-2.5 w-2.5 rotate-45" aria-label="Fijado" />}
+                      {m.editedAt && !m.deleted && <span className="italic">Editado</span>}
+                      {hourOf(m.createdAt)}
+                      {/* Palomitas tipo WhatsApp: reloj enviando, gris enviado, azul visto */}
+                      {mine && sel.kind !== 'TEAM' &&
+                        (pending ? (
+                          <Clock className="h-3 w-3" aria-label="Enviando" />
+                        ) : seen ? (
+                          <CheckCheck className="h-3.5 w-3.5 text-sky-300" aria-label="Visto" />
+                        ) : (
+                          <Check className="h-3.5 w-3.5" aria-label="Enviado" />
                         ))}
+                    </span>
+                    {/* Flechita de opciones: flota sobre la esquina, no mueve el mensaje */}
+                    {!pending && !m.deleted && (
+                      <button
+                        type="button"
+                        data-chat-pop
+                        aria-label="Opciones del mensaje"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActionsFor(open === 'menu' ? null : { id: m.id, mode: 'menu' });
+                        }}
+                        className={cn(
+                          'absolute right-1 top-1 hidden rounded-full p-0.5 shadow-sm sm:block',
+                          mine ? 'bg-primary text-white/80' : m.fromSupport ? 'bg-violet-600 text-white/80' : 'bg-card text-muted-foreground',
+                          open === 'menu' ? 'opacity-100' : 'opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100'
+                        )}
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Carita para reaccionar: a un lado del mensaje, solo al pasar el mouse */}
+                  {canReact && (
+                    <button
+                      type="button"
+                      data-chat-pop
+                      aria-label="Reaccionar"
+                      onClick={() => setActionsFor(open === 'react' ? null : { id: m.id, mode: 'react' })}
+                      className={cn(
+                        'absolute top-1/2 hidden -translate-y-1/2 rounded-full bg-card p-1 text-muted-foreground shadow-sm ring-1 ring-border hover:text-foreground sm:block',
+                        mine ? 'right-full mr-1.5' : 'left-full ml-1.5',
+                        open === 'react' ? 'opacity-100' : 'opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100'
+                      )}
+                    >
+                      <SmilePlus className="h-4 w-4" />
+                    </button>
+                  )}
+
+                  {/* Barra de reacciones */}
+                  {open === 'react' && (
+                    <div
+                      data-chat-pop
+                      className={cn(
+                        'absolute z-30 flex items-center gap-0.5 rounded-full border bg-popover px-1.5 py-1 shadow-xl animate-in fade-in zoom-in-95',
+                        i < 2 ? 'top-full mt-1' : 'bottom-full mb-1',
+                        mine ? 'right-0' : 'left-0'
+                      )}
+                    >
+                      {CHAT_REACTIONS.map((e) => (
+                        <button key={e} type="button" onClick={() => void react(m.id, e)} className="rounded-full p-1 text-lg leading-none transition hover:scale-125 hover:bg-muted">
+                          {e}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Menu de opciones (en celular trae tambien las reacciones) */}
+                  {open === 'menu' && (
+                    <div
+                      data-chat-pop
+                      className={cn(
+                        'absolute z-30 w-56 overflow-hidden rounded-xl border bg-popover py-1 text-sm shadow-xl animate-in fade-in zoom-in-95',
+                        nearEnd ? 'bottom-full mb-1' : 'top-full mt-1',
+                        mine ? 'right-0' : 'left-0'
+                      )}
+                    >
+                      {canReact && (
+                        <div className="flex justify-between border-b px-2 pb-1.5 pt-0.5">
+                          {CHAT_REACTIONS.map((e) => (
+                            <button key={e} type="button" onClick={() => void react(m.id, e)} className="rounded-full p-1 text-lg leading-none transition hover:scale-125 hover:bg-muted">
+                              {e}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {canReact && (
+                        <button type="button" onClick={startReply} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
+                          <Reply className="h-4 w-4 text-muted-foreground" /> Responder
+                        </button>
+                      )}
+                      {inGroup && author && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionsFor(null);
+                            setSel({ kind: 'DIRECT', userId: author.id });
+                          }}
+                          className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted"
+                        >
+                          <MessageCircle className="h-4 w-4 text-muted-foreground" /> Enviar mensaje a {author.name.split(' ')[0]}
+                        </button>
+                      )}
+                      {!!m.body && (
+                        <button type="button" onClick={copy} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
+                          <Copy className="h-4 w-4 text-muted-foreground" /> Copiar
+                        </button>
+                      )}
+                      {canReact && (
+                        <button type="button" onClick={() => void togglePin(m.id, !m.pinnedAt)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
+                          {m.pinnedAt ? <PinOff className="h-4 w-4 text-muted-foreground" /> : <Pin className="h-4 w-4 text-muted-foreground" />}
+                          {m.pinnedAt ? 'Desfijar' : 'Fijar arriba'}
+                        </button>
+                      )}
+                      {canReact && (
+                        <button type="button" onClick={() => openReminder(m)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
+                          <AlarmClock className="h-4 w-4 text-muted-foreground" /> Crear recordatorio
+                        </button>
+                      )}
+                      {canChange && (!!m.body || !m.file) && (
+                        <button type="button" onClick={() => startEdit(m)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
+                          <Pencil className="h-4 w-4 text-muted-foreground" /> Editar
+                        </button>
+                      )}
+                      {canChange && (
+                        <button
+                          type="button"
+                          onClick={() => (confirmDelete === m.id ? void removeMessage(m) : setConfirmDelete(m.id))}
+                          className={cn('flex w-full items-center gap-3 px-3 py-2 text-left text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30', confirmDelete === m.id && 'bg-red-50 font-semibold dark:bg-red-950/30')}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          {confirmDelete === m.id ? 'Toca otra vez para eliminar' : 'Eliminar para todos'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Reacciones: una pastilla pegada a la orilla del mensaje */}
+                  {m.reactions.length > 0 && (
+                    <div className={cn('absolute -bottom-3 z-10', mine ? 'right-2' : 'left-2')}>
+                      <span className="flex items-center gap-0.5 rounded-full border bg-card px-1.5 py-0.5 text-xs shadow-sm">
+                        {m.reactions.map((r) => {
+                          const who = r.userIds.map((id) => (id === me ? 'Tú' : nameById.get(id) ?? 'Alguien')).join(', ');
+                          return (
+                            <button
+                              key={r.emoji}
+                              type="button"
+                              title={who}
+                              onClick={() => canReact && void react(m.id, r.emoji)}
+                              className={cn('rounded-full leading-none', r.userIds.includes(me) && 'drop-shadow-[0_0_2px_rgba(59,130,246,0.6)]')}
+                            >
+                              {r.emoji}
+                            </button>
+                          );
+                        })}
+                        {total > 1 && <span className="pl-0.5 text-[10px] font-semibold text-muted-foreground">{total}</span>}
                       </span>
                     </div>
                   )}
                 </div>
-                {m.reactions.length > 0 && (
-                  <div className={cn('-mt-1 flex flex-wrap gap-1 px-1', mine && 'justify-end')}>
-                    {m.reactions.map((r) => {
-                      const minePick = r.userIds.includes(me);
-                      const who = r.userIds.map((id) => (id === me ? 'Tú' : nameById.get(id) ?? 'Alguien')).join(', ');
-                      return (
-                        <button
-                          key={r.emoji}
-                          type="button"
-                          title={who}
-                          onClick={() => void react(m.id, r.emoji)}
-                          className={cn('rounded-full border bg-card px-1.5 text-xs shadow-sm', minePick && 'border-primary/60 bg-primary/10')}
-                        >
-                          {r.emoji} {r.userIds.length > 1 && <span className="text-[10px] font-semibold">{r.userIds.length}</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {mine && isLastMine && sel.kind !== 'TEAM' && (
-                  <span className="mt-0.5 flex items-center gap-0.5 px-1 text-[10px] text-muted-foreground">
-                    {pending ? (
-                      'Enviando…'
-                    ) : seen ? (
-                      <>
-                        <CheckCheck className="h-3 w-3 text-sky-500" /> Visto
-                      </>
-                    ) : (
-                      <>
-                        <Check className="h-3 w-3" /> Enviado
-                      </>
-                    )}
-                  </span>
-                )}
               </div>
             </Fragment>
           );
         })}
         {typing && <p className="px-1 text-[11px] italic text-muted-foreground">{typing.split(' ')[0]} está escribiendo…</p>}
       </div>
+
+      {/* Parece un numero de tarjeta */}
+      {cardWarn && (
+        <div className="space-y-2 border-t bg-red-50 px-3 py-2.5 text-xs dark:bg-red-950/30">
+          <p className="font-semibold text-red-700 dark:text-red-300">⚠️ Eso parece un número de tarjeta</p>
+          <p className="text-muted-foreground">Por seguridad no compartas tarjetas ni contraseñas por chat. Si lo envías, solo se verán los últimos 4 dígitos.</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCardWarn(false);
+                setText((t) => maskCardNumbers(t));
+                inputRef.current?.focus();
+              }}
+              className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700"
+            >
+              Ocultar número
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCardWarn(false);
+                inputRef.current?.focus();
+              }}
+              className="rounded-lg border bg-card px-3 py-1.5 font-semibold hover:bg-muted"
+            >
+              Corregir yo
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Editando un mensaje */}
+      {editing && (
+        <div className="flex items-center gap-2 border-t bg-amber-50 px-3 py-2 text-xs dark:bg-amber-950/30">
+          <Pencil className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <span className="flex-1 font-semibold">Editando mensaje</span>
+          <button type="button" onClick={cancelEdit} aria-label="Cancelar edición" className="rounded p-0.5 hover:bg-background">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Crear recordatorio desde un mensaje */}
+      {reminderFor && (
+        <div className="space-y-2 border-t bg-card p-3">
+          <div className="flex items-center gap-2">
+            <AlarmClock className="h-4 w-4 text-amber-600" />
+            <p className="flex-1 text-sm font-semibold">Crear recordatorio</p>
+            <button type="button" onClick={() => setReminderFor(null)} aria-label="Cerrar" className="rounded p-0.5 hover:bg-muted">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <textarea
+            value={remText}
+            onChange={(e) => setRemText(e.target.value.slice(0, REMINDER_MAX_LENGTH))}
+            rows={2}
+            placeholder="¿Qué hay que hacer?"
+            className="w-full resize-none rounded-lg border bg-background px-2.5 py-1.5 text-base outline-none focus:ring-2 focus:ring-primary/30 sm:text-sm"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {quickDue().map((q) => (
+              <button
+                key={q.label}
+                type="button"
+                onClick={() => setRemDue(localInput(q.at))}
+                className={cn('rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-muted', remDue === localInput(q.at) && 'border-primary bg-primary/10 text-primary')}
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="datetime-local"
+              value={remDue}
+              min={localInput(new Date())}
+              onChange={(e) => setRemDue(e.target.value)}
+              className="h-9 rounded-lg border bg-background px-2 text-base outline-none sm:text-sm"
+            />
+            {sel.kind !== 'SUPPORT' && (
+              <select
+                value={remAssignee || me}
+                onChange={(e) => setRemAssignee(e.target.value)}
+                className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-2 text-base outline-none sm:text-sm"
+              >
+                <option value={me}>Para mí</option>
+                {(sel.kind === 'DIRECT' ? (list?.people ?? []).filter((p) => p.id === sel.userId) : list?.people ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    Para {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => void saveReminder()}
+            disabled={remSaving}
+            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+          >
+            {remSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <AlarmClock className="h-4 w-4" />} Guardar recordatorio
+          </button>
+        </div>
+      )}
 
       {/* Respondiendo a… / referencias por mandar */}
       {(replyTo || refs.length > 0) && (
@@ -880,6 +1684,11 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       {/* Buscar venta, cotizacion o cliente para compartir */}
       {refOpen && (
         <div className="space-y-1 border-t bg-card p-2">
+          {refInline ? (
+            <p className="px-2 text-[11px] text-muted-foreground">
+              {refQuery.trim().length < 2 ? 'Escribe el folio, cliente o destino después de # para etiquetar' : 'Toca para etiquetar en tu mensaje'}
+            </p>
+          ) : (
           <div className="flex items-center gap-2 rounded-lg bg-muted px-2">
             <Search className="h-3.5 w-3.5 text-muted-foreground" />
             <input
@@ -887,24 +1696,21 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
               value={refQuery}
               onChange={(e) => setRefQuery(e.target.value)}
               placeholder="Busca una venta, cotización o cliente…"
-              className="h-9 flex-1 bg-transparent text-sm outline-none"
+              className="h-9 flex-1 bg-transparent text-base outline-none sm:text-sm"
             />
             <button type="button" onClick={() => setRefOpen(false)} aria-label="Cerrar búsqueda" className="rounded p-0.5 hover:bg-background">
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
+          )}
           <div className="max-h-44 overflow-y-auto">
             {refQuery.trim().length >= 2 && refHits.length === 0 && <p className="px-2 py-2 text-xs text-muted-foreground">Sin resultados</p>}
             {refHits.map((h) => (
               <button
                 key={`${h.kind}:${h.id}`}
                 type="button"
-                onClick={() => {
-                  setRefs((p) => (p.some((x) => x.id === h.id) ? p : [...p, { kind: h.kind, id: h.id, label: h.title }].slice(0, 5)));
-                  setRefOpen(false);
-                  setRefQuery('');
-                  inputRef.current?.focus();
-                }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pickRef(h)}
                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted"
               >
                 <span className="rounded bg-muted px-1.5 text-[10px] font-semibold uppercase text-muted-foreground">{REF_LABELS[h.kind]}</span>
@@ -965,7 +1771,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         {sel.kind !== 'SUPPORT' && (
           <button
             type="button"
-            onClick={() => setRefOpen((o) => !o)}
+            onClick={() => {
+              setRefInline(false);
+              setRefOpen((o) => !o || refInline);
+            }}
             title="Compartir una venta, cotización o cliente"
             className={cn('flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground', refOpen && 'bg-muted text-foreground')}
           >
@@ -995,9 +1804,19 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
               pickMention(mentionCandidates[0]);
               return;
             }
+            if (refInline && refHits.length > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
+              e.preventDefault();
+              pickRef(refHits[0]);
+              return;
+            }
             if (e.key === 'Escape') {
               setMentionQuery(null);
               setReplyTo(null);
+              if (editing) cancelEdit();
+              if (refInline) {
+                setRefInline(false);
+                setRefOpen(false);
+              }
             }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -1006,8 +1825,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           }}
           rows={1}
           maxLength={CHAT_MAX_LENGTH}
-          placeholder={sel.kind === 'SUPPORT' ? 'Escribe tu duda…' : sel.kind === 'TEAM' ? 'Escribe… (@ para mencionar)' : 'Escribe un mensaje…'}
-          className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none rounded-xl bg-muted px-3 py-2.5 text-sm outline-none focus:bg-background focus:ring-2 focus:ring-ring"
+          placeholder={sel.kind === 'SUPPORT' ? 'Escribe tu duda…' : sel.kind === 'TEAM' ? 'Mensaje (@ persona, # venta)' : 'Mensaje (# venta)'}
+          {...{ enterkeyhint: 'send' }}
+          className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none rounded-xl bg-muted px-3 py-2 text-base outline-none focus:bg-background focus:ring-2 focus:ring-ring sm:py-2.5 sm:text-sm"
           style={{ height: Math.min(128, 40 + Math.max(0, text.split('\n').length - 1) * 20) }}
         />
         <button
@@ -1023,7 +1843,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     </div>
   );
 
-  if (compact) return <div className="h-full min-h-0">{sel ? threadView : listView}</div>;
+  if (compact) return <div className="flex h-full min-h-0 flex-1 flex-col">{sel ? threadView : listView}</div>;
 
   return (
     <div className="grid h-full min-h-0 overflow-hidden rounded-2xl border bg-card md:grid-cols-[300px_1fr]">

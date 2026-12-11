@@ -23,11 +23,47 @@ export interface ChatMessageDTO {
   /** url = /api/chat/file/<id> (revisa el acceso antes de abrirlo) */
   file: { name: string; type: string; size: number; url: string } | null;
   reactions: { emoji: string; userIds: string[] }[];
+  editedAt: string | null;
+  /** Eliminado: sin texto ni archivo, se ve "Se eliminó este mensaje" */
+  deleted: boolean;
+  pinnedAt: string | null;
+}
+
+// ─── Editar, eliminar, fijar y recordatorios ─────────────────────────────────
+
+/** Se puede editar o eliminar un mensaje propio durante 15 minutos. */
+export const CHAT_EDIT_WINDOW_MS = 15 * 60 * 1000;
+export const canChangeMessage = (createdAt: string | Date, now = Date.now()) => now - new Date(createdAt).getTime() < CHAT_EDIT_WINDOW_MS;
+
+/** Mensajes fijados por conversacion (al fijar otro, se quita el mas viejo). */
+export const CHAT_MAX_PINS = 3;
+
+export interface ChatPinDTO {
+  id: string;
+  authorName: string;
+  text: string;
+  pinnedBy: string | null;
+  pinnedAt: string;
+}
+
+export const REMINDER_MAX_LENGTH = 300;
+
+export interface ChatReminderDTO {
+  id: string;
+  text: string;
+  dueAt: string;
+  done: boolean;
+  notified: boolean;
+  assignee: { id: string; name: string };
+  createdById: string;
+  createdByName: string;
+  conversationId: string | null;
+  messageId: string | null;
 }
 
 // ─── Reacciones, archivos y referencias ──────────────────────────────────────
 
-export const CHAT_REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '✅'] as const;
+export const CHAT_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '✅'] as const;
 export const CHAT_MAX_MENTIONS = 10;
 
 export const CHAT_FILE_TYPES: Record<string, string> = {
@@ -65,6 +101,45 @@ export function parseChatBody(body: string): ChatSegment[] {
 /** Texto plano (vista previa, correos, avisos): las referencias quedan como su nombre. */
 export const chatPlainText = (body: string) => body.replace(REF_RE, (_m, _k, _id, label: string) => label);
 
+// ─── Numeros de tarjeta: nunca se guardan completos ──────────────────────────
+// 15 o 16 digitos (con o sin espacios/guiones), con inicio de Visa, Mastercard,
+// Amex o Discover y digito verificador valido (Luhn). Asi no se confunde con
+// telefonos, folios ni CLABE (18 digitos).
+const CARD_RE = /(?<![\d-])\d(?:[ -]?\d){14,15}(?![\d-])/g;
+
+function luhnOk(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+function looksLikeCard(raw: string): boolean {
+  const d = raw.replace(/\D/g, '');
+  if (d.length === 15 && !/^3[47]/.test(d)) return false;
+  if (d.length === 16 && !/^(4|5[1-5]|2[2-7]|6011|65)/.test(d)) return false;
+  return luhnOk(d);
+}
+
+/** ¿El texto trae algo que parece un numero de tarjeta? */
+export const hasCardNumber = (text: string) => [...text.matchAll(CARD_RE)].some((m) => looksLikeCard(m[0]));
+
+/** Deja solo los ultimos 4 digitos: "•••• •••• •••• 1234". */
+export const maskCardNumbers = (text: string) =>
+  text.replace(CARD_RE, (m) => (looksLikeCard(m) ? `•••• •••• •••• ${m.replace(/\D/g, '').slice(-4)}` : m));
+
+/** Para editar: el texto escrito por un lado y las referencias (#venta) por otro. */
+export function splitRefs(body: string): { text: string; tokens: string } {
+  const tokens = [...body.matchAll(REF_RE)].map((m) => m[0]).join(' ');
+  return { text: body.replace(REF_RE, '').replace(/[ \t]+\n/g, '\n').trim(), tokens };
+}
+
 export interface ChatConversationDTO {
   /** null = aun no existe (Soporte o "Toda la agencia" antes del primer mensaje) */
   id: string | null;
@@ -76,6 +151,8 @@ export interface ChatConversationDTO {
   unread: number;
   /** DIRECT: hasta donde leyo la otra persona; SUPPORT: hasta donde leyo soporte */
   peerReadAt: string | null;
+  /** Silenciada por esta persona */
+  muted: boolean;
 }
 
 // ─── Horario de soporte (hora del centro de Mexico, UTC-6) ───────────────────

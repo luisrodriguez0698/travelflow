@@ -7,7 +7,15 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createS3Client, getBucketConfig } from "./aws-config";
 
 const s3Client = createS3Client();
-const { bucketName } = getBucketConfig();
+const { bucketName, privateBucketName } = getBucketConfig();
+
+// ── Archivos privados (chat) ──────────────────────────────────────────────────
+// Van en un bucket sin acceso publico: solo se abren con un enlace firmado que
+// la app entrega despues de revisar el acceso. Se reconocen por su carpeta.
+export const PRIVATE_CHAT_DIR = "chat-private";
+export const hasPrivateBucket = () => Boolean(privateBucketName);
+const isPrivateKey = (key: string) => /^tenants\/[^/]+\/chat-private\//.test(key);
+const bucketFor = (key: string) => (isPrivateKey(key) && privateBucketName ? privateBucketName : bucketName);
 
 // ── URL pública directa (R2 bucket público) ───────────────────────────────────
 // Usa R2_PUBLIC_URL (ej: https://pub-xxx.r2.dev  o dominio personalizado)
@@ -23,7 +31,7 @@ export async function generatePresignedUploadUrl(
   cloudPath: string
 ): Promise<{ uploadUrl: string; cloud_storage_path: string; publicUrl: string }> {
   const command = new PutObjectCommand({
-    Bucket: bucketName,
+    Bucket: bucketFor(cloudPath),
     Key: cloudPath,
     ContentType: contentType,
   });
@@ -51,7 +59,7 @@ export async function getFileUrl(
   }
 
   const command = new GetObjectCommand({
-    Bucket: bucketName,
+    Bucket: bucketFor(cloud_storage_path),
     Key: cloud_storage_path,
   });
 
@@ -69,7 +77,7 @@ export async function deleteFile(cloud_storage_path: string): Promise<void> {
   }
 
   const command = new DeleteObjectCommand({
-    Bucket: bucketName,
+    Bucket: bucketFor(cloud_storage_path),
     Key: cloud_storage_path,
   });
 

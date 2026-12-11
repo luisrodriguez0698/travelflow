@@ -8,17 +8,21 @@ import { MB } from './plans';
 // (asi tambien cuentan los archivos borrados).
 
 const s3 = createS3Client();
-const { bucketName } = getBucketConfig();
+const { bucketName, privateBucketName } = getBucketConfig();
+// Archivos normales y privados (chat): los dos cuentan en el espacio de la agencia
+const buckets = [bucketName, privateBucketName].filter(Boolean);
 
 /** Suma el tamaño real de todos los archivos de la agencia y lo guarda. */
 export async function recomputeTenantStorage(tenantId: string): Promise<number> {
   let total = 0;
-  let token: string | undefined;
-  do {
-    const page = await s3.send(new ListObjectsV2Command({ Bucket: bucketName, Prefix: `tenants/${tenantId}/`, ContinuationToken: token }));
-    for (const obj of page.Contents ?? []) total += obj.Size ?? 0;
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
+  for (const bucket of buckets) {
+    let token: string | undefined;
+    do {
+      const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: `tenants/${tenantId}/`, ContinuationToken: token }));
+      for (const obj of page.Contents ?? []) total += obj.Size ?? 0;
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+  }
   await prisma.tenant.update({ where: { id: tenantId }, data: { storageBytes: total, storageCheckedAt: new Date() } });
   return total;
 }
@@ -79,15 +83,17 @@ export async function deleteTenantFiles(tenantId: string): Promise<number> {
   // Nunca un prefijo vacio o raro: solo tenants/<id>/
   if (!bucketName || !/^[A-Za-z0-9_-]{8,}$/.test(tenantId)) return 0;
   let deleted = 0;
-  let token: string | undefined;
-  do {
-    const page = await s3.send(new ListObjectsV2Command({ Bucket: bucketName, Prefix: `tenants/${tenantId}/`, ContinuationToken: token }));
-    const keys = (page.Contents ?? []).map((o) => o.Key).filter((k): k is string => Boolean(k));
-    if (keys.length) {
-      await s3.send(new DeleteObjectsCommand({ Bucket: bucketName, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }));
-      deleted += keys.length;
-    }
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
+  for (const bucket of buckets) {
+    let token: string | undefined;
+    do {
+      const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: `tenants/${tenantId}/`, ContinuationToken: token }));
+      const keys = (page.Contents ?? []).map((o) => o.Key).filter((k): k is string => Boolean(k));
+      if (keys.length) {
+        await s3.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }));
+        deleted += keys.length;
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+  }
   return deleted;
 }

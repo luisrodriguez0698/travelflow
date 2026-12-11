@@ -82,6 +82,7 @@ model Tenant {
   fiscalProfile           FiscalProfile?
   digestSetting           DigestSetting?
   chatConversations       ChatConversation[]
+  chatReminders           ChatReminder[]
 
   @@map("tenants")
 }
@@ -1528,6 +1529,7 @@ model ChatMember {
   conversationId String
   userId         String
   lastReadAt     DateTime?
+  muted          Boolean   @default(false) // silenciada: sin avisos (salvo @menciones) ni globito
 
   conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
@@ -1551,12 +1553,17 @@ model ChatMessage {
   fileName       String?
   fileType       String?
   fileSize       Int?
+  editedAt       DateTime? // se edito (solo quien lo escribio, en los primeros 15 min)
+  deletedAt      DateTime? // se elimino: queda "Se eliminó este mensaje"
+  pinnedAt       DateTime? // fijado arriba de la conversacion (no se borra con la limpieza)
+  pinnedBy       String?
   createdAt      DateTime @default(now())
 
   conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   replyTo      ChatMessage?     @relation("ChatReply", fields: [replyToId], references: [id], onDelete: SetNull)
   replies      ChatMessage[]    @relation("ChatReply")
   reactions    ChatReaction[]
+  reminders    ChatReminder[]
 
   @@index([conversationId, createdAt])
   @@map("chat_messages")
@@ -1572,4 +1579,29 @@ model ChatReaction {
 
   @@id([messageId, userId, emoji])
   @@map("chat_reactions")
+}
+
+// Recordatorio creado desde un mensaje del chat: a la hora indicada le llega
+// aviso (campanita y push) a quien se le asigno.
+model ChatReminder {
+  id             String    @id @default(cuid())
+  tenantId       String
+  conversationId String?
+  messageId      String?
+  createdById    String
+  createdByName  String
+  assigneeId     String
+  text           String
+  dueAt          DateTime
+  notifiedAt     DateTime?
+  doneAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  message ChatMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([assigneeId, doneAt])
+  @@index([createdById, doneAt])
+  @@index([notifiedAt, dueAt])
+  @@map("chat_reminders")
 }

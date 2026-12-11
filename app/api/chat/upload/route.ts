@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { rateLimit } from '@/lib/rate-limit';
 import { chatErrorResponse, chatUser } from '@/lib/chat';
 import { CHAT_FILE_TYPES } from '@/lib/chat-shared';
-import { generatePresignedUploadUrl } from '@/lib/s3';
+import { PRIVATE_CHAT_DIR, generatePresignedUploadUrl, hasPrivateBucket } from '@/lib/s3';
 import { addTenantStorage, checkUploadAllowed } from '@/lib/storage-usage';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +33,9 @@ export async function POST(request: NextRequest) {
     if (!allowed.ok) return NextResponse.json({ error: allowed.error }, { status: 413 });
 
     const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80);
-    const key = `tenants/${user.tenantId}/chat/${randomUUID()}-${safeName}`;
+    // Con bucket privado configurado, el archivo no tiene ninguna direccion publica
+    const dir = hasPrivateBucket() ? PRIVATE_CHAT_DIR : 'chat';
+    const key = `tenants/${user.tenantId}/${dir}/${randomUUID()}-${safeName}`;
     const { uploadUrl } = await generatePresignedUploadUrl(fileName, contentType, key);
     await addTenantStorage(user.tenantId, size).catch(() => undefined);
     return NextResponse.json({ uploadUrl, key });

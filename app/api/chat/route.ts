@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const user = await chatUser();
-    if (new URL(request.url).searchParams.get('count')) return NextResponse.json({ unread: await unreadTotal(user) });
+    if (new URL(request.url).searchParams.get('count')) return NextResponse.json(await unreadTotal(user));
     return NextResponse.json(await listConversations(user));
   } catch (error) {
     const chatError = chatErrorResponse(error);

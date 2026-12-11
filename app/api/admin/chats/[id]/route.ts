@@ -18,7 +18,9 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     const before = beforeRaw ? new Date(beforeRaw) : null;
     const page = await messagesOf(conv.id, before && !Number.isNaN(before.getTime()) ? before : null);
     if (!before) await staffRead(conv);
-    return NextResponse.json({ ...page, resolved: !!conv.resolvedAt });
+    // Para las palomitas azules: hasta cuando leyo la persona de la agencia
+    const clientReadAt = conv.members.find((m) => m.userId === conv.ownerId)?.lastReadAt?.toISOString() ?? null;
+    return NextResponse.json({ ...page, resolved: !!conv.resolvedAt, clientReadAt });
   } catch (error) {
     return notFound(error) ?? platformErrorResponse(error, 'No se pudo cargar la conversación');
   }

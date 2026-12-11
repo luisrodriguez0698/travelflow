@@ -12,6 +12,9 @@ import { S3Client } from "@aws-sdk/client-s3";
 export function getBucketConfig() {
   return {
     bucketName: process.env.AWS_S3_BUCKET_NAME ?? "",
+    // Bucket SIN acceso publico para archivos privados (chat). Opcional: si no
+    // existe, se usa el bucket normal como antes.
+    privateBucketName: process.env.R2_PRIVATE_BUCKET_NAME?.trim() ?? "",
   };
 }
 

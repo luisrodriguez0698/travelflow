@@ -6,7 +6,7 @@ import { runDiscountEndings, runOnboardingNudges } from './account-jobs';
 import { refreshDemoIfStale } from './demo-jobs';
 import { runDigests } from './digest';
 import { runRetention } from './retention';
-import { runChatRetention } from './chat';
+import { runChatReminders, runChatRetention } from './chat';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -82,4 +82,8 @@ export function startScheduler() {
   globalForScheduler.travelflowScheduler = true;
   setTimeout(tick, 60 * 1000); // primer repaso 1 min despues de arrancar
   setInterval(tick, HOUR).unref?.();
+  // Recordatorios del chat: a la hora que se pidieron (revisa cada minuto)
+  setInterval(() => {
+    runChatReminders().catch((error) => console.error('Scheduler: chat reminders failed', error));
+  }, 60 * 1000).unref?.();
 }

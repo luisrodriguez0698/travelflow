@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { chatErrorResponse, chatUser, loadConversation, markRead, messagesOf } from '@/lib/chat';
+import { chatErrorResponse, chatUser, loadConversation, markRead, messagesOf, pinsOf } from '@/lib/chat';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,9 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         : conv.kind === 'SUPPORT'
           ? conv.staffReadAt?.toISOString() ?? null
           : null;
-    return NextResponse.json({ ...page, peerReadAt: peerRead, resolved: !!conv.resolvedAt });
+    const pins = before || conv.kind === 'SUPPORT' ? undefined : await pinsOf(conv.id);
+    const muted = !!conv.members.find((m) => m.userId === user.id)?.muted;
+    return NextResponse.json({ ...page, peerReadAt: peerRead, resolved: !!conv.resolvedAt, pins, muted });
   } catch (error) {
     const chatError = chatErrorResponse(error);
     if (chatError) return chatError;
