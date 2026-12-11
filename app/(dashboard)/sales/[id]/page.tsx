@@ -53,6 +53,7 @@ import {
   History as HistoryIcon,
   ArrowRight,
   Link2,
+  Ban,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import Link from 'next/link';
@@ -78,6 +79,7 @@ import { SaleSuppliers, useSaleSuppliers } from '@/components/sale-suppliers';
 import { whatsappUrl } from '@/lib/message-templates';
 import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
+import { SaleCancelDialog } from '@/components/sale-cancel-dialog';
 import { ItemPriceBlock, ItemPriceCells, ItemPriceHeads } from '@/components/item-price';
 import { PageSkeleton } from '@/components/skeletons';
 import { BackButton, useCrumbLabel } from '@/components/nav-trail';
@@ -225,6 +227,7 @@ export default function SaleDetailPage() {
 
   // Bank accounts
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState('');
 
   // Modal for payment
@@ -569,6 +572,12 @@ export default function SaleDetailPage() {
         </div>
         <div className="flex flex-wrap gap-2 sm:justify-end">
           <ClientLinkButton saleId={sale.id} />
+          {can('ventas', 'edit') && sale.status !== 'CANCELLED' && (
+            <Button variant="outline" className="text-red-600 hover:bg-red-500/10 hover:text-red-700" onClick={() => setCancelOpen(true)}>
+              <Ban className="mr-2 h-4 w-4" />
+              Cancelar
+            </Button>
+          )}
           {can('ventas', 'edit') && (
             <Button asChild variant="outline">
               <Link href={`/sales/${sale.id}/edit`}>
@@ -583,6 +592,8 @@ export default function SaleDetailPage() {
           </Button>
         </div>
       </div>
+
+      <SaleCancelDialog saleId={sale.id} open={cancelOpen} onOpenChange={setCancelOpen} accounts={bankAccounts} onCancelled={fetchSale} />
 
       {/* Relacionado: todo lo de esta venta a un clic */}
       <div data-tour="sale-related" className="flex flex-wrap items-center gap-2">

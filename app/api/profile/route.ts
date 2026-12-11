@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { rateLimit } from '@/lib/rate-limit';
 import { deleteFile } from '@/lib/s3';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
+import { issueEmailVerification } from '@/lib/email-verify';
 
 export const dynamic = 'force-dynamic';
 
@@ -141,8 +142,10 @@ export async function PATCH(request: NextRequest) {
       }
       await prisma.user.update({
         where: { id: user.id },
-        data: { email: body.email },
+        data: { email: body.email, emailVerifiedAt: null },
       });
+      // Correo nuevo: se pide confirmarlo (aviso no bloqueante)
+      void issueEmailVerification(user.id);
     } else {
       if (await bcrypt.compare(body.newPassword, user.password)) {
         return NextResponse.json(
@@ -156,6 +159,8 @@ export async function PATCH(request: NextRequest) {
           password: await bcrypt.hash(body.newPassword, 12),
           passwordResetToken: null,
           passwordResetExpires: null,
+          // Cierra las sesiones abiertas en otros equipos (y esta: vuelve a entrar con la nueva)
+          sessionVersion: { increment: 1 },
         },
       });
     }

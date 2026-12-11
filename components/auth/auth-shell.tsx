@@ -193,7 +193,7 @@ function ShowcasePanel({ mode }: { mode: Mode }) {
         <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 shadow-lg shadow-cyan-500/30">
           <Plane className="h-6 w-6" />
         </span>
-        <span className="text-2xl font-bold">TravelFlow</span>
+        <span className="text-2xl font-bold">NIIX</span>
       </Link>
 
       {/* Titulo y avisos */}

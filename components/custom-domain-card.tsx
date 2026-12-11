@@ -143,7 +143,7 @@ export function CustomDomainCard() {
           <p className="font-medium">¿Cómo conectarlo?</p>
           <ol className="list-decimal pl-5 space-y-1 text-muted-foreground">
             <li>Escribe tu dominio y guárdalo (por ejemplo, el que ya usas o uno nuevo).</li>
-            <li>Pide a soporte de TravelFlow que lo dé de alta en el servidor: te compartirá los registros DNS (CNAME).</li>
+            <li>Pide a soporte de NIIX que lo dé de alta en el servidor: te compartirá los registros DNS (CNAME).</li>
             <li>Agrega esos registros donde compraste tu dominio (GoDaddy, Hostinger, Namecheap…).</li>
             <li>Espera a que se propaguen (de minutos a unas horas) y da clic en <b>Verificar conexión</b>.</li>
           </ol>

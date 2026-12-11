@@ -183,7 +183,7 @@ export function PlansEditor() {
         <div>
           <h1 className="text-2xl font-bold">Planes</h1>
           <p className="text-sm text-muted-foreground">
-            Lo que vendes. Los planes activos y visibles salen en la página de TravelFlow y en el registro, en este orden.
+            Lo que vendes. Los planes activos y visibles salen en la página de NIIX y en el registro, en este orden.
           </p>
         </div>
         <Button onClick={() => open('new')}>

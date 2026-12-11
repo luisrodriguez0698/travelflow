@@ -47,7 +47,7 @@ function icsFile(event: InvitationEvent) {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//TravelFlow//Eventos//ES',
+    'PRODID:-//NIIX//Eventos//ES',
     'BEGIN:VEVENT',
     `UID:${event.id}@travelflow`,
     `DTSTAMP:${stamp(new Date())}`,

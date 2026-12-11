@@ -33,6 +33,7 @@ import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { PlanSummaryCard } from '@/components/billing/plan-summary-card';
 import { ExportDataCard } from '@/components/export-data-card';
+import { DigestSettingsCard } from '@/components/digest-settings-card';
 
 interface AgencySettings {
   id: string;
@@ -274,7 +275,7 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {/* Plan de TravelFlow: cual tiene, cuanto paga, proximo pago y recibos */}
+      {/* Plan de NIIX: cual tiene, cuanto paga, proximo pago y recibos */}
       <PlanSummaryCard />
 
       {/* Settings Form */}
@@ -457,6 +458,9 @@ export default function SettingsPage() {
 
       {/* Dominio propio: pagina web y links a clientes con la marca de la agencia */}
       <CustomDomainCard />
+
+      {/* Resumen semanal/mensual por correo */}
+      {can('configuracion', 'edit') && <DigestSettingsCard />}
 
       {/* Descargar clientes, ventas y abonos */}
       {can('configuracion', 'edit') && <ExportDataCard />}

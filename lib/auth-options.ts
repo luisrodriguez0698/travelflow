@@ -7,6 +7,7 @@ import { ALL_MODULES, resolvePermissionList, isProtectedRole } from './permissio
 import { rateLimit } from './rate-limit';
 import { accessState, asBadgeStyle, CORE_MODULES, filterPermissionsByPlan, PLAN_FEATURES, planModules, type SessionPlan } from './plans';
 import { checkSecondFactor } from './totp';
+import { sendBillingEmail } from './emails/billing-email';
 import { getPlatformSettings, isPlatformAdminEmail } from './platform-core';
 
 // Plan de la agencia: recorta los modulos del rol y dice si la cuenta esta bloqueada
@@ -74,6 +75,25 @@ function resolvePermissions(user: {
       : [];
 }
 
+/** Correo "entraron a tu cuenta del panel" (hora, navegador, IP). Nunca lanza error. */
+async function sendLoginAlert(email: string, userAgent?: string, ip?: string) {
+  const when = new Intl.DateTimeFormat('es-MX', { dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(new Date());
+  await sendBillingEmail({
+    to: email,
+    subject: 'Entraron a tu cuenta del panel de NIIX',
+    heading: 'Nuevo inicio de sesión en el panel',
+    paragraphs: [
+      `Fecha: ${when} (hora del centro de México).`,
+      `Navegador: ${(userAgent ?? 'desconocido').slice(0, 160)}`,
+      `IP: ${ip || 'desconocida'}`,
+      'Si fuiste tú, no tienes que hacer nada. Si no fuiste tú, entra a Mi cuenta en el panel, cambia tu contraseña y usa «Cerrar sesión en todos los equipos».',
+    ],
+    ctaLabel: 'Revisar mi cuenta',
+    ctaPath: '/login',
+    tone: 'warn',
+  });
+}
+
 /** Datos de la sesion al entrar (permisos del rol + lo que permite el plan). */
 async function sessionUserFor(user: Prisma.UserGetPayload<{ include: { tenant: true; roleRef: true } }>) {
   // Get permissions from role, fallback to all for legacy ADMIN users
@@ -92,6 +112,7 @@ async function sessionUserFor(user: Prisma.UserGetPayload<{ include: { tenant: t
     plan,
     demo: user.tenant.isDemo,
     platformOnly: user.tenant.isPlatform,
+    sv: user.sessionVersion,
   };
 }
 
@@ -104,7 +125,7 @@ export const authOptions: NextAuthOptions = {
         password: { label: 'Password', type: 'password' },
         code: { label: 'Code', type: 'text' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) {
           return null;
         }
@@ -156,6 +177,12 @@ export const authOptions: NextAuthOptions = {
           }
         }
 
+        // Alguien entro con una cuenta del panel de la plataforma: aviso por correo
+        if (isPlatformAdminEmail(user.email)) {
+          const headers = (req?.headers ?? {}) as Record<string, string | undefined>;
+          void sendLoginAlert(user.email, headers['user-agent'], headers['x-forwarded-for']?.split(',')[0]?.trim());
+        }
+
         return sessionUserFor(user);
       },
     }),
@@ -190,6 +217,7 @@ export const authOptions: NextAuthOptions = {
         token.platformAdmin = isPlatformAdminEmail(user.email);
         token.demo = (user as any).demo === true;
         token.platformOnly = (user as any).platformOnly === true;
+        token.sv = (user as any).sv ?? 0;
       } else if (token.id) {
         // Re-read permissions from the DB on every session check so role edits
         // take effect immediately instead of only after the next login.
@@ -197,7 +225,12 @@ export const authOptions: NextAuthOptions = {
           where: { id: token.id as string },
           include: { roleRef: true },
         });
-        if (!dbUser || dbUser.deletedAt || !dbUser.isActive) {
+        if (dbUser && dbUser.sessionVersion !== ((token.sv as number | undefined) ?? 0)) {
+          // Cambio de contraseña o "cerrar sesion en todos lados": esta sesion ya no vale
+          token.revoked = true;
+          token.permissions = [];
+          delete token.tenantId;
+        } else if (!dbUser || dbUser.deletedAt || !dbUser.isActive) {
           // Desactivado o eliminado: se invalida la sesion sin esperar a que expire
           token.disabled = true;
           token.permissions = [];
@@ -235,6 +268,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).platformAdmin = token.platformAdmin === true;
         (session.user as any).demo = token.demo === true;
         (session.user as any).platformOnly = token.platformOnly === true;
+        (session.user as any).revoked = token.revoked === true;
       }
       return session;
     },

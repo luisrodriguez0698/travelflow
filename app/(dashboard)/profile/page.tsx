@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { useSession } from 'next-auth/react';
+import { signOut, useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,7 @@ import { PushNotificationsToggle } from '@/components/push-notifications-toggle'
 import { NotificationSoundToggle } from '@/components/notification-sound-toggle';
 import { WhatsAppModeToggle } from '@/components/whatsapp-mode-toggle';
 import { TwoFactorCard } from '@/components/two-factor-card';
+import { CalendarFeedCard } from '@/components/calendar-feed-card';
 
 interface Profile {
   id: string;
@@ -206,9 +207,13 @@ export default function ProfilePage() {
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
       },
-      'Contraseña actualizada'
+      'Contraseña actualizada. Vuelve a entrar con la nueva.'
     );
-    if (ok) setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    if (ok) {
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      // Cambiar la contraseña cierra todas las sesiones (tambien esta)
+      setTimeout(() => signOut({ callbackUrl: '/login?changed=1' }), 1200);
+    }
   };
 
   if (loading) {
@@ -473,6 +478,29 @@ export default function ProfilePage() {
 
       {/* Verificacion en dos pasos (app de codigos) */}
       <TwoFactorCard />
+
+      {/* Calendario personal para Google Calendar / iPhone */}
+      <CalendarFeedCard />
+
+      {/* Cerrar todas las sesiones abiertas */}
+      <Card className="p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-semibold">Sesiones abiertas</h2>
+            <p className="text-sm text-muted-foreground">¿Entraste en una computadora que no es tuya o perdiste tu celular? Cierra tu sesión en todos los equipos de una vez.</p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              const res = await fetch('/api/profile/sessions', { method: 'POST' });
+              if (!res.ok) return toast.error('No se pudo cerrar las sesiones');
+              signOut({ callbackUrl: '/login?changed=1' });
+            }}
+          >
+            Cerrar sesión en todos los equipos
+          </Button>
+        </div>
+      </Card>
 
       {/* Preferencias de este dispositivo: disponibles para todos los usuarios */}
       <Card data-tour="profile-app" className="p-6">

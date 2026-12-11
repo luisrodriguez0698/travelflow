@@ -49,7 +49,7 @@ export function Navbar() {
             <Menu className="h-5 w-5" />
           </Button>
           <h2 className="text-base sm:text-lg lg:text-xl font-semibold text-foreground truncate">
-            {(session?.user as any)?.tenantName || 'TravelFlow'}
+            {(session?.user as any)?.tenantName || 'NIIX'}
           </h2>
         </div>
 
@@ -120,7 +120,7 @@ export function Navbar() {
                   </Link>
                 </DropdownMenuItem>
               )}
-              {/* Solo el dueño de TravelFlow (PLATFORM_ADMINS) */}
+              {/* Solo el dueño de NIIX (PLATFORM_ADMINS) */}
               {(session?.user as any)?.platformAdmin && (
                 <DropdownMenuItem asChild className="cursor-pointer">
                   <Link href="/admin">

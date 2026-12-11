@@ -113,7 +113,7 @@ export function UpdateBanner() {
               <Sparkles className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">Hay una nueva versión de TravelFlow</p>
+              <p className="text-sm font-semibold">Hay una nueva versión de NIIX</p>
               <p className="text-xs text-muted-foreground">Actualiza para ver las mejoras. Si estás capturando algo, guárdalo primero.</p>
               <div className="mt-2 flex gap-2">
                 <Button size="sm" variant="gradient" onClick={update} disabled={reloading}>
@@ -204,7 +204,7 @@ export function WhatsNew() {
               <Sparkles className="h-3.5 w-3.5" /> Novedades · {date}
             </p>
             <DialogTitle className="text-xl text-white">{release.title}</DialogTitle>
-            <DialogDescription className="text-white/85">Esto es lo nuevo en TravelFlow.</DialogDescription>
+            <DialogDescription className="text-white/85">Esto es lo nuevo en NIIX.</DialogDescription>
           </DialogHeader>
         </div>
         <ul className="space-y-3">

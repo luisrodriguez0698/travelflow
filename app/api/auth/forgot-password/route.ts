@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
           <div style="display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; background: linear-gradient(135deg, #3b82f6, #06b6d4); border-radius: 16px; margin-bottom: 12px;">
             <span style="font-size: 28px;">✈️</span>
           </div>
-          <h1 style="font-size: 22px; font-weight: 700; color: #111827; margin: 0;">TravelFlow</h1>
+          <h1 style="font-size: 22px; font-weight: 700; color: #111827; margin: 0;">NIIX</h1>
         </div>
         <h2 style="font-size: 18px; color: #111827; margin-bottom: 8px;">Restablecer contraseña</h2>
         <p style="color: #6b7280; font-size: 14px; margin-bottom: 24px;">
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
         </p>
         <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
         <p style="color: #d1d5db; font-size: 11px; text-align: center;">
-          TravelFlow — Sistema de gestión para agencias de viajes
+          NIIX — Gestión inteligente para agencias de viajes
         </p>
       </div>
     `;
@@ -84,10 +84,10 @@ export async function POST(request: NextRequest) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          subject: 'Restablecer contraseña — TravelFlow',
+          subject: 'Restablecer contraseña — NIIX',
           htmlContent,
           to: [{ email: user.email, name: user.name || user.email }],
-          sender: { name: 'TravelFlow', email: process.env.BREVO_SENDER_EMAIL || '' },
+          sender: { name: 'NIIX', email: process.env.BREVO_SENDER_EMAIL || '' },
         }),
       });
 

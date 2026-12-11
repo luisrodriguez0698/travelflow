@@ -1,6 +1,6 @@
 import { prisma } from './prisma';
 
-// Planes que ve el publico (pagina de TravelFlow y registro). Sin datos internos.
+// Planes que ve el publico (pagina de NIIX y registro). Sin datos internos.
 
 export const publicPlanSelect = {
   id: true,

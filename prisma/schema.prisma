@@ -1,4 +1,4 @@
-// TravelFlow - Multi-tenant SaaS for Travel Agencies
+// NIIX - Multi-tenant SaaS for Travel Agencies
 // Prisma Schema
 
 generator client {
@@ -75,6 +75,7 @@ model Tenant {
   subscription            Subscription?
   subscriptionPayments    SubscriptionPayment[]
   fiscalProfile           FiscalProfile?
+  digestSetting           DigestSetting?
 
   @@map("tenants")
 }
@@ -107,6 +108,17 @@ model User {
   totpSecret        String?
   totpEnabledAt     DateTime?
   totpRecoveryCodes String[]  @default([])
+
+  // Sube al cambiar la contraseña o "cerrar sesion en todos lados": las sesiones
+  // abiertas con un numero anterior se cierran solas.
+  sessionVersion Int @default(0)
+
+  // Confirmacion del correo (solo cuentas nuevas; null = no hay nada pendiente)
+  emailVerifyToken String?   @unique // hash del token del correo
+  emailVerifiedAt  DateTime?
+
+  // Link privado del calendario (Google Calendar / iPhone) con sus salidas y cobros
+  calendarToken String? @unique
 
   // Relations
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1271,9 +1283,9 @@ model AppRelease {
 }
 
 
-// ========== PLATAFORMA (dueño de TravelFlow, /admin) ==========
+// ========== PLATAFORMA (dueño de NIIX, /admin) ==========
 
-// Paquetes que TravelFlow vende a las agencias. Se editan en /admin/planes.
+// Paquetes que NIIX vende a las agencias. Se editan en /admin/planes.
 model Plan {
   id              String   @id @default(cuid())
   name            String
@@ -1288,7 +1300,7 @@ model Plan {
   maxFileMb       Int?
   features        String[] // lista para la tarjeta de precios
   isActive        Boolean  @default(true) // se puede elegir al registrarse
-  isPublic        Boolean  @default(true) // se muestra en la pagina de TravelFlow
+  isPublic        Boolean  @default(true) // se muestra en la pagina de NIIX
   highlighted     Boolean  @default(false) // tarjeta destacada
   badge           String? // p. ej. "Más popular"
   badgeStyle      String   @default("slate") // insignia en el sistema: slate | blue | violet | gold (con corona)
@@ -1372,7 +1384,7 @@ model PlatformSetting {
   manualEnabled        Boolean  @default(true) // pago por transferencia
   graceDays            Int      @default(5) // dias de tolerancia tras el vencimiento
   transferInstructions String?  @db.Text
-  showPricing          Boolean  @default(true) // seccion de precios en la pagina de TravelFlow
+  showPricing          Boolean  @default(true) // seccion de precios en la pagina de NIIX
   termsText            String?  @db.Text // terminos y condiciones (vacio = texto base)
   privacyText          String?  @db.Text // aviso de privacidad (vacio = texto base)
   // Aviso para todas las agencias (p. ej. mantenimiento). Vacio = sin aviso.
@@ -1400,6 +1412,24 @@ model PlatformAuditLog {
 }
 
 // Recordatorios de la suscripcion ya enviados (evita repetirlos)
+// Resumen por correo de la agencia (semanal y/o mensual). Lo configura quien
+// administra; cada quien recibe solo lo que su rol le deja ver.
+model DigestSetting {
+  id           String   @id @default(cuid())
+  tenantId     String   @unique
+  enabled      Boolean  @default(false)
+  weekly       Boolean  @default(true)
+  monthly      Boolean  @default(false)
+  sections     String[] @default([])
+  audience     String   @default("ADMINS") // ADMINS, ALL, CUSTOM
+  recipientIds String[] @default([])
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("digest_settings")
+}
+
 model SubscriptionReminder {
   id       String   @id @default(cuid())
   tenantId String

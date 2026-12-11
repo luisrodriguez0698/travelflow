@@ -3,26 +3,39 @@
 import { useState } from 'react';
 import { Loader2, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/lib/toast';
 import type { Announcement, AnnouncementLevel } from '@/lib/announcement';
 import { AnnouncementBar } from '@/components/announcement-banner';
 
-/** "2026-12-10T22:00" en hora local para <input type="datetime-local"> */
-const toLocalInput = (iso: string | null) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+// Horas para quitar el aviso, cada 30 minutos ("23:30" -> "11:30 p. m.")
+const pad = (n: number) => String(n).padStart(2, '0');
+const TIMES = Array.from({ length: 48 }, (_, i) => {
+  const h = Math.floor(i / 2);
+  const m = i % 2 ? 30 : 0;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return { value: `${pad(h)}:${pad(m)}`, label: `${h12}:${pad(m)} ${h < 12 ? 'a. m.' : 'p. m.'}` };
+});
+
+/** Fecha (dia) + hora local -> ISO */
+function combine(day: Date | null, time: string): string | null {
+  if (!day) return null;
+  const [h, m] = time.split(':').map(Number);
+  const d = new Date(day);
+  d.setHours(h, m, 0, 0);
+  return d.toISOString();
+}
 
 /** Aviso que ven todas las agencias arriba del sistema (mantenimiento, novedades). */
 export function AnnouncementForm({ initial }: { initial: Announcement | null }) {
   const [text, setText] = useState(initial?.text ?? '');
   const [level, setLevel] = useState<AnnouncementLevel>(initial?.level ?? 'info');
-  const [endsAt, setEndsAt] = useState(toLocalInput(initial?.endsAt ?? null));
+  const initialEnd = initial?.endsAt ? new Date(initial.endsAt) : null;
+  const [endDay, setEndDay] = useState<Date | null>(initialEnd);
+  const [endTime, setEndTime] = useState(initialEnd ? `${pad(initialEnd.getHours())}:${initialEnd.getMinutes() >= 30 ? '30' : '00'}` : '23:30');
   const [live, setLive] = useState(Boolean(initial));
   const [saving, setSaving] = useState(false);
 
@@ -32,7 +45,7 @@ export function AnnouncementForm({ initial }: { initial: Announcement | null }) 
       const res = await fetch('/api/admin/announcement', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: clear ? null : text.trim() || null, level, endsAt: !clear && endsAt ? new Date(endsAt).toISOString() : null }),
+        body: JSON.stringify({ text: clear ? null : text.trim() || null, level, endsAt: clear ? null : combine(endDay, endTime) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
@@ -71,7 +84,28 @@ export function AnnouncementForm({ initial }: { initial: Announcement | null }) 
           </div>
           <div className="space-y-1.5">
             <Label>Se quita solo el (opcional)</Label>
-            <Input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+            <div className="flex gap-2">
+              <div className="min-w-0 flex-1">
+                <DatePicker value={endDay} onChange={(d) => setEndDay(d ?? null)} placeholder="Sin fecha" minDate={new Date(new Date().setHours(0, 0, 0, 0))} />
+              </div>
+              <Select value={endTime} onValueChange={setEndTime} disabled={!endDay}>
+                <SelectTrigger className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-64">
+                  {TIMES.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {endDay && (
+              <button type="button" onClick={() => setEndDay(null)} className="text-xs text-muted-foreground hover:text-foreground">
+                Quitar fecha (que no se quite solo)
+              </button>
+            )}
           </div>
         </div>
         {text.trim() && (

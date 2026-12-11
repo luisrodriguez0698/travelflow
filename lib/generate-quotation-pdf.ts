@@ -229,7 +229,7 @@ export async function generateQuotationPdf(quotation: QuotationData) {
   }
 
   // ─── HEADER: Logo left + Agency info right ───
-  const agencyName = quotation.tenant?.name || 'TravelFlow';
+  const agencyName = quotation.tenant?.name || 'NIIX';
   const logoMaxWidth = 28;
   const logoMaxHeight = 22;
 

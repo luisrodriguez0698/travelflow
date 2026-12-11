@@ -8,6 +8,7 @@ import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
 import { notifyPlatformAdmins } from '@/lib/billing-notify';
 import { sendWelcomeEmail } from '@/lib/account-jobs';
+import { issueEmailVerification } from '@/lib/email-verify';
 import { addMonths, discountText, findValidOffer, type ValidOffer } from '@/lib/offers';
 
 const signupSchema = z.object({
@@ -160,6 +161,7 @@ export async function POST(request: NextRequest) {
     });
 
     void sendWelcomeEmail(email, agencyName);
+    void issueEmailVerification(result.user.id);
 
     // Aviso al dueño de la plataforma
     void notifyPlatformAdmins({

@@ -540,13 +540,13 @@ export async function GET(
         <div class="header-content">
           <img src="${logoUrl}" alt="Logo" class="header-logo" />
           <div class="header-info">
-            <div class="logo-text">${booking.tenant?.name || 'TravelFlow'}</div>
+            <div class="logo-text">${booking.tenant?.name || 'NIIX'}</div>
             ${booking.tenant?.phone ? `<div class="agency-contact">Tel: ${booking.tenant.phone}</div>` : ''}
             ${booking.tenant?.email ? `<div class="agency-contact">${booking.tenant.email}</div>` : ''}
           </div>
         </div>
         ` : `
-        <div class="logo-text">${booking.tenant?.name || 'TravelFlow'}</div>
+        <div class="logo-text">${booking.tenant?.name || 'NIIX'}</div>
         ${booking.tenant?.phone ? `<div class="agency-contact">Tel: ${booking.tenant.phone}</div>` : ''}
         ${booking.tenant?.email ? `<div class="agency-contact">${booking.tenant.email}</div>` : ''}
         `}

@@ -29,7 +29,7 @@ export async function announceLatestRelease() {
     await notifyUsers({
       tenantId: t.id,
       userIds: t.users.map((u) => u.id),
-      actorName: 'TravelFlow',
+      actorName: 'NIIX',
       type: 'UPDATE',
       title: `✨ Novedades: ${release.title}`,
       body: release.summary,

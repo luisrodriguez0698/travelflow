@@ -61,7 +61,7 @@ const TRACKED: Record<string, TrackConfig> = {
   Role: { entity: () => 'roles' },
   User: {
     entity: () => 'users',
-    ignore: ['passwordResetToken', 'passwordResetExpires', 'role', 'totpSecret', 'totpRecoveryCodes'],
+    ignore: ['passwordResetToken', 'passwordResetExpires', 'role', 'totpSecret', 'totpRecoveryCodes', 'calendarToken', 'emailVerifyToken', 'sessionVersion'],
     mask: ['password'],
   },
 };

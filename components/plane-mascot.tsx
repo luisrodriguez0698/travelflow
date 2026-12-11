@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 
 /**
- * "Pilo", la mascota de TravelFlow: un avioncito con la marca (azul-cyan).
+ * "Pilo", la mascota de NIIX: un avioncito con la marca (azul-cyan).
  * mood: idle (flota), wave (agita el ala para saludar), happy (salta contento).
  */
 export function PlaneMascot({

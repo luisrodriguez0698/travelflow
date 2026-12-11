@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { PageSkeleton } from '@/components/skeletons';
 import { BackButton, useCrumbLabel } from '@/components/nav-trail';
 import { EntityIcon } from '@/components/entity-link';
+import { ClientPrivacyCard } from '@/components/clients/client-privacy-card';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -301,6 +302,8 @@ export default function EditClientPage() {
           </div>
         </form>
       </Card>
+
+      {clientName && <ClientPrivacyCard clientId={clientId} clientName={clientName} onErased={fetchClient} />}
     </div>
   );
 }

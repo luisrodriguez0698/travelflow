@@ -38,14 +38,14 @@ export async function ensureStripeProduct(plan: Plan): Promise<string> {
     try {
       const p = await stripe.products.retrieve(plan.stripeProductId);
       if (!p.deleted) {
-        if (p.name !== `TravelFlow ${plan.name}`) await stripe.products.update(p.id, { name: `TravelFlow ${plan.name}` });
+        if (p.name !== `NIIX ${plan.name}`) await stripe.products.update(p.id, { name: `NIIX ${plan.name}` });
         return p.id;
       }
     } catch {
       /* borrado en Stripe o de otra cuenta: se crea otro */
     }
   }
-  const product = await stripe.products.create({ name: `TravelFlow ${plan.name}`, metadata: { planId: plan.id } });
+  const product = await stripe.products.create({ name: `NIIX ${plan.name}`, metadata: { planId: plan.id } });
   await prisma.plan.update({ where: { id: plan.id }, data: { stripeProductId: product.id } });
   return product.id;
 }
@@ -310,7 +310,7 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
           const tenant = await prisma.tenant.findUnique({ where: { id: local.tenantId }, select: { name: true } });
           await notifyTenantAdmins(local.tenantId, {
             title: '✅ Recibimos tu pago',
-            body: `Pago de ${amount} de tu plan de TravelFlow. ¡Gracias!`,
+            body: `Pago de ${amount} de tu plan de NIIX. ¡Gracias!`,
             url: `/cuenta/recibo/${saved.id}`,
           });
           await notifyPlatformAdmins({ title: '💳 Pago recibido', body: `${tenant?.name ?? 'Una agencia'} pagó ${amount} con tarjeta.`, url: `/admin/agencias/${local.tenantId}` });
@@ -331,7 +331,7 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
           title: '⚠️ No se pudo cobrar tu plan',
           body: 'Stripe no pudo cobrar a tu tarjeta. Actualízala para no perder el acceso.',
           email: {
-            subject: 'No se pudo cobrar tu plan de TravelFlow',
+            subject: 'No se pudo cobrar tu plan de NIIX',
             heading: 'No se pudo cobrar tu plan',
             paragraphs: [`Hola, ${local.tenant.name}. El cobro de tu plan con tarjeta no pasó.`, 'Actualiza tu tarjeta para no perder el acceso. Stripe reintentará el cobro.'],
             ctaLabel: 'Actualizar tarjeta',

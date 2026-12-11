@@ -44,7 +44,7 @@ export function CtaSection() {
           </h2>
 
           <p className="mt-6 text-lg sm:text-xl text-white/80 max-w-2xl mx-auto">
-            Únete a cientos de agencias que ya optimizaron su operación con TravelFlow.
+            Únete a cientos de agencias que ya optimizaron su operación con NIIX.
             Empieza en minutos, sin instalar nada y sin tarjeta para registrarte.
           </p>
 

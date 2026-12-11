@@ -3,7 +3,7 @@ import { getLegalText, LEGAL_TITLES } from '@/lib/legal';
 import { LegalDocument } from '@/components/legal-document';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: `${LEGAL_TITLES.privacy} · TravelFlow` };
+export const metadata: Metadata = { title: `${LEGAL_TITLES.privacy} · NIIX` };
 
 export default async function Page() {
   const { text, updatedAt } = await getLegalText('privacy');

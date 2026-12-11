@@ -53,7 +53,7 @@ export async function sendInvite(rawEmail: string, roleId: string): Promise<Invi
         success: false,
         error: existingUser.tenantId === tenantId
           ? 'Este correo ya es usuario de tu agencia'
-          : 'Este correo ya tiene una cuenta en TravelFlow con otra agencia',
+          : 'Este correo ya tiene una cuenta en NIIX con otra agencia',
       };
     }
 

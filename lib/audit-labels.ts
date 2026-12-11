@@ -65,6 +65,7 @@ export function actionTitle(action: string, entity: string): string {
   const noun = e ? `${e.gender === 'f' ? 'la' : 'el'} ${e.singular}` : 'el registro';
   if (action === 'CREATE') return `Creó ${noun}`;
   if (action === 'DELETE') return `Eliminó ${noun}`;
+  if (action === 'EXPORT') return `Descargó los datos de ${noun}`;
   return `Modificó ${noun}`;
 }
 

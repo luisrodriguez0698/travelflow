@@ -30,8 +30,8 @@ export interface PlatformAdmin {
 /** Sesion del dueño de la plataforma o null. */
 export async function getPlatformAdmin(): Promise<PlatformAdmin | null> {
   const session = await getServerSession(authOptions);
-  const user = session?.user as { email?: string | null; name?: string | null; disabled?: boolean } | undefined;
-  if (!user?.email || user.disabled) return null;
+  const user = session?.user as { email?: string | null; name?: string | null; disabled?: boolean; revoked?: boolean } | undefined;
+  if (!user?.email || user.disabled || user.revoked) return null;
   if (!isPlatformAdminEmail(user.email)) return null;
   const db = await prisma.user.findFirst({
     where: { email: { equals: user.email, mode: 'insensitive' }, deletedAt: null },

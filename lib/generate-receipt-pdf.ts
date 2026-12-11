@@ -236,7 +236,7 @@ export async function generateReceiptPdf(sale: SaleData) {
   }
 
   // ─── HEADER: Logo left + Agency info right ───
-  const agencyName = sale.tenant?.name || 'TravelFlow';
+  const agencyName = sale.tenant?.name || 'NIIX';
   const logoMaxWidth = 28;
   const logoMaxHeight = 22;
 

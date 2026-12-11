@@ -489,7 +489,7 @@ export function EntreNubesTemplate({ tenant }: { tenant: TenantLandingData }) {
     }
   }, [quoteFechaIn, quoteFechaOut]);
 
-  // ── Cotizar: primero nombre y WhatsApp (queda como prospecto en TravelFlow), luego WhatsApp ──
+  // ── Cotizar: primero nombre y WhatsApp (queda como prospecto en NIIX), luego WhatsApp ──
   const [contactOpen, setContactOpen] = useState(false);
   const [leadName, setLeadName] = useState('');
   const [leadPhone, setLeadPhone] = useState('');

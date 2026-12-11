@@ -159,7 +159,7 @@ export async function GET(request: NextRequest) {
       return new NextResponse(Buffer.from(zip), {
         headers: {
           'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="travelflow-respaldo-${today}.zip"`,
+          'Content-Disposition': `attachment; filename="niix-respaldo-${today}.zip"`,
           'Cache-Control': 'no-store',
         },
       });
@@ -173,7 +173,7 @@ export async function GET(request: NextRequest) {
     return new NextResponse(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="travelflow-${tipo}-${today}.csv"`,
+        'Content-Disposition': `attachment; filename="niix-${tipo}-${today}.csv"`,
         'Cache-Control': 'no-store',
       },
     });

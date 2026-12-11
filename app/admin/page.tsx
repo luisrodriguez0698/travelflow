@@ -82,7 +82,7 @@ export default async function AdminHome() {
             <h1 className="mt-1 text-2xl font-bold sm:text-3xl">
               {greeting()}, {firstName} 👋
             </h1>
-            <p className="mt-1 text-sm text-indigo-100/80">Así va TravelFlow hoy.</p>
+            <p className="mt-1 text-sm text-indigo-100/80">Así va NIIX hoy.</p>
           </div>
           <div className="text-right">
             <p className="text-xs uppercase tracking-wider text-indigo-200">Ingreso mensual estimado</p>

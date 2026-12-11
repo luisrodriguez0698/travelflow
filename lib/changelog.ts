@@ -1,4 +1,4 @@
-// Novedades de TravelFlow (sin dependencias de servidor: se usa en API y en UI).
+// Novedades de NIIX (sin dependencias de servidor: se usa en API y en UI).
 //
 // Para anunciar una version nueva, agrega una entrada AL INICIO de RELEASES con
 // un `id` nuevo. Al publicar:

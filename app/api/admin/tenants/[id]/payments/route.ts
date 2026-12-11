@@ -110,7 +110,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         body: `Ya está la factura de tu pago de ${formatMoney(payment.amount, payment.currency)} (folio ${invoiceFolio}).`,
         url: '/cuenta',
         email: {
-          subject: 'Tu factura de TravelFlow',
+          subject: 'Tu factura de NIIX',
           heading: 'Tu factura está lista',
           paragraphs: [`Emitimos la factura de tu pago de ${formatMoney(payment.amount, payment.currency)}, folio ${invoiceFolio}.`, 'La puedes descargar desde «Mi plan».'],
           ctaLabel: 'Ver mi factura',

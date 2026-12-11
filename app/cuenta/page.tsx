@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import type { Metadata } from 'next';
-import { ArrowUpRight, CheckCircle2, Clock, CreditCard, Crown, FileCheck2, Gift, Landmark, Lock, Plane } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Clock, CreditCard, Crown, Download, FileCheck2, Gift, Landmark, Lock, Plane } from 'lucide-react';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { can } from '@/lib/permissions';
@@ -15,18 +15,20 @@ import { ALL_MODULES } from '@/lib/permissions';
 import { fmtDate } from '@/components/admin/ui';
 import { PayButton, EnterButton, SignOutButton } from '@/components/billing/account-actions';
 import { cn } from '@/lib/utils';
+import { scheduledDeletion } from '@/lib/retention';
 
 // "Mi plan": lo unico que ve una agencia con la cuenta bloqueada (pausada, prueba
 // terminada, sin pago). Tambien se llega desde el menu de usuario.
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Mi plan · TravelFlow' };
+export const metadata: Metadata = { title: 'Mi plan · NIIX' };
 
 export default async function AccountPage({ searchParams }: { searchParams: { pago?: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as { tenantId?: string; permissions?: string[]; disabled?: boolean; accountBlocked?: string | null } | undefined;
   if (!user?.tenantId) redirect('/login?callbackUrl=/cuenta');
   if (user.disabled) redirect('/login?disabled=1');
+  if ((user as { revoked?: boolean }).revoked) redirect('/login?expired=1');
 
   const [tenant, settings] = await Promise.all([
     prisma.tenant.findUnique({
@@ -52,6 +54,7 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
   const modules = plan ? new Set<string>([...CORE_MODULES, ...(planModules(sub) ?? [])]) : new Set<string>([...ALL_MODULES, ...PLAN_FEATURES]);
   const paidOk = searchParams.pago === 'ok';
   const discount = sub ? activeDiscount(sub) : null;
+  const deleteAt = state.blocked === 'canceled' && sub?.canceledAt ? await scheduledDeletion(user.tenantId, sub.canceledAt) : null;
   const wantsInvoice = isAdmin && Boolean(await prisma.fiscalProfile.findUnique({ where: { tenantId: user.tenantId }, select: { id: true } }));
 
   return (
@@ -62,7 +65,7 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white">
               <Plane className="h-5 w-5" />
             </span>
-            TravelFlow
+            NIIX
           </Link>
           <SignOutButton />
         </div>
@@ -88,6 +91,11 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
               <div className="text-sm text-red-900 dark:text-red-100">
                 <p className="text-base font-semibold">{BLOCK_MESSAGES[state.blocked]}</p>
                 {sub?.pauseReason && <p className="mt-1">Motivo: {sub.pauseReason}</p>}
+                {deleteAt ? (
+                  <p className="mt-1">
+                    Tus datos se guardan hasta el <b>{fmtDate(deleteAt)}</b>; después se borran para siempre. Escríbenos si quieres reactivarla.
+                  </p>
+                ) : (
                 <p className="mt-1">
                   Tus datos están guardados y no se pierde nada.{' '}
                   {state.blocked === 'paused' || state.blocked === 'canceled'
@@ -96,6 +104,15 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
                       ? 'En cuanto se registre tu pago podrás volver a entrar.'
                       : 'Pide a quien administra tu agencia que haga el pago.'}
                 </p>
+                )}
+                {deleteAt && isAdmin && (
+                  <a
+                    href="/api/account/export?tipo=respaldo"
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700"
+                  >
+                    <Download className="h-4 w-4" /> Descargar mi respaldo
+                  </a>
+                )}
               </div>
             </div>
           </div>

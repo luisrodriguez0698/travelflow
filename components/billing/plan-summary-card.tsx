@@ -57,7 +57,7 @@ export function PlanSummaryCard() {
         <div className="pointer-events-none absolute -bottom-20 left-1/3 h-40 w-40 rounded-full bg-amber-400/15 blur-3xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-white/60">Tu plan de TravelFlow</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-white/60">Tu plan de NIIX</p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h2 className="text-2xl font-bold">{data.planName ?? 'Fundador'}</h2>
               {data.planName && <PlanBadge name={data.planName} badgeStyle={data.badgeStyle} />}

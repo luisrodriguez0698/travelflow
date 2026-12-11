@@ -40,7 +40,7 @@ function buildHtml(e: BillingEmail): string {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;">
         <tr><td style="height:6px;background:${color};"></td></tr>
         <tr><td style="padding:28px 32px 8px;">
-          <p style="margin:0 0 18px;font-size:18px;font-weight:700;color:#0f172a;">✈️ TravelFlow</p>
+          <p style="margin:0 0 18px;font-size:18px;font-weight:700;color:#0f172a;">✈️ NIIX</p>
           <h1 style="margin:0 0 16px;font-size:21px;line-height:1.3;color:#0f172a;">${escapeHtml(e.heading)}</h1>
           ${body}
         </td></tr>
@@ -48,7 +48,7 @@ function buildHtml(e: BillingEmail): string {
           <a href="${link}" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px;">${escapeHtml(e.ctaLabel)}</a>
         </td></tr>
       </table>
-      <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">Recibes este correo porque tu agencia usa TravelFlow.</p>
+      <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">Recibes este correo porque tu agencia usa NIIX.</p>
     </td></tr>
   </table>
 </body></html>`;
@@ -65,7 +65,7 @@ export async function sendBillingEmail(e: BillingEmail): Promise<void> {
         subject: e.subject,
         htmlContent: buildHtml(e),
         to: [{ email: e.to }],
-        sender: { name: 'TravelFlow', email: process.env.BREVO_SENDER_EMAIL || '' },
+        sender: { name: 'NIIX', email: process.env.BREVO_SENDER_EMAIL || '' },
       }),
     });
     if (!res.ok) console.error('Brevo billing email error:', await res.text());

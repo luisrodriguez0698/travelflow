@@ -12,7 +12,7 @@ import { PlanBadge } from '@/components/billing/plan-badge';
 import { UpgradeRequestButton } from '@/components/billing/upgrade-request-button';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Mejora tu plan · TravelFlow' };
+export const metadata = { title: 'Mejora tu plan · NIIX' };
 
 // Que se gana en cada seccion (texto para convencer, corto)
 const PITCH: Record<string, string> = {

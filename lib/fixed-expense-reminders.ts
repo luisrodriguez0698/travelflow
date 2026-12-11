@@ -7,7 +7,7 @@ import { daysUntil, EXPENSE_CATEGORIES, type ExpenseCategory } from './fixed-exp
 // Es idempotente: se puede ejecutar cada hora sin repetir avisos.
 
 const OVERDUE_RENOTIFY_MS = 3 * 86_400_000;
-const SYSTEM_ACTOR = { id: 'system', name: 'TravelFlow' };
+const SYSTEM_ACTOR = { id: 'system', name: 'NIIX' };
 
 type Stage = 'BEFORE' | 'DUE' | 'OVERDUE';
 

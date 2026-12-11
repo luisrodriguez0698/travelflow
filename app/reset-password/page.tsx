@@ -75,7 +75,7 @@ function ResetPasswordForm() {
             <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-2xl flex items-center justify-center mb-4">
               <Plane className="w-8 h-8 text-white" />
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">TravelFlow</h1>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">NIIX</h1>
             <p className="text-gray-600 dark:text-gray-400 text-sm mt-1">
               {success ? 'Contraseña restablecida' : 'Nueva contraseña'}
             </p>

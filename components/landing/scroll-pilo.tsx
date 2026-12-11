@@ -6,7 +6,7 @@ import { PlaneMascot } from '@/components/plane-mascot';
 
 /** Lo que Pilo comenta en cada seccion de la pagina. */
 const LINES: { id: string; text: string }[] = [
-  { id: 'inicio', text: '¡Hola! Soy Pilo ✈️ Te enseño TravelFlow' },
+  { id: 'inicio', text: '¡Hola! Soy Pilo ✈️ Te enseño NIIX' },
   { id: 'servicios', text: 'Todo tu negocio en un solo lugar 🧳' },
   { id: 'tu-cliente', text: 'Así ve tu cliente su viaje 😍' },
   { id: 'avisos', text: 'Te aviso de todo, al instante 🔔' },

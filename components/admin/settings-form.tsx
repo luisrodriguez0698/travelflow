@@ -58,7 +58,7 @@ export function SettingsForm({ initial, stripe, webhookPath }: { initial: Platfo
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Ajustes de la plataforma</h1>
-        <p className="text-sm text-muted-foreground">Cómo se cobra y qué se muestra en la página de TravelFlow.</p>
+        <p className="text-sm text-muted-foreground">Cómo se cobra y qué se muestra en la página de NIIX.</p>
       </div>
 
       <section className="space-y-3">
@@ -122,7 +122,7 @@ export function SettingsForm({ initial, stripe, webhookPath }: { initial: Platfo
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-semibold">Página de TravelFlow</h2>
+        <h2 className="font-semibold">Página de NIIX</h2>
         <Toggle
           title="Mostrar precios"
           hint="Sección de planes en la página principal. Solo aparece si hay planes activos y visibles."

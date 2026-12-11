@@ -39,7 +39,7 @@ export async function GET() {
         blockedReason: user
           ? user.tenantId === tenantId
             ? 'Este correo ya es usuario de tu agencia'
-            : 'Este correo ya tiene cuenta en TravelFlow con otra agencia'
+            : 'Este correo ya tiene cuenta en NIIX con otra agencia'
           : null,
       };
     });

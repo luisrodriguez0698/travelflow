@@ -49,7 +49,7 @@ function Row({ items, reverse }: { items: string[]; reverse?: boolean }) {
 /** Franja infinita con todo lo que incluye el sistema. */
 export function MarqueeStrip() {
   return (
-    <section aria-label="Lo que incluye TravelFlow" className="py-10 bg-gray-50 dark:bg-gray-900 space-y-3">
+    <section aria-label="Lo que incluye NIIX" className="py-10 bg-gray-50 dark:bg-gray-900 space-y-3">
       <Row items={ROW_A} />
       <Row items={ROW_B} reverse />
     </section>

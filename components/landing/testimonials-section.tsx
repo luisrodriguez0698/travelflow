@@ -8,7 +8,7 @@ const testimonials = [
     name: 'María García López',
     agency: 'Viajes Paraíso',
     location: 'Guadalajara, JAL',
-    text: 'TravelFlow transformó nuestra agencia. Antes llevábamos todo en Excel y se nos escapaban pagos. Ahora tenemos el control total de cada venta.',
+    text: 'NIIX transformó nuestra agencia. Antes llevábamos todo en Excel y se nos escapaban pagos. Ahora tenemos el control total de cada venta.',
     rating: 5,
     initials: 'MG',
     color: 'from-blue-500 to-cyan-500',
@@ -35,7 +35,7 @@ const testimonials = [
     name: 'Roberto Sánchez',
     agency: 'Viajes Azteca',
     location: 'CDMX',
-    text: 'Llevamos 8 meses con TravelFlow y no podemos imaginar volver a como trabajábamos antes. La gestión de proveedores y fechas límite nos salva todos los días.',
+    text: 'Llevamos 8 meses con NIIX y no podemos imaginar volver a como trabajábamos antes. La gestión de proveedores y fechas límite nos salva todos los días.',
     rating: 5,
     initials: 'RS',
     color: 'from-orange-500 to-amber-500',
@@ -111,7 +111,7 @@ export function TestimonialsSection() {
             </span>
           </h2>
           <p className="mt-4 text-lg text-gray-600 dark:text-gray-400 max-w-2xl mx-auto">
-            Agencias de viaje en todo México confían en TravelFlow.
+            Agencias de viaje en todo México confían en NIIX.
           </p>
         </motion.div>
       </div>

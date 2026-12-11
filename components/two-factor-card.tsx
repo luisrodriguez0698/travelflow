@@ -84,12 +84,12 @@ export function TwoFactorCard({ onDone }: { onDone?: () => void } = {}) {
       await load();
     });
 
-  const codesText = () => `Códigos de respaldo de TravelFlow (cada uno sirve una sola vez):\n\n${codes.join('\n')}\n`;
+  const codesText = () => `Códigos de respaldo de NIIX (cada uno sirve una sola vez):\n\n${codes.join('\n')}\n`;
   const download = () => {
     const url = URL.createObjectURL(new Blob([codesText()], { type: 'text/plain;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'travelflow-codigos-de-respaldo.txt';
+    a.download = 'niix-codigos-de-respaldo.txt';
     a.click();
     URL.revokeObjectURL(url);
   };

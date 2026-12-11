@@ -180,7 +180,7 @@ export function Sidebar() {
             {showExpanded && (
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="text-lg font-bold text-foreground whitespace-nowrap">
-                  TravelFlow
+                  NIIX
                 </span>
                 {plan && (
                   <Link href="/cuenta" title={`Tu plan: ${plan.name}`}>

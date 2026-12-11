@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowLeft, LogOut, Building2, LayoutDashboard, Link2, Menu, Receipt, Package, ScrollText, Settings, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LogOut, UserCog, Building2, LayoutDashboard, Link2, Menu, Receipt, Package, ScrollText, Settings, ShieldCheck } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { signOut } from 'next-auth/react';
@@ -19,6 +19,7 @@ const LINKS = [
   { href: '/admin/facturas', label: 'Facturas', icon: Receipt },
   { href: '/admin/ajustes', label: 'Ajustes', icon: Settings },
   { href: '/admin/bitacora', label: 'Bitácora', icon: ScrollText },
+  { href: '/admin/cuenta', label: 'Mi cuenta', icon: UserCog },
 ];
 
 const REFRESH_MS = 30_000;
@@ -68,7 +69,7 @@ function Brand() {
         <ShieldCheck className="h-5 w-5 text-white" />
       </span>
       <span className="leading-tight">
-        <span className="block text-sm font-bold text-white">TravelFlow</span>
+        <span className="block text-sm font-bold text-white">NIIX</span>
         <span className="block text-[11px] font-medium uppercase tracking-wider text-indigo-300">Plataforma</span>
       </span>
     </Link>

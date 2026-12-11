@@ -163,7 +163,7 @@ const HELP: Record<string, PageHelp> = {
   },
   '/users': {
     title: 'Equipo',
-    intro: 'Quién usa TravelFlow en tu agencia y qué puede ver cada quien.',
+    intro: 'Quién usa NIIX en tu agencia y qué puede ver cada quien.',
     points: ['En <b>Roles</b> decides qué apartados ve cada puesto y si solo ve «lo suyo».'],
     tour: 'users',
   },

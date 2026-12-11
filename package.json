@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && npm test && next build",
+    "test": "tsx --test tests/money.test.ts tests/security.test.ts tests/ical.test.ts",
     "start": "next start",
     "lint": "next lint"
   },

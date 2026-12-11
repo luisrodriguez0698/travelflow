@@ -221,7 +221,7 @@ export function CommandPalette() {
           className="fixed left-1/2 top-[max(1rem,10vh)] z-50 w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
           aria-describedby={undefined}
         >
-          <DialogPrimitive.Title className="sr-only">Buscar en TravelFlow</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">Buscar en NIIX</DialogPrimitive.Title>
           <CommandPrimitive shouldFilter={false} loop className="flex flex-col">
             <div className="flex items-center gap-2 border-b px-4">
               {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : <Search className="h-4 w-4 shrink-0 text-muted-foreground" />}

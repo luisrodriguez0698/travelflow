@@ -4,6 +4,8 @@ import { recomputeStaleStorage } from './storage-usage';
 import { runSubscriptionReminders } from './billing-notify';
 import { runDiscountEndings, runOnboardingNudges } from './account-jobs';
 import { refreshDemoIfStale } from './demo-jobs';
+import { runDigests } from './digest';
+import { runRetention } from './retention';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -47,6 +49,18 @@ async function tick() {
     await refreshDemoIfStale();
   } catch (error) {
     console.error('Scheduler: demo refresh failed', error);
+  }
+  try {
+    // Resumen semanal/mensual por correo (lunes y dia 1, desde las 8 a.m.)
+    await runDigests();
+  } catch (error) {
+    console.error('Scheduler: digests failed', error);
+  }
+  try {
+    // Agencias canceladas: avisos para descargar respaldo y borrado a los 90 dias
+    await runRetention();
+  } catch (error) {
+    console.error('Scheduler: retention failed', error);
   }
   try {
     // Espacio usado por cada agencia (una vez al dia por agencia)

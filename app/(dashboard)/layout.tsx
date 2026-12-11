@@ -22,6 +22,8 @@ import { getTenantAccess } from '@/lib/tenant-plan';
 import { getAnnouncement } from '@/lib/announcement';
 import { AnnouncementBanner } from '@/components/announcement-banner';
 import { DemoBar } from '@/components/demo-bar';
+import { EmailVerifyBanner } from '@/components/email-verify-banner';
+import { prisma } from '@/lib/prisma';
 
 export default async function DashboardLayout({
   children,
@@ -39,6 +41,11 @@ export default async function DashboardLayout({
     redirect('/login?disabled=1');
   }
 
+  // Sesion cerrada desde otro lado (cambio de contraseña o "cerrar sesion en todos lados")
+  if ((session.user as any)?.revoked) {
+    redirect('/login?expired=1');
+  }
+
   // Cuenta solo del panel de la plataforma: no tiene agencia, va directo a /admin
   if ((session.user as any)?.platformOnly) {
     redirect('/admin');
@@ -48,6 +55,11 @@ export default async function DashboardLayout({
   const tenantId = (session.user as any)?.tenantId as string | undefined;
   const planAccess = tenantId ? await getTenantAccess(tenantId) : { blocked: null, warning: null };
   const announcement = await getAnnouncement();
+  // Correo sin confirmar (solo cuentas nuevas: las anteriores no tienen token pendiente)
+  const userId = (session.user as any)?.id as string | undefined;
+  const pendingEmail = userId
+    ? await prisma.user.findFirst({ where: { id: userId, emailVerifyToken: { not: null }, emailVerifiedAt: null }, select: { email: true } })
+    : null;
   if (planAccess.blocked) {
     redirect('/cuenta');
   }
@@ -69,6 +81,7 @@ export default async function DashboardLayout({
             {/* Aviso de la plataforma (mantenimiento, novedades) */}
             <AnnouncementBanner announcement={announcement} />
             {(session.user as any)?.demo && <DemoBar />}
+            {pendingEmail && <EmailVerifyBanner email={pendingEmail.email} />}
             {/* Prueba por terminar o pago vencido */}
             {planAccess.warning && <PlanWarning text={planAccess.warning} />}
             {/* Pestañas de la seccion (Ventas · Torre de control · Metas...) */}

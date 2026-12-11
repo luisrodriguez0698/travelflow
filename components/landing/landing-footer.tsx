@@ -14,7 +14,7 @@ export function LandingFooter() {
               <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-xl flex items-center justify-center">
                 <Plane className="w-5 h-5 text-white" />
               </div>
-              <span className="text-xl font-bold text-white">TravelFlow</span>
+              <span className="text-xl font-bold text-white">NIIX</span>
             </div>
             <p className="text-gray-400 max-w-md leading-relaxed">
               La plataforma integral para agencias de viaje. Gestiona clientes, ventas, cotizaciones,
@@ -63,7 +63,7 @@ export function LandingFooter() {
         {/* Bottom bar */}
         <div className="mt-12 pt-8 border-t border-gray-800 flex flex-col sm:flex-row justify-between items-center gap-4">
           <p className="text-sm text-gray-500">
-            &copy; {new Date().getFullYear()} TravelFlow. Todos los derechos reservados.
+            &copy; {new Date().getFullYear()} NIIX. Todos los derechos reservados.
           </p>
           <p className="text-sm text-gray-600">
             Hecho con ❤️ en México

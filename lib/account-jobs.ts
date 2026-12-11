@@ -29,7 +29,7 @@ export async function runDiscountEndings(): Promise<void> {
             title: '🎁 Tu descuento termina pronto',
             body: `Tu descuento termina el ${fmtDay(end)}. Después, tu plan cuesta ${normal} ${per}.`,
             email: {
-              subject: 'Tu descuento de TravelFlow termina pronto',
+              subject: 'Tu descuento de NIIX termina pronto',
               heading: 'Tu descuento termina pronto',
               paragraphs: [`Hola, ${sub.tenant.name}. El descuento de tu plan termina el ${fmtDay(end)}.`, `A partir de entonces tu plan ${sub.plan?.name ?? ''} cuesta ${normal} ${per}. No tienes que hacer nada.`],
               ctaLabel: 'Ver mi plan',
@@ -70,8 +70,8 @@ export async function sendWelcomeEmail(to: string, agencyName: string): Promise<
   try {
     await sendBillingEmail({
       to,
-      subject: `¡Te damos la bienvenida a TravelFlow, ${agencyName}!`,
-      heading: 'Tu agencia ya está en TravelFlow',
+      subject: `¡Te damos la bienvenida a NIIX, ${agencyName}!`,
+      heading: 'Tu agencia ya está en NIIX',
       paragraphs: [
         `Hola, ${agencyName}. Tu cuenta está lista. Para empezar con el pie derecho:`,
         '1) Sube tu logo y tus datos en Configuración: salen en tus PDF y en los links para clientes.',
@@ -104,7 +104,7 @@ export async function runOnboardingNudges(): Promise<void> {
         body: 'Registra tu primera venta o cotización: en el Inicio tienes la guía paso a paso.',
         url: '/dashboard',
         email: {
-          subject: '¿Te ayudamos a empezar con TravelFlow?',
+          subject: '¿Te ayudamos a empezar con NIIX?',
           heading: 'Tu primera venta en 2 minutos',
           paragraphs: [
             `Hola, ${t.name}. Vimos que aún no registras ventas.`,

@@ -1,7 +1,7 @@
 import { Plane } from 'lucide-react';
 
-/** Pie discreto "Hecho con TravelFlow" en los links de clientes (planes sin pagina web propia). */
-export function MadeWithTravelFlow({ href }: { href: string }) {
+/** Pie discreto "Hecho con NIIX" en los links de clientes (planes sin pagina web propia). */
+export function MadeWithNiix({ href }: { href: string }) {
   return (
     <div className="flex justify-center pt-2">
       <a
@@ -13,7 +13,7 @@ export function MadeWithTravelFlow({ href }: { href: string }) {
         <span className="flex h-4 w-4 items-center justify-center rounded bg-gradient-to-br from-blue-500 to-cyan-500">
           <Plane className="h-2.5 w-2.5 text-white" />
         </span>
-        Hecho con <span className="font-semibold">TravelFlow</span>
+        Hecho con <span className="font-semibold">NIIX</span>
       </a>
     </div>
   );

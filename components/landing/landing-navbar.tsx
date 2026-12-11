@@ -44,7 +44,7 @@ export function LandingNavbar({ showPricing = false }: { showPricing?: boolean }
               'text-xl font-bold transition-colors duration-300',
               scrolled ? 'text-gray-900 dark:text-white' : 'text-white'
             )}>
-              TravelFlow
+              NIIX
             </span>
           </Link>
 

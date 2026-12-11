@@ -23,8 +23,15 @@ export default function LoginPage() {
 
   // Llega aqui desde el dashboard cuando su usuario fue desactivado o eliminado
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('disabled')) {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('disabled')) {
       setError('Tu usuario está desactivado. Contacta al administrador de tu agencia.');
+      signOut({ redirect: false });
+    } else if (params.get('expired')) {
+      setError('Tu sesión se cerró (cambio de contraseña o cierre de sesión en todos los equipos). Vuelve a entrar.');
+      signOut({ redirect: false });
+    } else if (params.get('changed')) {
+      setError('Listo: cerramos tu sesión en todos los equipos. Entra de nuevo.');
       signOut({ redirect: false });
     }
   }, []);
@@ -61,7 +68,7 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthShell mode="login" title="TravelFlow" subtitle="Inicia sesión en tu agencia">
+    <AuthShell mode="login" title="NIIX" subtitle="Inicia sesión en tu agencia">
       <form onSubmit={handleSubmit}>
         <AuthFields className="space-y-5">
           <AuthError message={error} />
@@ -74,7 +81,7 @@ export default function LoginPage() {
                 </span>
                 <div>
                   <p className="font-semibold">Verificación en dos pasos</p>
-                  <p className="text-sm text-muted-foreground">Abre tu app de códigos (Google Authenticator u otra) y escribe el código de 6 dígitos de TravelFlow.</p>
+                  <p className="text-sm text-muted-foreground">Abre tu app de códigos (Google Authenticator u otra) y escribe el código de 6 dígitos de NIIX.</p>
                 </div>
                 <Input
                   id="code"

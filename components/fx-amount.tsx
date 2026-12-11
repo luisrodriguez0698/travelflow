@@ -5,6 +5,7 @@ import { ArrowRightLeft } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 // Pago en otra moneda: se captura en dolares (o euros) con el tipo de cambio del dia
 // y el sistema guarda los pesos que salieron de verdad (asi el margen no miente).
@@ -78,20 +79,24 @@ export function FxAmount({ value, onChange, onPesos }: { value: FxValue | null; 
         <div className="grid grid-cols-[5.5rem_1fr_1fr] gap-2">
           <div className="space-y-1">
             <Label className="text-xs">Moneda</Label>
-            <select
+            <Select
               value={currency}
-              onChange={(e) => {
-                setCurrency(e.target.value as FxCurrency);
+              onValueChange={(v) => {
+                setCurrency(v as FxCurrency);
                 setRate('');
               }}
-              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
             >
-              {FX_CURRENCIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FX_CURRENCIES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Monto en {currency}</Label>

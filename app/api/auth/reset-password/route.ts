@@ -55,6 +55,8 @@ export async function POST(request: NextRequest) {
         password: hashedPassword,
         passwordResetToken: null,
         passwordResetExpires: null,
+        // Quien tuviera la sesion abierta con la contraseña anterior queda fuera
+        sessionVersion: { increment: 1 },
       },
     });
 

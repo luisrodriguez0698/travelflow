@@ -19,7 +19,7 @@ const schema = z.object({
   currentPassword: z.string().min(1, 'Confirma con tu contraseña actual'),
 });
 
-const PLATFORM_TENANT_NAME = 'TravelFlow · Plataforma';
+const PLATFORM_TENANT_NAME = 'NIIX · Plataforma';
 
 export async function POST(request: NextRequest) {
   try {
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Tu contraseña actual no es correcta' }, { status: 400 });
     }
     if (await prismaBase.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true } })) {
-      return NextResponse.json({ error: 'Ese correo ya tiene una cuenta en TravelFlow. Usa uno que no hayas registrado.' }, { status: 400 });
+      return NextResponse.json({ error: 'Ese correo ya tiene una cuenta en NIIX. Usa uno que no hayas registrado.' }, { status: 400 });
     }
 
     const tenant =

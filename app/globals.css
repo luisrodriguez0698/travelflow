@@ -37,7 +37,7 @@ html, body {
  
 @layer base {
   :root {
-    /* Tema TravelFlow: color principal = azul del logo (contraste WCAG AA verificado) */
+    /* Tema NIIX: color principal = azul del logo (contraste WCAG AA verificado) */
     /* Graficas: paleta categorica validada (CVD + contraste) sobre --card */
     --chart-series-1: #2a78d6;
     --chart-series-2: #eb6834;

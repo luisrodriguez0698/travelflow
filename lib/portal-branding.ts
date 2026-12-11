@@ -1,8 +1,8 @@
 import { tenantHasPlanItem } from './tenant-plan';
 
 /**
- * Link del pie "Hecho con TravelFlow" para los portales de clientes, o null si no va.
- * Las agencias con pagina web en su plan (Pro) lo ven sin la marca de TravelFlow.
+ * Link del pie "Hecho con NIIX" para los portales de clientes, o null si no va.
+ * Las agencias con pagina web en su plan (Pro) lo ven sin la marca de NIIX.
  */
 export async function madeWithHref(tenantId: string): Promise<string | null> {
   if (await tenantHasPlanItem(tenantId, 'web')) return null;

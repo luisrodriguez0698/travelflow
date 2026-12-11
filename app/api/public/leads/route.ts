@@ -45,7 +45,7 @@ async function tenantFor(request: NextRequest, requested?: string) {
       select: { id: true, name: true },
     });
   }
-  // Vista previa desde el dominio de TravelFlow: solo agencias con pagina web
+  // Vista previa desde el dominio de NIIX: solo agencias con pagina web
   if (!requested) return null;
   return prisma.tenant.findFirst({
     where: { id: requested, OR: [{ customDomain: { not: null } }, { subdomain: { not: null } }] },

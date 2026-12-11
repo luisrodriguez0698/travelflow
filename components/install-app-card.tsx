@@ -38,7 +38,7 @@ export function InstallAppCard() {
         </div>
         <div className="min-w-0">
           <p className="font-medium">App instalada</p>
-          <p className="text-sm text-muted-foreground">Ya estás usando TravelFlow como app en este equipo.</p>
+          <p className="text-sm text-muted-foreground">Ya estás usando NIIX como app en este equipo.</p>
         </div>
       </div>
     );
@@ -47,7 +47,7 @@ export function InstallAppCard() {
   const handleInstall = async () => {
     const accepted = await promptInstall();
     if (accepted) {
-      toast({ title: 'App instalada', description: 'TravelFlow ya está en tu pantalla de inicio.' });
+      toast({ title: 'App instalada', description: 'NIIX ya está en tu pantalla de inicio.' });
     }
   };
 
@@ -97,7 +97,7 @@ export function InstallAppCard() {
           <Steps
             items={[
               <>Toca {b('Abrir en aplicación')} en la barra de direcciones (arriba a la derecha)</>,
-              <>O búscala como {b('TravelFlow')} en el menú Inicio de Windows</>,
+              <>O búscala como {b('NIIX')} en el menú Inicio de Windows</>,
             ]}
           />
         </div>
@@ -106,7 +106,7 @@ export function InstallAppCard() {
           <Steps
             items={[
               <>Escribe {b('chrome://apps')} en la barra de direcciones</>,
-              <>Clic derecho en TravelFlow → {b('Quitar de Chrome')}</>,
+              <>Clic derecho en NIIX → {b('Quitar de Chrome')}</>,
               <>Recarga esta página y toca {b('Instalar')}</>,
             ]}
           />

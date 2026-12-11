@@ -41,14 +41,16 @@ const PUBLIC_PATHS = [
   '/api/public/', // formulario de la pagina web de la agencia (prospectos)
   '/c/', // cotizacion para el cliente (link unico por cotizacion)
   '/api/quote/',
+  '/verificar-correo', // link del correo de confirmacion
+  '/api/ical/', // calendario personal (link secreto de cada persona)
   '/api/billing/webhook', // Stripe avisa de pagos (lo protege su firma)
-  '/terminos', // textos legales de TravelFlow
+  '/terminos', // textos legales de NIIX
   '/privacidad',
   '/demo', // entra a la agencia de demostracion (solo lectura)
 ];
 
 /** Lo unico que se puede abrir con la cuenta de la agencia bloqueada (pausada, sin pago). */
-const BLOCKED_ALLOWED = ['/cuenta', '/api/billing/', '/admin', '/api/admin/', '/session-refresh', '/api/version', '/profile', '/api/profile'];
+const BLOCKED_ALLOWED = ['/cuenta', '/api/billing/', '/admin', '/api/admin/', '/session-refresh', '/api/version', '/profile', '/api/profile', '/api/account/export'];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname.startsWith(p));
@@ -118,7 +120,7 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
 
   // ── 3. Dominio principal del SaaS → aplicar auth de next-auth ───────────────
   // Las rutas /landings/* son públicas (ya se llegó aquí sólo si es el dominio principal)
-  // La portada (/) es la pagina publica de TravelFlow: si hay sesion, la propia
+  // La portada (/) es la pagina publica de NIIX: si hay sesion, la propia
   // pagina redirige al dashboard; sin sesion se muestra (antes mandaba al login)
   if (pathname === '/' || pathname.startsWith('/landings') || isPublicPath(pathname)) {
     return NextResponse.next();

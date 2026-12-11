@@ -194,7 +194,7 @@ function DesktopMock({ play }: { play: boolean }) {
         <span className="h-3 w-3 rounded-full bg-red-400" />
         <span className="h-3 w-3 rounded-full bg-amber-400" />
         <span className="h-3 w-3 rounded-full bg-emerald-400" />
-        <span className="ml-3 rounded-md bg-gray-100 px-3 py-1 text-xs text-gray-500 dark:bg-white/5">travelflow · Ventas</span>
+        <span className="ml-3 rounded-md bg-gray-100 px-3 py-1 text-xs text-gray-500 dark:bg-white/5">niix · Ventas</span>
       </div>
       <div className="relative p-5">
         <div className="grid grid-cols-[1fr_2fr_1fr_auto] gap-3 border-b border-gray-100 pb-2 text-xs font-semibold text-gray-500 dark:border-white/10">

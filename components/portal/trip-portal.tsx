@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { MadeWithTravelFlow } from './made-with';
+import { MadeWithNiix } from './made-with';
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from '@/components/ui/carousel';
 import { AnimatedNumber } from '@/components/animated-number';
 import { daysUntil } from '@/lib/fixed-expense-rules';
@@ -735,7 +735,7 @@ export function TripPortal({ data, trips = [], currentToken = '', madeWith = nul
             {data.agency.name} · Folio {data.folio} · Información actualizada al momento
           </p>
         </Reveal>
-        {madeWith && <MadeWithTravelFlow href={madeWith} />}
+        {madeWith && <MadeWithNiix href={madeWith} />}
       </main>
     </div>
   );

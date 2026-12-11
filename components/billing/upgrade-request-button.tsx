@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CheckCircle2, Crown, Loader2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 
-/** Pide el cambio de plan: al dueño de TravelFlow le llega el aviso. */
+/** Pide el cambio de plan: al dueño de NIIX le llega el aviso. */
 export function UpgradeRequestButton({ planId, planName, modulo }: { planId: string; planName: string; modulo?: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
 

@@ -62,7 +62,7 @@ export function StatsSection() {
             Números que hablan por nosotros
           </h2>
           <p className="mt-4 text-lg text-gray-400 max-w-xl mx-auto">
-            Agencias de viaje en todo México confían en TravelFlow para su operación diaria.
+            Agencias de viaje en todo México confían en NIIX para su operación diaria.
           </p>
         </motion.div>
 

@@ -66,7 +66,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
           title: '⏸️ Tu cuenta fue pausada',
           body: body.reason ? `Motivo: ${body.reason}` : 'Escríbenos para reactivarla. Tus datos están guardados.',
           email: {
-            subject: 'Tu cuenta de TravelFlow fue pausada',
+            subject: 'Tu cuenta de NIIX fue pausada',
             heading: 'Tu cuenta fue pausada',
             paragraphs: [body.reason ? `Motivo: ${body.reason}` : 'Tu cuenta quedó en pausa.', 'Tus datos están guardados. Escríbenos para reactivarla.'],
             ctaLabel: 'Ver mi plan',
@@ -85,9 +85,9 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         await stripeTry(() => setStripePaused(tenant.id, false));
         void notifyTenantAdmins(tenant.id, {
           title: '▶️ Tu cuenta está activa de nuevo',
-          body: 'Ya puedes usar TravelFlow normalmente.',
+          body: 'Ya puedes usar NIIX normalmente.',
           url: '/dashboard',
-          email: { subject: 'Tu cuenta de TravelFlow está activa', heading: '¡Tu cuenta está activa de nuevo!', paragraphs: ['Ya puedes usar TravelFlow normalmente.'], ctaLabel: 'Entrar', tone: 'success' },
+          email: { subject: 'Tu cuenta de NIIX está activa', heading: '¡Tu cuenta está activa de nuevo!', paragraphs: ['Ya puedes usar NIIX normalmente.'], ctaLabel: 'Entrar', tone: 'success' },
         });
         break;
       }

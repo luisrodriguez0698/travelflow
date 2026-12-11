@@ -12,7 +12,7 @@ export function LegalDocument({ title, text, updatedAt }: { title: string; text:
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 text-white">
               <Plane className="h-5 w-5" />
             </span>
-            TravelFlow
+            NIIX
           </Link>
           <Link href="/register" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" /> Volver

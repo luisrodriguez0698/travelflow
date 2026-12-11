@@ -10,10 +10,10 @@ self.addEventListener('push', (event: PushEvent) => {
   try {
     payload = event.data.json();
   } catch {
-    payload = { title: 'TravelFlow', body: event.data.text() };
+    payload = { title: 'NIIX', body: event.data.text() };
   }
 
-  const title = payload.title || 'TravelFlow';
+  const title = payload.title || 'NIIX';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: payload.body || '',

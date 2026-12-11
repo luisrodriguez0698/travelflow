@@ -97,7 +97,7 @@ export default function OfflinePage() {
           className="mt-3 text-base leading-relaxed text-white/65"
         >
           {online
-            ? 'La conexión regresó. Cargando TravelFlow…'
+            ? 'La conexión regresó. Cargando NIIX…'
             : 'Parece que no tienes internet. Revisa tu Wi-Fi o tus datos; volvemos en cuanto regrese la señal.'}
         </motion.p>
 

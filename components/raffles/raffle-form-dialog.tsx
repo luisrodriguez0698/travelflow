@@ -298,7 +298,7 @@ export function RaffleFormDialog({
             <label className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 cursor-pointer">
               <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" />
               <span className="text-xs leading-relaxed">
-                Acepto que la agencia organiza esta rifa bajo su propia responsabilidad, que los términos anteriores son correctos y que cumple con la normatividad aplicable. TravelFlow solo proporciona la herramienta.
+                Acepto que la agencia organiza esta rifa bajo su propia responsabilidad, que los términos anteriores son correctos y que cumple con la normatividad aplicable. NIIX solo proporciona la herramienta.
               </span>
             </label>
           </section>

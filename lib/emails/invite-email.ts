@@ -30,8 +30,8 @@ function buildInviteEmailHtml(p: {
   const role = escapeHtml(p.roleName);
   const link = escapeHtml(p.link);
   const intro = p.inviterName
-    ? `<strong style="color:#0f172a;">${escapeHtml(p.inviterName)}</strong> te invitó a unirte al equipo de <strong style="color:#0f172a;">${tenant}</strong> en TravelFlow.`
-    : `Te invitaron a unirte al equipo de <strong style="color:#0f172a;">${tenant}</strong> en TravelFlow.`;
+    ? `<strong style="color:#0f172a;">${escapeHtml(p.inviterName)}</strong> te invitó a unirte al equipo de <strong style="color:#0f172a;">${tenant}</strong> en NIIX.`
+    : `Te invitaron a unirte al equipo de <strong style="color:#0f172a;">${tenant}</strong> en NIIX.`;
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -58,7 +58,7 @@ function buildInviteEmailHtml(p: {
                   <td align="center" width="56" height="56" style="width:56px;height:56px;background-color:rgba(255,255,255,0.2);border-radius:14px;font-size:28px;line-height:56px;">✈️</td>
                 </tr>
               </table>
-              <p style="margin:16px 0 0;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#dbeafe;font-weight:600;">TravelFlow</p>
+              <p style="margin:16px 0 0;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#dbeafe;font-weight:600;">NIIX</p>
               <h1 style="margin:8px 0 0;font-size:24px;line-height:1.3;color:#ffffff;font-weight:700;">Te invitaron a ${tenant}</h1>
             </td>
           </tr>
@@ -105,7 +105,7 @@ function buildInviteEmailHtml(p: {
             <td style="padding:20px 32px;background-color:#f8fafc;border-top:1px solid #e2e8f0;">
               <p style="margin:0;font-size:12px;line-height:1.6;color:#94a3b8;text-align:center;">
                 Si no esperabas esta invitación, puedes ignorar este correo.<br />
-                TravelFlow — Sistema de gestión para agencias de viajes
+                NIIX — Gestión inteligente para agencias de viajes
               </p>
             </td>
           </tr>
@@ -130,10 +130,10 @@ export async function sendInviteEmail({ to, token, tenantName, roleName, inviter
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        subject: `Te invitaron a unirte a ${tenantName} en TravelFlow`,
+        subject: `Te invitaron a unirte a ${tenantName} en NIIX`,
         htmlContent: buildInviteEmailHtml({ link, tenantName, roleName, inviterName: inviterName || null }),
         to: [{ email: to }],
-        sender: { name: 'TravelFlow', email: process.env.BREVO_SENDER_EMAIL || '' },
+        sender: { name: 'NIIX', email: process.env.BREVO_SENDER_EMAIL || '' },
       }),
     });
 

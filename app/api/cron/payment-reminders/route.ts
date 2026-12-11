@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
   const upcoming = await prisma.paymentPlan.findMany({
     where: {
       status: 'PENDING',
+      booking: { status: { not: 'CANCELLED' }, type: 'SALE' },
       lastReminderSentAt: null,
       dueDate: { gte: now, lte: upcomingLimit },
     },
@@ -36,6 +37,7 @@ export async function GET(request: NextRequest) {
   const overdue = await prisma.paymentPlan.findMany({
     where: {
       status: 'PENDING',
+      booking: { status: { not: 'CANCELLED' }, type: 'SALE' },
       dueDate: { lt: now },
       OR: [{ lastReminderSentAt: null }, { lastReminderSentAt: { lt: overdueRenotifyBefore } }],
     },

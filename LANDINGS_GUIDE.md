@@ -1,4 +1,4 @@
-# Guía de Landings Multitenant — TravelFlow
+# Guía de Landings Multitenant — NIIX
 
 Esta guía cubre dos operaciones clave:
 1. Cómo mapear un dominio de Hostinger a tu proyecto en Railway.

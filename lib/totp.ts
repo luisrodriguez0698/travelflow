@@ -70,8 +70,8 @@ export function verifyTotp(secret: string, code: string, now = Date.now()): bool
 
 /** Link otpauth:// para el codigo QR. */
 export function otpauthUrl(email: string, secret: string): string {
-  const label = encodeURIComponent(`TravelFlow:${email}`);
-  return `otpauth://totp/${label}?secret=${secret}&issuer=TravelFlow&algorithm=SHA1&digits=${DIGITS}&period=${STEP}`;
+  const label = encodeURIComponent(`NIIX:${email}`);
+  return `otpauth://totp/${label}?secret=${secret}&issuer=NIIX&algorithm=SHA1&digits=${DIGITS}&period=${STEP}`;
 }
 
 // ── Codigos de respaldo (por si pierde el celular): se guardan como hash, se usan una vez ──

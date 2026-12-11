@@ -13,7 +13,7 @@ import { PrintButton } from '@/components/billing/print-button';
 // Recibo imprimible de un pago de la suscripcion (solo de la propia agencia)
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Recibo · TravelFlow', robots: { index: false } };
+export const metadata: Metadata = { title: 'Recibo · NIIX', robots: { index: false } };
 
 const fmt = (d: Date) => format(d, "d 'de' MMMM 'de' yyyy", { locale: es });
 
@@ -50,7 +50,7 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white">
                 <Plane className="h-5 w-5" />
               </span>
-              TravelFlow
+              NIIX
             </div>
             <div className="text-right">
               <p className="text-lg font-semibold">Recibo de pago</p>
@@ -84,7 +84,7 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
             <tbody>
               <tr className="border-b">
                 <td className="py-3">
-                  Suscripción a TravelFlow{planName ? ` · Plan ${planName}` : ''}
+                  Suscripción a NIIX{planName ? ` · Plan ${planName}` : ''}
                   {payment.periodStart && payment.periodEnd && (
                     <span className="block text-xs text-slate-500">
                       Periodo: {fmt(payment.periodStart)} al {fmt(payment.periodEnd)}
@@ -106,7 +106,7 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
             </div>
           </div>
 
-          <p className="mt-10 text-center text-xs text-slate-400">Gracias por confiar en TravelFlow. Este recibo no es un comprobante fiscal.</p>
+          <p className="mt-10 text-center text-xs text-slate-400">Gracias por confiar en NIIX. Este recibo no es un comprobante fiscal.</p>
         </div>
       </div>
     </div>

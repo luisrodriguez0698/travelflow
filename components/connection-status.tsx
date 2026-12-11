@@ -8,7 +8,7 @@ import { WifiOff, ServerCrash, Wifi } from 'lucide-react';
 /**
  * Indicador de conexion tipo "isla" (arriba al centro):
  *  - offline: el dispositivo perdio internet (Wi-Fi / datos)
- *  - server:  hay internet pero TravelFlow (o su base de datos) no responde
+ *  - server:  hay internet pero NIIX (o su base de datos) no responde
  *  - back:    se recupero; se muestra unos segundos y desaparece
  * Sin sondeo constante: solo verifica el servidor cuando algo falla, y mientras
  * siga fallando reintenta con espera creciente.

@@ -4,12 +4,12 @@ import { getPlatformAdmin } from '@/lib/platform';
 import { AdminShell } from '@/components/admin/admin-shell';
 import { TwoFactorGate } from '@/components/admin/two-factor-gate';
 
-// Panel del dueño de TravelFlow: fuera del sistema de las agencias (sin su menu,
+// Panel del dueño de NIIX: fuera del sistema de las agencias (sin su menu,
 // novedades ni avisos). Solo entran los correos de PLATFORM_ADMINS; para el resto
 // la pagina "no existe".
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'TravelFlow · Plataforma', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'NIIX · Plataforma', robots: { index: false, follow: false } };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await getPlatformAdmin();

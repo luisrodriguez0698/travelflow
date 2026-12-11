@@ -7,7 +7,7 @@ import { CalendarDays, Check, ChevronDown, Clock, Eye, FileText, Loader2, Messag
 import { daysUntil } from '@/lib/fixed-expense-rules';
 import type { QuoteData } from '@/lib/client-portal';
 import { cn } from '@/lib/utils';
-import { MadeWithTravelFlow } from './made-with';
+import { MadeWithNiix } from './made-with';
 import { DepositAccounts, Reveal, Section, TripServices, fmtDate, money, whatsappLink } from './trip-portal';
 
 const FREQUENCY: Record<string, string> = { QUINCENAL: 'quincenales', MENSUAL: 'mensuales', PERSONALIZADO: '' };
@@ -365,7 +365,7 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
           {data.agency.name} · Cotización {data.folio}
           {data.expirationDate && !expired ? ` · precios válidos hasta el ${fmtDate(data.expirationDate)}` : ''}
         </p>
-        {madeWith && <MadeWithTravelFlow href={madeWith} />}
+        {madeWith && <MadeWithNiix href={madeWith} />}
       </main>
 
       {/* Barra fija (celular) */}

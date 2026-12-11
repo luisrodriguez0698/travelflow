@@ -1,6 +1,6 @@
 {
-  "name": "TravelFlow - Gestión de Agencias de Viajes",
-  "short_name": "TravelFlow",
+  "name": "NIIX - Gestión inteligente para agencias de viajes",
+  "short_name": "NIIX",
   "description": "SaaS multitenant para la gestión operativa de agencias de viajes",
   "start_url": "/dashboard",
   "scope": "/",

@@ -42,7 +42,7 @@ export const GENERAL_TOUR: TourDef = {
   path: '/dashboard',
   steps: [
     {
-      title: '¡Bienvenido a TravelFlow! ✈️',
+      title: '¡Bienvenido a NIIX! ✈️',
       description:
         'Te mostramos en un minuto dónde está cada cosa. Puedes salir cuando quieras con <b>Esc</b> y repetirlo desde el botón <b>?</b> de arriba.',
     },
@@ -87,7 +87,7 @@ export const GENERAL_TOUR: TourDef = {
 /** Para quien ya conoce el sistema: como moverse con el menu nuevo. */
 export const NAV_TOUR: TourDef = {
   id: 'nav',
-  title: 'Cómo moverte por TravelFlow',
+  title: 'Cómo moverte por NIIX',
   path: '/dashboard',
   listed: false,
   steps: [
@@ -580,7 +580,7 @@ export const SECTION_TOURS: TourDef[] = [
       {
         element: 'profile-app',
         title: 'App y notificaciones',
-        description: 'Instala TravelFlow como app y activa las <b>notificaciones</b> (cuotas por vencer y la actividad del equipo) y el <b>sonido</b>. Se configura en <b>cada dispositivo</b>: hazlo en tu celular y en tu PC.',
+        description: 'Instala NIIX como app y activa las <b>notificaciones</b> (cuotas por vencer y la actividad del equipo) y el <b>sonido</b>. Se configura en <b>cada dispositivo</b>: hazlo en tu celular y en tu PC.',
       },
     ],
   },

@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXTAUTH_URL || 'http://localhost:3000'),
-  title: 'TravelFlow - Gestión de Agencias de Viajes',
+  title: 'NIIX - Gestión inteligente para agencias de viajes',
   description: 'SaaS multitenant para la gestión operativa de agencias de viajes',
   manifest: '/manifest.json',
   icons: {
@@ -20,12 +20,12 @@ export const metadata: Metadata = {
     // 'default': hora y bateria en negro sobre fondo claro. Con 'black-translucent'
     // quedaban en blanco sobre la barra blanca de la app (ilegibles).
     statusBarStyle: 'default',
-    title: 'TravelFlow',
+    title: 'NIIX',
   },
   // Chrome pide esta etiqueta ademas de la de Apple (apple-mobile-web-app-capable)
   other: { 'mobile-web-app-capable': 'yes' },
   openGraph: {
-    title: 'TravelFlow - Gestión de Agencias de Viajes',
+    title: 'NIIX - Gestión inteligente para agencias de viajes',
     description: 'SaaS multitenant para la gestión operativa de agencias de viajes',
     images: ['/og-image.png'],
   },

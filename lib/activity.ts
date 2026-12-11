@@ -16,7 +16,7 @@ const EVENT_MODULE: Record<ActivityType, string> = {
   EVENT_RSVP: 'eventos',
   LEAD: 'prospectos',
   QUOTE: 'cotizaciones',
-  UPDATE: 'dashboard', // novedades de TravelFlow (se envian con notifyUsers a todos)
+  UPDATE: 'dashboard', // novedades de NIIX (se envian con notifyUsers a todos)
 };
 
 /**
@@ -37,14 +37,14 @@ interface ActivityInput {
 export const formatMoney = (n: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 }).format(n);
 
-type RecipientUser = {
+export type RecipientUser = {
   id: string;
   role: string;
   roleRef: { name: string; permissions: unknown; ownDataOnly: boolean; isDefault: boolean } | null;
 };
 
 /** Permisos efectivos de un usuario (igual que en la sesion: lib/auth-options.ts) */
-function permissionsOf(u: RecipientUser): string[] {
+export function permissionsOf(u: RecipientUser): string[] {
   // El Admin protegido tiene todo, incluidos modulos nuevos que su lista guardada no trae
   return u.roleRef && isProtectedRole(u.roleRef)
     ? resolvePermissionList([...ALL_MODULES])
