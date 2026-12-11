@@ -62,14 +62,23 @@ function useTouchLock(ref: React.RefObject<HTMLDivElement>) {
     const root = ref.current;
     if (!root) return;
     let startY = 0;
+    let startX = 0;
     const onStart = (e: TouchEvent) => {
       startY = e.touches[0]?.clientY ?? 0;
+      startX = e.touches[0]?.clientX ?? 0;
     };
     const onMove = (e: TouchEvent) => {
       if (e.touches.length > 1) return; // pellizcar
       const dy = (e.touches[0]?.clientY ?? 0) - startY;
+      const dx = (e.touches[0]?.clientX ?? 0) - startX;
+      const sideways = Math.abs(dx) > Math.abs(dy);
       let node = e.target as HTMLElement | null;
       while (node && node !== root) {
+        // Filas que se deslizan de lado (temas de soporte, reacciones): se dejan mover
+        if (sideways) {
+          const ox = getComputedStyle(node).overflowX;
+          if ((ox === 'auto' || ox === 'scroll') && node.scrollWidth > node.clientWidth + 1) return;
+        }
         const oy = getComputedStyle(node).overflowY;
         if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 1) {
           const atTop = node.scrollTop <= 0;

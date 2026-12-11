@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { playChatSound } from '@/lib/chat-sound';
 import { useStaffEvent } from './use-staff-events';
 import { ViewAsButton } from './view-as-button';
-import { ACCESS_REQUEST_TEXT, CHAT_MAX_LENGTH, chatPlainText, chatTime, isImageType, type ChatMessageDTO } from '@/lib/chat-shared';
+import { ACCESS_REQUEST_TEXT, CHAT_MAX_LENGTH, chatPreviewText, chatTime, isImageType, type ChatMessageDTO } from '@/lib/chat-shared';
 
 // Bandeja de Soporte NIIX en el panel: dudas de todas las agencias.
 // En vivo por /api/admin/stream; el sondeo (60 s lista, 15 s conversacion) solo es respaldo.
@@ -140,9 +140,9 @@ export function SupportInbox() {
               key={f}
               type="button"
               onClick={() => setFilter(f)}
-              className={cn('flex-1 rounded-lg px-3 py-1.5 text-sm font-medium', filter === f ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800')}
+              className={cn('flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-medium', filter === f ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800')}
             >
-              {f === 'open' ? 'Pendientes' : f === 'bot' ? '🤖 Con Pilo' : 'Resueltas'}
+              {f === 'open' ? 'Pendientes' : f === 'bot' ? '🤖 Pilo' : 'Resueltas'}
             </button>
           ))}
         </div>
@@ -155,7 +155,7 @@ export function SupportInbox() {
           {items && shown.length === 0 && (
             <div className="px-4 py-10 text-center text-sm text-slate-500">
               <MessageCircle className="mx-auto mb-2 h-8 w-8 text-slate-300" />
-              {filter === 'open' ? 'Sin dudas pendientes 🎉' : 'Nada resuelto en los últimos 7 días'}
+              {filter === 'open' ? 'Sin dudas pendientes 🎉' : filter === 'bot' ? 'Pilo no está atendiendo a nadie ahorita' : 'Nada resuelto en los últimos 7 días'}
             </div>
           )}
           {shown.map((i) => (
@@ -220,7 +220,7 @@ export function SupportInbox() {
                   type="button"
                   disabled={sending}
                   onClick={() => void send(ACCESS_REQUEST_TEXT)}
-                  title="Le pide a la agencia permiso para ver su cuenta en modo solo lectura (24 h)"
+                  title="Le pide a la agencia permiso para ver su cuenta en modo solo lectura (1 hora)"
                   className="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
                 >
                   🔐 Pedir acceso
@@ -272,7 +272,7 @@ export function SupportInbox() {
                             </a>
                           ))}
                         {m.fromSupport && m.authorName.startsWith('Pilo') && <span className="mb-0.5 block text-[10px] font-semibold opacity-80">🤖 Pilo (automático)</span>}
-                        {m.deleted ? <span className="italic opacity-70">🚫 Mensaje eliminado</span> : chatPlainText(m.body)}
+                        {m.deleted ? <span className="italic opacity-70">🚫 Mensaje eliminado</span> : chatPreviewText(m.body)}
                         {m.editedAt && !m.deleted && <span className="ml-1 text-[10px] italic opacity-70">Editado</span>}
                         <span className={cn('ml-2 inline-flex items-center gap-0.5 text-[10px]', m.fromSupport ? 'text-white/70' : 'text-slate-400')}>
                           {hourOf(m.createdAt)}

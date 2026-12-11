@@ -20,6 +20,7 @@ import {
   DEFAULT_TEAM_RETENTION,
   SUPPORT_RETENTION_DAYS,
   chatPlainText,
+  chatPreviewText,
   directKey,
   maskCardNumbers,
   supportOpenNow,
@@ -238,7 +239,7 @@ function chatPush(conv: Conv, userIds: string[], title: string, text: string) {
 }
 
 const preview = (raw: string) => {
-  const body = chatPlainText(raw);
+  const body = chatPreviewText(raw);
   return body.length > 120 ? `${body.slice(0, 120)}…` : body;
 };
 

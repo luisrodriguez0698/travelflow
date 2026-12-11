@@ -10,7 +10,10 @@ import { toast } from '@/lib/toast';
 import { ChatApp, OPEN_CHAT_EVENT, openChat, type ChatSelection } from './chat-app';
 import { MobileChatShell, useIsMobile } from './mobile-chat-shell';
 import { playChatSound } from '@/lib/chat-sound';
-import { chatPlainText, type ChatMessageDTO } from '@/lib/chat-shared';
+import { chatPreviewText, type ChatMessageDTO } from '@/lib/chat-shared';
+
+export const CHAT_UNREAD_EVENT = 'tf:chat-unread';
+export const CHAT_TOGGLE_EVENT = 'tf:chat-toggle';
 
 /** Burbuja del chat (abajo a la derecha) con el globito de no leidos. En /chat no se muestra. */
 export function ChatWidget() {
@@ -36,6 +39,19 @@ export function ChatWidget() {
         mutedRef.current = new Set<string>(d.muted ?? []);
       })
       .catch(() => undefined);
+  }, []);
+
+  // La barra de abajo (celular) muestra el mismo globito
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(CHAT_UNREAD_EVENT, { detail: open ? 0 : unread }));
+  }, [unread, open]);
+  useEffect(() => {
+    const onToggle = () => {
+      setInitial(null);
+      setOpen((o) => !o);
+    };
+    window.addEventListener(CHAT_TOGGLE_EVENT, onToggle);
+    return () => window.removeEventListener(CHAT_TOGGLE_EVENT, onToggle);
   }, []);
 
   useEffect(() => {
@@ -78,7 +94,7 @@ export function ChatWidget() {
     if (d.kind === 'TEAM' && !(me && d.message.mentions.includes(me))) return;
     const target: ChatSelection =
       d.kind === 'TEAM' ? { kind: 'TEAM' } : d.message.fromSupport || !d.message.authorId ? { kind: 'SUPPORT' } : { kind: 'DIRECT', userId: d.message.authorId };
-    const text = chatPlainText(d.message.body) || `📎 ${d.message.file?.name ?? 'Archivo'}`;
+    const text = chatPreviewText(d.message.body) || `📎 ${d.message.file?.name ?? 'Archivo'}`;
     const mentioned = !!me && d.message.mentions.includes(me);
     toast(`${mentioned ? '📣' : '💬'} ${d.message.authorName}${mentioned ? ' te mencionó' : ''}`, {
       description: text.length > 90 ? `${text.slice(0, 90)}…` : text,
@@ -123,7 +139,7 @@ export function ChatWidget() {
         aria-label={open ? 'Cerrar chat' : 'Abrir chat'}
         // En celular, con el chat abierto se cierra con la X de arriba (no tapa el boton de enviar)
         style={open && mobile ? { display: 'none' } : undefined}
-        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-[60] flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-600/30 lg:bottom-5 lg:right-5 lg:h-14 lg:w-14"
+        className="fixed bottom-5 right-5 z-[60] hidden h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-600/30 lg:flex"
       >
         {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-6 w-6" />}
         {!open && unread > 0 && (

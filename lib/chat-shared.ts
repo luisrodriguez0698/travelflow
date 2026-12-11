@@ -7,7 +7,7 @@ export const SUPPORT_RETENTION_DAYS = 7;
 /** Soporte pide permiso para "ver como la agencia" (solo lectura). El cliente ve un boton para darlo. */
 export const ACCESS_REQUEST_MARK = '🔐 Permiso de soporte';
 export const ACCESS_REQUEST_TEXT =
-  `${ACCESS_REQUEST_MARK}: para ayudarte más rápido, ¿nos dejas ver tu cuenta en modo solo lectura por 24 h? ` +
+  `${ACCESS_REQUEST_MARK}: para ayudarte más rápido, ¿nos dejas ver tu cuenta en modo solo lectura por 1 hora? ` +
   'No podemos cambiar nada, queda registrado en tu bitácora y lo puedes quitar cuando quieras.';
 export const isAccessRequest = (m: { fromSupport: boolean; body: string; deleted?: boolean }) =>
   m.fromSupport && !m.deleted && m.body.startsWith(ACCESS_REQUEST_MARK);
@@ -108,6 +108,12 @@ export function parseChatBody(body: string): ChatSegment[] {
 
 /** Texto plano (vista previa, correos, avisos): las referencias quedan como su nombre. */
 export const chatPlainText = (body: string) => body.replace(REF_RE, (_m, _k, _id, label: string) => label);
+
+/** Como chatPlainText, pero tambien sin el formato de soporte (**negritas** y [links](/ruta)). */
+export const chatPreviewText = (body: string) =>
+  chatPlainText(body)
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\[([^\]\n]{1,80})\]\(\/[^)\s]{0,200}\)/g, '$1');
 
 // ─── Numeros de tarjeta: nunca se guardan completos ──────────────────────────
 // 15 o 16 digitos (con o sin espacios/guiones), con inicio de Visa, Mastercard,

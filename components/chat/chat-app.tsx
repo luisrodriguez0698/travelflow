@@ -168,7 +168,7 @@ function AccessGrant({ onGranted }: { onGranted: () => void }) {
     const res = await fetch('/api/settings/support-access', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ hours: 24 }),
+      body: JSON.stringify({ minutes: 60 }),
     }).catch(() => null);
     if (!res?.ok) {
       setState('idle');
@@ -181,7 +181,7 @@ function AccessGrant({ onGranted }: { onGranted: () => void }) {
     setState('done');
     onGranted();
   };
-  if (state === 'done') return <p className="mt-2 text-xs font-semibold">✅ Permiso dado por 24 h</p>;
+  if (state === 'done') return <p className="mt-2 text-xs font-semibold">✅ Permiso dado por 1 hora</p>;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <button
@@ -193,7 +193,7 @@ function AccessGrant({ onGranted }: { onGranted: () => void }) {
         }}
         className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-violet-700 shadow-sm hover:bg-violet-50 disabled:opacity-60"
       >
-        {state === 'busy' ? 'Dando permiso…' : 'Dar permiso por 24 h'}
+        {state === 'busy' ? 'Dando permiso…' : 'Dar permiso por 1 hora'}
       </button>
       <Link href="/settings" onClick={(e) => e.stopPropagation()} className="text-[11px] underline underline-offset-2 opacity-80">
         Ver o quitar permiso
@@ -1661,7 +1661,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                     {m.file && <FileBlock file={m.file} pending={pending} light={dark} onOpenImage={setViewer} />}
                     <MessageBody body={m.body} mentionNames={m.mentions.map((id) => nameById.get(id)).filter((n): n is string => !!n)} onDark={dark} rich={m.fromSupport} />
                     {sel.kind === 'SUPPORT' && isAccessRequest(m) && (
-                      <AccessGrant onGranted={() => void sendQuick('✅ Listo, les di permiso de ver mi cuenta (solo lectura) por 24 h.')} />
+                      <AccessGrant onGranted={() => void sendQuick('✅ Listo, les di permiso de ver mi cuenta (solo lectura) por 1 hora.')} />
                     )}
                     <span className={cn('ml-2 inline-flex translate-y-0.5 items-center gap-0.5 text-[10px]', tone)}>
                       {m.pinnedAt && <Pin className="h-2.5 w-2.5 rotate-45" aria-label="Fijado" />}
@@ -2032,7 +2032,12 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
 
       {/* Soporte con Pilo: temas con un toque (desaparecen cuando entra un asesor) */}
       {sel.kind === 'SUPPORT' && !handoff && !editing && (
-        <div className="flex gap-1.5 overflow-x-auto border-t px-2 py-2 [scrollbar-width:none]">
+        <div
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+          }}
+          className="flex touch-pan-x gap-1.5 overflow-x-auto overscroll-x-contain border-t px-2 py-2 [scrollbar-width:none] sm:[scrollbar-width:thin] [mask-image:linear-gradient(to_right,black_88%,transparent)]"
+        >
           {[...SUPPORT_TOPICS.map((t) => ({ key: t.id, label: t.label, emoji: t.emoji })), { key: 'human', label: HUMAN_TOPIC, emoji: '🙋' }].map((t) => (
             <button
               key={t.key}

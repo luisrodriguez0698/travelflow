@@ -8,10 +8,12 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/lib/toast';
 
+// Ventanas cortas a proposito: el permiso es para resolver una duda, no para dejarlo abierto
 const OPTIONS = [
-  { hours: 24, label: '24 horas' },
-  { hours: 72, label: '3 días' },
-  { hours: 168, label: '7 días' },
+  { minutes: 30, label: '30 min' },
+  { minutes: 60, label: '1 hora' },
+  { minutes: 180, label: '3 horas' },
+  { minutes: 360, label: '6 horas' },
 ];
 
 const fmt = (d: string) => format(new Date(d), "d 'de' MMMM, HH:mm", { locale: es });
@@ -35,10 +37,10 @@ export function SupportAccessCard() {
     load();
   }, []);
 
-  const grant = async (hours: number) => {
+  const grant = async (minutes: number) => {
     setBusy(true);
     try {
-      const res = await fetch('/api/settings/support-access', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hours }) });
+      const res = await fetch('/api/settings/support-access', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minutes }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
       setUntil(data.until);
@@ -87,7 +89,7 @@ export function SupportAccessCard() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted-foreground">Dar permiso por:</span>
           {OPTIONS.map((o) => (
-            <Button key={o.hours} variant="outline" size="sm" onClick={() => grant(o.hours)} disabled={busy}>
+            <Button key={o.minutes} variant="outline" size="sm" onClick={() => grant(o.minutes)} disabled={busy}>
               {o.label}
             </Button>
           ))}

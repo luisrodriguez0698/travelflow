@@ -7,7 +7,8 @@ import { endCobrowse } from '@/lib/cobrowse';
 
 export const dynamic = 'force-dynamic';
 
-const HOURS = [24, 72, 168] as const;
+/** Por cuanto tiempo (minutos). Maximo 6 horas: solo para resolver una duda. */
+const MINUTES = [30, 60, 180, 360] as const;
 
 /** Si soporte de NIIX puede ver la cuenta (solo lectura) y hasta cuando. */
 export async function GET() {
@@ -32,14 +33,14 @@ export async function GET() {
   }
 }
 
-/** Da permiso por 24 h, 3 dias o 7 dias. */
+/** Da permiso por 30 min, 1 h, 3 h o 6 h. */
 export async function PUT(request: NextRequest) {
   try {
     const access = await requireAccess('configuracion', 'edit');
     const body = await request.json().catch(() => null);
-    const hours = Number(body?.hours);
-    if (!HOURS.includes(hours as (typeof HOURS)[number])) return NextResponse.json({ error: 'Elige por cuánto tiempo' }, { status: 400 });
-    const until = new Date(Date.now() + hours * 60 * 60 * 1000);
+    const minutes = Number(body?.minutes);
+    if (!MINUTES.includes(minutes as (typeof MINUTES)[number])) return NextResponse.json({ error: 'Elige por cuánto tiempo' }, { status: 400 });
+    const until = new Date(Date.now() + minutes * 60 * 1000);
     await prisma.tenant.update({ where: { id: access.tenantId }, data: { supportAccessUntil: until } });
     const user = await getSessionUser();
     if (user) {
