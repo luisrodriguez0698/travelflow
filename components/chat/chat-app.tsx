@@ -7,6 +7,7 @@ import { useSession } from 'next-auth/react';
 import { AlarmClock, ArrowLeft, ArrowUpRight, AtSign, Bell, BellOff, BellRing, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { EntityLink } from '@/components/entity-link';
 import { ImageViewer } from './image-viewer';
+import { HUMAN_TOPIC, SUPPORT_TOPICS } from '@/lib/support-bot';
 import { chatSoundEnabled, setChatSoundEnabled } from '@/lib/chat-sound';
 import { compressImage } from '@/components/package-image-upload';
 import { usePresence, useRealtimeEvent } from '@/components/realtime-provider';
@@ -23,6 +24,7 @@ import {
   hasCardNumber,
   maskCardNumbers,
   splitRefs,
+  isAccessRequest,
   type ChatPinDTO,
   type ChatReminderDTO,
   isImageType,
@@ -137,8 +139,71 @@ const REF_LABELS: Record<ChatRefKind, string> = { sale: 'Venta', quote: 'Cotizac
 
 const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Respuestas de soporte (Pilo o una persona): **negritas** y [links](/ruta).
+// Solo rutas internas de NIIX (empiezan con "/", nunca "//" ni javascript:).
+const RICH_RE = /(\*\*[^*\n]+\*\*|\[[^\]\n]{1,80}\]\(\/[^)\s]{0,200}\))/g;
+function RichText({ text, onDark }: { text: string; onDark: boolean }) {
+  return (
+    <>
+      {text.split(RICH_RE).map((part, i) => {
+        if (i % 2 === 0) return <Fragment key={i}>{part}</Fragment>;
+        if (part.startsWith('**')) return <strong key={i}>{part.slice(2, -2)}</strong>;
+        const m = /^\[([^\]]+)\]\((\/[^)\s]*)\)$/.exec(part);
+        if (!m || m[2].startsWith('//')) return <Fragment key={i}>{part}</Fragment>;
+        return (
+          <Link key={i} href={m[2]} onClick={(e) => e.stopPropagation()} className={cn('font-semibold underline underline-offset-2', onDark ? 'text-white' : 'text-primary')}>
+            {m[1]}
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
+/** Soporte pidio permiso para ver la cuenta: la agencia lo da con un toque (24 h, solo lectura). */
+function AccessGrant({ onGranted }: { onGranted: () => void }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const grant = async () => {
+    setState('busy');
+    const res = await fetch('/api/settings/support-access', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hours: 24 }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setState('idle');
+      return toast.error(
+        res?.status === 403
+          ? 'Solo quien administra tu agencia puede dar este permiso (Configuración › Soporte de NIIX).'
+          : 'No se pudo dar el permiso. Intenta de nuevo.'
+      );
+    }
+    setState('done');
+    onGranted();
+  };
+  if (state === 'done') return <p className="mt-2 text-xs font-semibold">✅ Permiso dado por 24 h</p>;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={state === 'busy'}
+        onClick={(e) => {
+          e.stopPropagation();
+          void grant();
+        }}
+        className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-violet-700 shadow-sm hover:bg-violet-50 disabled:opacity-60"
+      >
+        {state === 'busy' ? 'Dando permiso…' : 'Dar permiso por 24 h'}
+      </button>
+      <Link href="/settings" onClick={(e) => e.stopPropagation()} className="text-[11px] underline underline-offset-2 opacity-80">
+        Ver o quitar permiso
+      </Link>
+    </div>
+  );
+}
+
 /** Texto del mensaje: @menciones resaltadas y ventas/cotizaciones/clientes como tarjeta (con vistazo al pasar el mouse). */
-function MessageBody({ body, mentionNames, onDark }: { body: string; mentionNames: string[]; onDark: boolean }) {
+function MessageBody({ body, mentionNames, onDark, rich = false }: { body: string; mentionNames: string[]; onDark: boolean; rich?: boolean }) {
   if (!body) return null;
   const re = mentionNames.length ? new RegExp(`(@(?:${mentionNames.map(escapeRe).join('|')}))`, 'g') : null;
   return (
@@ -160,6 +225,7 @@ function MessageBody({ body, mentionNames, onDark }: { body: string; mentionName
             </span>
           );
         }
+        if (rich) return <RichText key={i} text={seg.text} onDark={onDark} />;
         if (!re) return <Fragment key={i}>{seg.text}</Fragment>;
         return (
           <Fragment key={i}>
@@ -270,6 +336,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [pinIdx, setPinIdx] = useState(0);
   const [muted, setMuted] = useState(false);
   const [pushAll, setPushAll] = useState(false);
+  // Soporte: false = contesta Pilo (asistente); true = ya lo atiende una persona
+  const [handoff, setHandoff] = useState(false);
   const [notifyMenu, setNotifyMenu] = useState(false);
   const [editing, setEditing] = useState<{ id: string; tokens: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -356,6 +424,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     setPinIdx(0);
     setMuted(false);
     setPushAll(false);
+    setHandoff(false);
     setNotifyMenu(false);
     setEditing(null);
     setConfirmDelete(null);
@@ -382,6 +451,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         setPins(d.pins ?? []);
         setMuted(!!d.muted);
         setPushAll(!!d.pushAll);
+        setHandoff(!!d.handoff);
         stickBottom.current = true;
         setList((l) => l && { ...l, conversations: l.conversations.map((c) => (c.id === currentId ? { ...c, unread: 0 } : c)) });
       })
@@ -414,8 +484,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   }, [selectedKey]);
 
   // ─── Tiempo real ───
-  useRealtimeEvent<{ message: ChatMessageDTO }>('chat', ({ message }) => {
+  useRealtimeEvent<{ message: ChatMessageDTO; handoff?: boolean }>('chat', ({ message, handoff: nextHandoff }) => {
     if (!message) return;
+    if (message.conversationId === convIdRef.current && typeof nextHandoff === 'boolean') setHandoff(nextHandoff);
     if (message.conversationId === convIdRef.current) {
       stickBottom.current = true;
       setMessages((prev) => {
@@ -705,6 +776,50 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     if (!c) return toast.error('Esa conversación ya no está disponible');
     setSel(c.kind === 'DIRECT' ? { kind: 'DIRECT', userId: c.peer!.id } : { kind: c.kind as 'SUPPORT' | 'TEAM' });
     if (r.messageId) setPendingJump(r.messageId);
+  };
+
+  /** Soporte: tocar un tema manda ese texto tal cual (Pilo contesta). */
+  const sendQuick = async (label: string) => {
+    if (!sel) return;
+    const tempId = `tmp-${Date.now()}`;
+    stickBottom.current = true;
+    setMessages((p) => [
+      ...p,
+      {
+        id: tempId,
+        conversationId: convId ?? '',
+        authorId: me,
+        authorName: 'Tú',
+        fromSupport: false,
+        body: label,
+        path: pathname,
+        createdAt: new Date().toISOString(),
+        replyTo: null,
+        mentions: [],
+        file: null,
+        reactions: [],
+        editedAt: null,
+        deleted: false,
+        pinnedAt: null,
+      },
+    ]);
+    const payload = { body: label, path: pathname };
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(convId ? { conversationId: convId, ...payload } : { target: sel, ...payload }),
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => null) : null;
+    if (!res?.ok) {
+      setMessages((p) => p.filter((m) => m.id !== tempId));
+      return toast.error(data?.error ?? 'No se pudo enviar. Revisa tu conexión.');
+    }
+    if (!convIdRef.current) {
+      convIdRef.current = data.conversationId;
+      setConvId(data.conversationId);
+    }
+    setMessages((p) => sortMsgs([...p.filter((m) => m.id !== tempId && m.id !== data.message.id), data.message]));
+    scheduleReload();
   };
 
   const send = async (file?: { key: string; name: string; type: string; size: number }) => {
@@ -1234,9 +1349,11 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           <p className="truncate text-sm font-semibold">{title}</p>
           <p className="truncate text-[11px] text-muted-foreground">
             {sel.kind === 'SUPPORT'
-              ? open
-                ? '🟢 En horario: te respondemos pronto'
-                : '🌙 Fuera de horario: te contestamos al abrir'
+              ? !handoff
+                ? '🤖 Pilo te responde al instante'
+                : open
+                  ? '🟢 Con un asesor: te respondemos pronto'
+                  : '🌙 Fuera de horario: te contestamos al abrir'
               : sel.kind === 'TEAM'
                 ? `${(list?.people.length ?? 0) + 1} personas`
                 : isOnline(sel.userId)
@@ -1542,7 +1659,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                       </button>
                     )}
                     {m.file && <FileBlock file={m.file} pending={pending} light={dark} onOpenImage={setViewer} />}
-                    <MessageBody body={m.body} mentionNames={m.mentions.map((id) => nameById.get(id)).filter((n): n is string => !!n)} onDark={dark} />
+                    <MessageBody body={m.body} mentionNames={m.mentions.map((id) => nameById.get(id)).filter((n): n is string => !!n)} onDark={dark} rich={m.fromSupport} />
+                    {sel.kind === 'SUPPORT' && isAccessRequest(m) && (
+                      <AccessGrant onGranted={() => void sendQuick('✅ Listo, les di permiso de ver mi cuenta (solo lectura) por 24 h.')} />
+                    )}
                     <span className={cn('ml-2 inline-flex translate-y-0.5 items-center gap-0.5 text-[10px]', tone)}>
                       {m.pinnedAt && <Pin className="h-2.5 w-2.5 rotate-45" aria-label="Fijado" />}
                       {m.editedAt && !m.deleted && <span className="italic">Editado</span>}
@@ -1905,6 +2025,25 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
             >
               <Avatar name={p.name} src={p.avatar} online={isOnline(p.id)} className="h-7 w-7" />
               <span className="truncate">{p.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Soporte con Pilo: temas con un toque (desaparecen cuando entra un asesor) */}
+      {sel.kind === 'SUPPORT' && !handoff && !editing && (
+        <div className="flex gap-1.5 overflow-x-auto border-t px-2 py-2 [scrollbar-width:none]">
+          {[...SUPPORT_TOPICS.map((t) => ({ key: t.id, label: t.label, emoji: t.emoji })), { key: 'human', label: HUMAN_TOPIC, emoji: '🙋' }].map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => void sendQuick(t.label)}
+              className={cn(
+                'shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition hover:bg-muted',
+                t.key === 'human' ? 'border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300' : 'bg-card'
+              )}
+            >
+              {t.emoji} {t.label}
             </button>
           ))}
         </div>

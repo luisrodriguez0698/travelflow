@@ -3,6 +3,14 @@
 export const CHAT_MAX_LENGTH = 2000;
 /** Soporte NIIX: se borra la conversacion a los 7 dias sin mensajes. */
 export const SUPPORT_RETENTION_DAYS = 7;
+
+/** Soporte pide permiso para "ver como la agencia" (solo lectura). El cliente ve un boton para darlo. */
+export const ACCESS_REQUEST_MARK = '🔐 Permiso de soporte';
+export const ACCESS_REQUEST_TEXT =
+  `${ACCESS_REQUEST_MARK}: para ayudarte más rápido, ¿nos dejas ver tu cuenta en modo solo lectura por 24 h? ` +
+  'No podemos cambiar nada, queda registrado en tu bitácora y lo puedes quitar cuando quieras.';
+export const isAccessRequest = (m: { fromSupport: boolean; body: string; deleted?: boolean }) =>
+  m.fromSupport && !m.deleted && m.body.startsWith(ACCESS_REQUEST_MARK);
 /** Chat del equipo: el administrador elige cuantos dias se guardan los mensajes. */
 export const TEAM_RETENTION_OPTIONS = [7, 30, 90] as const;
 export const DEFAULT_TEAM_RETENTION = 30;

@@ -52,6 +52,19 @@ export function publishToTenant(tenantId: string, event: string, data: unknown) 
   state.bus.emit(tenantChannel(tenantId), { event, data } satisfies RealtimeMessage);
 }
 
+// Soporte NIIX (panel de plataforma): avisos de las dudas de las agencias.
+// Solo lo escucha /api/admin/stream, que exige ser administrador con 2FA.
+const STAFF_CHANNEL = 'staff';
+export function publishToStaff(event: string, data: unknown) {
+  state.bus.emit(STAFF_CHANNEL, { event, data } satisfies RealtimeMessage);
+}
+export function subscribeStaff(listener: (msg: RealtimeMessage) => void): () => void {
+  state.bus.on(STAFF_CHANNEL, listener);
+  return () => {
+    state.bus.off(STAFF_CHANNEL, listener);
+  };
+}
+
 export function subscribe(userId: string, tenantId: string, listener: (msg: RealtimeMessage) => void): () => void {
   state.bus.on(userChannel(userId), listener);
   state.bus.on(tenantChannel(tenantId), listener);

@@ -75,6 +75,21 @@ const ACTIVITY_STYLE: Record<string, { icon: typeof ShoppingCart; className: str
   UPDATE: { icon: Sparkles, className: 'bg-gradient-to-br from-indigo-500 to-sky-400 text-white' },
 };
 
+/**
+ * Junta los avisos iguales (mismo titulo y mismo destino, p. ej. "Luis te escribio"
+ * en el chat) en una sola fila con el mas reciente arriba y un contador.
+ */
+function groupActivity(items: ActivityItem[]) {
+  const groups = new Map<string, ActivityItem[]>();
+  for (const item of items) {
+    const key = `${item.title}|${item.url ?? ''}`;
+    const list = groups.get(key);
+    if (list) list.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.values()];
+}
+
 function relativeTime(date: string) {
   const diff = (Date.now() - new Date(date).getTime()) / 1000;
   if (diff < 60) return 'hace un momento';
@@ -279,14 +294,16 @@ export function NotificationPanel() {
     } catch {}
   };
 
-  const setActivityRead = async (item: ActivityItem, read: boolean) => {
-    setActivity((prev) => prev.map((a) => (a.id === item.id ? { ...a, read } : a)));
-    setActivityUnread((n) => Math.max(0, n + (read ? -1 : 1)));
+  const setActivityRead = async (items: ActivityItem[], read: boolean) => {
+    const changed = items.filter((i) => i.read !== read).map((i) => i.id);
+    if (changed.length === 0) return;
+    setActivity((prev) => prev.map((a) => (changed.includes(a.id) ? { ...a, read } : a)));
+    setActivityUnread((n) => Math.max(0, n + (read ? -changed.length : changed.length)));
     try {
       await fetch('/api/activity', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: [item.id], read }),
+        body: JSON.stringify({ ids: changed, read }),
       });
     } catch {}
   };
@@ -304,8 +321,10 @@ export function NotificationPanel() {
     } catch {}
   };
 
-  const handleActivityClick = (item: ActivityItem) => {
-    if (!item.read) markActivityRead([item.id]);
+  const handleActivityClick = (group: ActivityItem[]) => {
+    const item = group[0];
+    const unread = group.filter((a) => !a.read).map((a) => a.id);
+    if (unread.length) markActivityRead(unread);
     if (item.url) {
       setOpen(false);
       router.push(item.url);
@@ -444,7 +463,10 @@ export function NotificationPanel() {
               <div className="divide-y divide-border">
                 <SwipeHint />
                 <AnimatePresence initial={false}>
-                {activity.map((item) => {
+                {groupActivity(activity).map((group) => {
+                  const item = group[0];
+                  const unreadInGroup = group.filter((a) => !a.read).length;
+                  const groupRead = unreadInGroup === 0;
                   const style = ACTIVITY_STYLE[item.type] || ACTIVITY_STYLE.SALE_CREATED;
                   const Icon = style.icon;
                   return (
@@ -456,25 +478,35 @@ export function NotificationPanel() {
                       className="overflow-hidden"
                     >
                     <SwipeRow
-                      read={item.read}
-                      onToggleRead={() => setActivityRead(item, !item.read)}
-                      onDelete={() => deleteActivity([item.id])}
-                      onOpen={() => handleActivityClick(item)}
+                      read={groupRead}
+                      onToggleRead={() => setActivityRead(group, !groupRead)}
+                      onDelete={() => deleteActivity(group.map((a) => a.id))}
+                      onOpen={() => handleActivityClick(group)}
                     >
                     <div
                       className={`w-full text-left p-4 flex gap-3 hover:bg-muted/50 transition-colors ${
-                        !item.read ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
+                        !groupRead ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
                       }`}
                     >
-                      <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${style.className}`}>
+                      <span className={`relative w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${style.className}`}>
                         <Icon className="w-4 h-4" />
+                        {group.length > 1 && (
+                          <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-rose-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-background">
+                            {group.length > 99 ? '99+' : group.length}
+                          </span>
+                        )}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <p className={`text-sm ${!item.read ? 'font-semibold' : 'font-medium'}`}>{item.title}</p>
-                          {!item.read && <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" aria-label="No leída" />}
+                          <p className={`text-sm ${!groupRead ? 'font-semibold' : 'font-medium'}`}>{item.title}</p>
+                          {!groupRead && <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" aria-label="No leída" />}
                         </div>
-                        <p className="text-sm text-muted-foreground leading-snug mt-0.5">{item.body}</p>
+                        <p className="text-sm text-muted-foreground leading-snug mt-0.5 line-clamp-2">{item.body}</p>
+                        {group.length > 1 && (
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
+                            {group.length - 1 === 1 ? '1 aviso más' : `${group.length - 1} avisos más`}: {group.slice(1, 3).map((a) => a.body).join(' · ')}
+                          </p>
+                        )}
                         <p className="text-xs text-muted-foreground/80 mt-1">{relativeTime(item.createdAt)}</p>
                       </div>
                     </div>

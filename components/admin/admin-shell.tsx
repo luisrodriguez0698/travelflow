@@ -8,6 +8,7 @@ import { ArrowLeft, LogOut, UserCog, Building2, LayoutDashboard, Link2, Menu, Me
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { signOut } from 'next-auth/react';
+import { useStaffEvent } from './use-staff-events';
 
 // Marco del panel de la plataforma: menu lateral (cajon en celular) y datos "en vivo".
 
@@ -78,8 +79,17 @@ function Brand() {
 }
 
 /** Dudas sin leer del chat de soporte (cada 30 s, solo con la pestaña visible). */
+const loadSupportUnread = (set: (n: number) => void) =>
+  fetch('/api/admin/chats?count=1', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => d && set(d.unread ?? 0))
+    .catch(() => undefined);
+
 function useSupportUnread() {
   const [unread, setUnread] = useState(0);
+  // En vivo: llega un mensaje o alguien lo lee
+  useStaffEvent('support-message', () => void loadSupportUnread(setUnread));
+  useStaffEvent('support-read', () => void loadSupportUnread(setUnread));
   useEffect(() => {
     const load = () => {
       if (document.visibilityState !== 'visible') return;

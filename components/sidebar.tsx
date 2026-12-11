@@ -11,6 +11,7 @@ import { useSidebar } from './sidebar-context';
 import { destinationFor, menuGroups, visibleGroups, visibleTabs, type MenuItem } from '@/lib/navigation';
 import { usePlan } from '@/hooks/use-plan';
 import { PlanBadge } from './billing/plan-badge';
+import { APP_VERSION_LABEL } from '@/lib/app-version';
 
 // El menu vive en lib/navigation.ts (ordenado por tarea, con pestañas por seccion)
 export { menuGroups, type MenuGroup, type MenuItem } from '@/lib/navigation';
@@ -266,6 +267,8 @@ export function Sidebar() {
             })}
           </div>
         </nav>
+        {/* Version publicada (cambia con cada push) */}
+        {showExpanded && <p className="shrink-0 border-t border-border px-4 py-2 text-[10px] text-muted-foreground">NIIX {APP_VERSION_LABEL}</p>}
       </div>
     );
   };

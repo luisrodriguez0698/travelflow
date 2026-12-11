@@ -6,10 +6,13 @@ import { ArrowLeft, Check, CheckCheck, CheckCircle2, Headset, Loader2, Mail, Map
 import { toast } from '@/lib/toast';
 import { ImageViewer } from '@/components/chat/image-viewer';
 import { cn } from '@/lib/utils';
-import { CHAT_MAX_LENGTH, chatPlainText, chatTime, isImageType, type ChatMessageDTO } from '@/lib/chat-shared';
+import { playChatSound } from '@/lib/chat-sound';
+import { useStaffEvent } from './use-staff-events';
+import { ViewAsButton } from './view-as-button';
+import { ACCESS_REQUEST_TEXT, CHAT_MAX_LENGTH, chatPlainText, chatTime, isImageType, type ChatMessageDTO } from '@/lib/chat-shared';
 
 // Bandeja de Soporte NIIX en el panel: dudas de todas las agencias.
-// Se actualiza sola (lista cada 15 s, conversacion abierta cada 4 s).
+// En vivo por /api/admin/stream; el sondeo (60 s lista, 15 s conversacion) solo es respaldo.
 
 interface InboxItem {
   id: string;
@@ -18,6 +21,8 @@ interface InboxItem {
   lastMessage: { body: string; authorName: string; createdAt: string } | null;
   lastMessageAt: string;
   resolved: boolean;
+  /** true = ya pidio asesor (o le contestamos); false = lo atiende Pilo */
+  handoff: boolean;
   unread: number;
 }
 
@@ -29,12 +34,14 @@ export function SupportInbox() {
   const router = useRouter();
   const params = useSearchParams();
   const [items, setItems] = useState<InboxItem[] | null>(null);
-  const [filter, setFilter] = useState<'open' | 'resolved'>('open');
+  const [filter, setFilter] = useState<'open' | 'bot' | 'resolved'>('open');
   const [activeId, setActiveId] = useState<string | null>(params.get('c'));
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
   const [viewer, setViewer] = useState<{ url: string; name: string } | null>(null);
   const [resolved, setResolved] = useState(false);
   const [clientReadAt, setClientReadAt] = useState<string | null>(null);
+  // Permiso vigente de la agencia para "ver como" (solo lectura)
+  const [accessUntil, setAccessUntil] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -51,20 +58,35 @@ export function SupportInbox() {
     setMessages(d.messages);
     setResolved(d.resolved);
     setClientReadAt(d.clientReadAt ?? null);
+    setAccessUntil(d.accessUntil ?? null);
   }, []);
 
   useEffect(() => {
     void loadInbox();
-    const t = setInterval(() => document.visibilityState === 'visible' && void loadInbox(), 15_000);
+    const t = setInterval(() => document.visibilityState === 'visible' && void loadInbox(), 60_000);
     return () => clearInterval(t);
   }, [loadInbox]);
+
+  // Tiempo real: el mensaje y el contador llegan juntos
+  const activeRef = useRef(activeId);
+  activeRef.current = activeId;
+  useStaffEvent<{ conversationId: string; handoff?: boolean }>('support-message', ({ conversationId, handoff }) => {
+    void loadInbox();
+    if (activeRef.current === conversationId) void loadThread(conversationId);
+    if (handoff !== false) playChatSound('mention');
+  });
+  useStaffEvent('ready', () => {
+    void loadInbox();
+    if (activeRef.current) void loadThread(activeRef.current);
+  });
 
   useEffect(() => {
     if (!activeId) return;
     lastCount.current = 0;
     setMessages([]);
+    setAccessUntil(null);
     void loadThread(activeId).then(loadInbox);
-    const t = setInterval(() => document.visibilityState === 'visible' && void loadThread(activeId), 4_000);
+    const t = setInterval(() => document.visibilityState === 'visible' && void loadThread(activeId), 15_000);
     return () => clearInterval(t);
   }, [activeId, loadThread, loadInbox]);
 
@@ -79,15 +101,15 @@ export function SupportInbox() {
     router.replace(id ? `/admin/chats?c=${id}` : '/admin/chats');
   };
 
-  const send = async () => {
-    const body = text.trim();
+  const send = async (override?: string) => {
+    const body = (override ?? text).trim();
     if (!body || !activeId) return;
     setSending(true);
     try {
       const res = await fetch(`/api/admin/chats/${activeId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) });
       const d = await res.json().catch(() => null);
       if (!res.ok) return toast.error(d?.error ?? 'No se pudo enviar');
-      setText('');
+      if (override === undefined) setText('');
       setMessages((p) => [...p, d.message]);
       void loadInbox();
     } finally {
@@ -105,7 +127,7 @@ export function SupportInbox() {
     void loadInbox();
   };
 
-  const shown = (items ?? []).filter((i) => (filter === 'open' ? !i.resolved : i.resolved));
+  const shown = (items ?? []).filter((i) => (filter === 'resolved' ? i.resolved : !i.resolved && (filter === 'open' ? i.handoff : !i.handoff)));
   const active = items?.find((i) => i.id === activeId);
 
   return (
@@ -113,14 +135,14 @@ export function SupportInbox() {
       {/* Lista */}
       <div className={cn('flex min-h-0 flex-col border-r border-slate-200 dark:border-slate-800', activeId && 'hidden md:flex')}>
         <div className="flex gap-1 border-b border-slate-200 p-2 dark:border-slate-800">
-          {(['open', 'resolved'] as const).map((f) => (
+          {(['open', 'bot', 'resolved'] as const).map((f) => (
             <button
               key={f}
               type="button"
               onClick={() => setFilter(f)}
               className={cn('flex-1 rounded-lg px-3 py-1.5 text-sm font-medium', filter === f ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800')}
             >
-              {f === 'open' ? 'Pendientes' : 'Resueltas'}
+              {f === 'open' ? 'Pendientes' : f === 'bot' ? '🤖 Con Pilo' : 'Resueltas'}
             </button>
           ))}
         </div>
@@ -191,6 +213,19 @@ export function SupportInbox() {
                   <Mail className="h-3.5 w-3.5" />
                 </a>
               )}
+              {accessUntil ? (
+                <ViewAsButton compact tenantId={active.tenant.id} allowedUntil={accessUntil} />
+              ) : (
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void send(ACCESS_REQUEST_TEXT)}
+                  title="Le pide a la agencia permiso para ver su cuenta en modo solo lectura (24 h)"
+                  className="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  🔐 Pedir acceso
+                </button>
+              )}
               <button
                 type="button"
                 onClick={toggleResolved}
@@ -236,6 +271,7 @@ export function SupportInbox() {
                               📎 {m.file.name}
                             </a>
                           ))}
+                        {m.fromSupport && m.authorName.startsWith('Pilo') && <span className="mb-0.5 block text-[10px] font-semibold opacity-80">🤖 Pilo (automático)</span>}
                         {m.deleted ? <span className="italic opacity-70">🚫 Mensaje eliminado</span> : chatPlainText(m.body)}
                         {m.editedAt && !m.deleted && <span className="ml-1 text-[10px] italic opacity-70">Editado</span>}
                         <span className={cn('ml-2 inline-flex items-center gap-0.5 text-[10px]', m.fromSupport ? 'text-white/70' : 'text-slate-400')}>

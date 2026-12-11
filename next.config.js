@@ -14,6 +14,10 @@ function appVersion() {
   }
 }
 const APP_VERSION = process.env.NODE_ENV === 'development' ? 'dev' : appVersion();
+// Lo que se muestra en el menu: fecha del build (hora de Mexico) + commit corto.
+// Cambia con cada push: "v2026.12.11 · a1b2c3d"
+const BUILD_DATE = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' }).replace(/-/g, '.');
+const APP_VERSION_LABEL = APP_VERSION === 'dev' ? 'desarrollo' : `v${BUILD_DATE} · ${APP_VERSION.slice(0, 7)}`;
 const withPWA = require('@ducanh2912/next-pwa').default({
   dest: 'public',
   disable: process.env.NODE_ENV === 'development',
@@ -72,6 +76,7 @@ const nextConfig = {
   images: { unoptimized: true },
   env: {
     NEXT_PUBLIC_APP_VERSION: APP_VERSION,
+    NEXT_PUBLIC_APP_VERSION_LABEL: APP_VERSION_LABEL,
   },
 };
 

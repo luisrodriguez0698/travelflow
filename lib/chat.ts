@@ -3,7 +3,8 @@ import { getServerSession } from 'next-auth';
 import { Prisma, type ChatConversation, type ChatMember, type ChatMessage } from '@prisma/client';
 import { authOptions } from './auth-options';
 import { prisma } from './prisma';
-import { publishToTenant, publishToUser } from './realtime';
+import { publishToStaff, publishToTenant, publishToUser } from './realtime';
+import { BOT_NAME, isUnsureReply, supportBotReply } from './support-bot';
 import { notifyUsers } from './activity';
 import { tenantHasPlanItem } from './tenant-plan';
 import { platformAdminEmails } from './platform-core';
@@ -21,6 +22,7 @@ import {
   chatPlainText,
   directKey,
   maskCardNumbers,
+  supportOpenNow,
   type ChatConversationDTO,
   type ChatKind,
   type ChatMessageDTO,
@@ -313,8 +315,53 @@ export async function postMessage(conv: Conv, user: ChatUser, input: MessageInpu
     const wanted = conv.members.filter((m) => m.pushAll && !m.muted && m.userId !== user.id && !mentions.includes(m.userId)).map((m) => m.userId);
     if (wanted.length) chatPush(conv, wanted, `${user.name} · Toda la agencia`, text);
   }
-  if (conv.kind === 'SUPPORT') await alertSupportStaff(conv, user.name, text);
+  if (conv.kind === 'SUPPORT') {
+    if (conv.handoffAt) {
+      // Ya la atiende una persona: aviso en vivo al panel y por correo
+      publishToStaff('support-message', { conversationId: conv.id, handoff: true });
+      await alertSupportStaff(conv, user.name, text);
+    } else {
+      scheduleBotReply(conv, user, body, !!file);
+    }
+  }
   return dto;
+}
+
+/** Pilo contesta (con un instante de "escribiendo…" para que se sienta natural). */
+function scheduleBotReply(conv: Conv, user: ChatUser, body: string, hasFile: boolean) {
+  publishChat(conv, 'chat-typing', { conversationId: conv.id, userId: 'pilo', name: 'Pilo' });
+  setTimeout(() => void botReply(conv, user, body, hasFile).catch((error) => console.error('Support bot failed', error)), 900);
+}
+
+async function botReply(conv: Conv, user: ChatUser, body: string, hasFile: boolean) {
+  const [fresh, count, lastBot] = await Promise.all([
+    prisma.chatConversation.findUnique({ where: { id: conv.id }, select: { handoffAt: true } }),
+    prisma.chatMessage.count({ where: { conversationId: conv.id } }),
+    prisma.chatMessage.findFirst({ where: { conversationId: conv.id, fromSupport: true }, orderBy: { createdAt: 'desc' }, select: { body: true } }),
+  ]);
+  if (!fresh || fresh.handoffAt) return; // mientras tanto ya la tomo una persona
+  const reply = supportBotReply({
+    text: chatPlainText(body),
+    hasFile,
+    firstName: user.name.split(' ')[0] ?? '',
+    first: count <= 1,
+    lastWasUnsure: !!lastBot && isUnsureReply(lastBot.body),
+    open: supportOpenNow(),
+  });
+  const now = new Date();
+  const [message] = await prisma.$transaction([
+    prisma.chatMessage.create({
+      data: { conversationId: conv.id, authorId: null, authorName: BOT_NAME, fromSupport: true, body: reply.text },
+      include: MESSAGE_INCLUDE,
+    }),
+    prisma.chatConversation.update({ where: { id: conv.id }, data: { lastMessageAt: now, ...(reply.handoff && { handoffAt: now }) } }),
+  ]);
+  publishChat(conv, 'chat', { message: toMessageDTO(message), kind: conv.kind, handoff: reply.handoff });
+  // El panel se entera siempre; solo suena cuando pidieron asesor
+  publishToStaff('support-message', { conversationId: conv.id, handoff: reply.handoff });
+  if (reply.handoff) {
+    await alertSupportStaff(conv, user.name, `${preview(body) || '📎 Archivo'} · pidió un asesor`);
+  }
 }
 
 /** Aviso por correo a soporte NIIX (a lo mucho uno cada 30 min por conversacion). */
@@ -565,6 +612,7 @@ async function staffUnread(onlyOpen: boolean) {
     FROM "chat_messages" m
     JOIN "chat_conversations" c ON c."id" = m."conversationId"
     WHERE c."kind" = 'SUPPORT'
+      AND c."handoffAt" IS NOT NULL
       AND m."fromSupport" = false
       AND (c."staffReadAt" IS NULL OR m."createdAt" > c."staffReadAt")
       ${onlyOpen ? Prisma.sql`AND c."resolvedAt" IS NULL` : Prisma.empty}
@@ -598,6 +646,7 @@ export async function supportInbox() {
       lastMessage: lasts.get(c.id) ?? null,
       lastMessageAt: c.lastMessageAt.toISOString(),
       resolved: !!c.resolvedAt,
+      handoff: !!c.handoffAt,
       unread: unread.get(c.id) ?? 0,
     };
   });
@@ -614,6 +663,7 @@ export async function staffRead(conv: Conv) {
   const now = new Date();
   await prisma.chatConversation.update({ where: { id: conv.id }, data: { staffReadAt: now } });
   publishChat(conv, 'chat-read', { conversationId: conv.id, userId: 'support', at: now.toISOString() });
+  publishToStaff('support-read', { conversationId: conv.id });
 }
 
 /** Respuesta de soporte NIIX. */
@@ -625,10 +675,10 @@ export async function staffReply(conv: Conv, staffName: string, body: string): P
       data: { conversationId: conv.id, authorId: null, authorName: first ? `Soporte NIIX · ${first}` : 'Soporte NIIX', fromSupport: true, body: maskCardNumbers(body) },
       include: MESSAGE_INCLUDE,
     }),
-    prisma.chatConversation.update({ where: { id: conv.id }, data: { lastMessageAt: now, staffReadAt: now } }),
+    prisma.chatConversation.update({ where: { id: conv.id }, data: { lastMessageAt: now, staffReadAt: now, ...(!conv.handoffAt && { handoffAt: now }) } }),
   ]);
   const dto = toMessageDTO(message);
-  publishChat(conv, 'chat', { message: dto, kind: conv.kind });
+  publishChat(conv, 'chat', { message: dto, kind: conv.kind, handoff: true });
   if (conv.ownerId) chatPush(conv, [conv.ownerId], '🎧 Soporte NIIX', preview(body));
   return dto;
 }

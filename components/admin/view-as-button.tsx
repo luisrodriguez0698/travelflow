@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/lib/toast';
 
 /** "Ver como la agencia" (solo lectura). Solo se activa si la agencia dio permiso. */
-export function ViewAsButton({ tenantId, allowedUntil }: { tenantId: string; allowedUntil: string | null }) {
+export function ViewAsButton({ tenantId, allowedUntil, compact = false }: { tenantId: string; allowedUntil: string | null; compact?: boolean }) {
   const { update } = useSession();
   const [busy, setBusy] = useState(false);
   const allowed = Boolean(allowedUntil && new Date(allowedUntil) > new Date());
@@ -31,12 +31,14 @@ export function ViewAsButton({ tenantId, allowedUntil }: { tenantId: string; all
   return (
     <Button
       variant="outline"
+      size={compact ? 'sm' : 'default'}
+      className={compact ? 'h-7 rounded-full px-2.5 text-xs' : undefined}
       onClick={start}
       disabled={!allowed || busy}
       title={allowed ? 'Ver la cuenta tal como la ve la agencia (solo lectura)' : 'La agencia no ha dado permiso (Configuración › Soporte de NIIX)'}
     >
-      {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
-      {allowed ? 'Ver como la agencia' : 'Ver como la agencia (sin permiso)'}
+      {busy ? <Loader2 className={compact ? 'mr-1 h-3.5 w-3.5 animate-spin' : 'mr-2 h-4 w-4 animate-spin'} /> : <Eye className={compact ? 'mr-1 h-3.5 w-3.5' : 'mr-2 h-4 w-4'} />}
+      {compact ? 'Ver como agencia' : allowed ? 'Ver como la agencia' : 'Ver como la agencia (sin permiso)'}
     </Button>
   );
 }

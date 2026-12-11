@@ -16,11 +16,15 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     const conv = await supportConversation(params.id);
     const beforeRaw = new URL(request.url).searchParams.get('before');
     const before = beforeRaw ? new Date(beforeRaw) : null;
-    const page = await messagesOf(conv.id, before && !Number.isNaN(before.getTime()) ? before : null);
+    const [page, tenant] = await Promise.all([
+      messagesOf(conv.id, before && !Number.isNaN(before.getTime()) ? before : null),
+      prisma.tenant.findUnique({ where: { id: conv.tenantId }, select: { supportAccessUntil: true } }),
+    ]);
+    const accessUntil = tenant?.supportAccessUntil && tenant.supportAccessUntil > new Date() ? tenant.supportAccessUntil.toISOString() : null;
     if (!before) await staffRead(conv);
     // Para las palomitas azules: hasta cuando leyo la persona de la agencia
     const clientReadAt = conv.members.find((m) => m.userId === conv.ownerId)?.lastReadAt?.toISOString() ?? null;
-    return NextResponse.json({ ...page, resolved: !!conv.resolvedAt, clientReadAt });
+    return NextResponse.json({ ...page, resolved: !!conv.resolvedAt, clientReadAt, accessUntil });
   } catch (error) {
     return notFound(error) ?? platformErrorResponse(error, 'No se pudo cargar la conversación');
   }
@@ -49,7 +53,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const body = await request.json().catch(() => null);
     if (typeof body?.resolved !== 'boolean') return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 });
     const conv = await supportConversation(params.id);
-    await prisma.chatConversation.update({ where: { id: conv.id }, data: { resolvedAt: body.resolved ? new Date() : null } });
+    // Resuelta: la siguiente duda la recibe Pilo otra vez. Reabrir: sigue con una persona
+    await prisma.chatConversation.update({
+      where: { id: conv.id },
+      data: body.resolved ? { resolvedAt: new Date(), handoffAt: null } : { resolvedAt: null, handoffAt: new Date() },
+    });
     return NextResponse.json({ ok: true });
   } catch (error) {
     return notFound(error) ?? platformErrorResponse(error, 'No se pudo guardar');

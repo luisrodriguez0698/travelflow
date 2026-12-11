@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
           : null;
     const pins = before || conv.kind === 'SUPPORT' ? undefined : await pinsOf(conv.id);
     const me = conv.members.find((m) => m.userId === user.id);
-    return NextResponse.json({ ...page, peerReadAt: peerRead, resolved: !!conv.resolvedAt, pins, muted: !!me?.muted, pushAll: !!me?.pushAll });
+    return NextResponse.json({ ...page, peerReadAt: peerRead, resolved: !!conv.resolvedAt, handoff: !!conv.handoffAt, pins, muted: !!me?.muted, pushAll: !!me?.pushAll });
   } catch (error) {
     const chatError = chatErrorResponse(error);
     if (chatError) return chatError;

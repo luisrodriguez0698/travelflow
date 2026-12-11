@@ -21,6 +21,9 @@ import { useCan } from '@/hooks/use-can';
 import { UserAvatar } from './user-avatar';
 import { OnlineStack } from './online-stack';
 import { CommandTrigger } from './command-palette';
+import { AccountSheet } from './account-sheet';
+import { APP_VERSION_LABEL } from '@/lib/app-version';
+import { useState } from 'react';
 
 export function Navbar() {
   const { data: session } = useSession() || {};
@@ -29,6 +32,8 @@ export function Navbar() {
   const can = useCan();
   const userName = session?.user?.name || session?.user?.email || '';
   const isDark = theme === 'dark';
+  // Celular/tablet: el avatar abre el panel de la derecha (no el menu apretado)
+  const [accountOpen, setAccountOpen] = useState(false);
 
   return (
     // Barra fija tipo app; en iPhone instalado respeta la zona de la hora/bateria
@@ -88,10 +93,16 @@ export function Navbar() {
 
           <HelpMenu />
 
-          {/* Perfil. modal={false}: no bloquea el scroll ni "empuja" la pagina al abrir */}
+          {/* Perfil en celular: panel lateral derecho */}
+          <Button variant="ghost" size="icon" className="rounded-full lg:hidden" aria-label="Mi cuenta" onClick={() => setAccountOpen(true)}>
+            <UserAvatar name={userName} src={(session?.user as any)?.avatar} className="w-8 h-8" />
+          </Button>
+          <AccountSheet open={accountOpen} onOpenChange={setAccountOpen} />
+
+          {/* Perfil en computadora. modal={false}: no bloquea el scroll ni "empuja" la pagina al abrir */}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button data-tour="navbar-user" variant="ghost" size="icon" className="rounded-full" aria-label="Mi cuenta">
+              <Button data-tour="navbar-user" variant="ghost" size="icon" className="hidden rounded-full lg:inline-flex" aria-label="Mi cuenta">
                 <UserAvatar name={userName} src={(session?.user as any)?.avatar} className="w-8 h-8" />
               </Button>
             </DropdownMenuTrigger>
@@ -157,6 +168,7 @@ export function Navbar() {
                 <LogOut className="mr-2 h-4 w-4" />
                 <span>Cerrar sesión</span>
               </DropdownMenuItem>
+              <p className="px-2 pb-1 pt-1.5 text-[10px] text-muted-foreground">NIIX {APP_VERSION_LABEL}</p>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
