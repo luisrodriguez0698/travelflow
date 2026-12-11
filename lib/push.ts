@@ -11,6 +11,8 @@ interface PushPayload {
   title: string;
   body: string;
   url?: string;
+  /** Mismo tag = reemplaza el aviso anterior en vez de apilar otro */
+  tag?: string;
 }
 
 export async function sendPushToUser(userId: string, payload: PushPayload) {

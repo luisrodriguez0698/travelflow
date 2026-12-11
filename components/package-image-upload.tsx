@@ -53,20 +53,19 @@ export function compressImage(file: File): Promise<{ blob: Blob; contentType: st
 
       ctx.drawImage(img, 0, 0, width, height);
 
-      // WebP compresses photos (including PNGs, which are lossless and used to bloat here)
-      // significantly better than JPEG at the same visual quality. If the browser can't
-      // encode WebP, canvas.toBlob silently falls back to PNG per spec — never fails.
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) {
-            reject(new Error('Error al comprimir la imagen'));
-            return;
-          }
-          resolve({ blob, contentType: blob.type || 'image/webp' });
-        },
-        'image/webp',
-        COMPRESS_QUALITY,
-      );
+      // WebP comprime mejor que JPEG. Pero Safari (iPhone/iPad) no sabe generar WebP y
+      // canvas.toBlob entrega PNG sin comprimir (pesa MAS que la foto original): en ese
+      // caso se usa JPEG, que todos los navegadores generan bien.
+      const encode = (type: string) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, COMPRESS_QUALITY));
+      void (async () => {
+        let blob = await encode('image/webp');
+        if (!blob || blob.type !== 'image/webp') blob = await encode('image/jpeg');
+        if (!blob) {
+          reject(new Error('Error al comprimir la imagen'));
+          return;
+        }
+        resolve({ blob, contentType: blob.type || 'image/jpeg' });
+      })();
     };
 
     img.onerror = () => {

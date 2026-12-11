@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { AlarmClock, ArrowLeft, ArrowUpRight, AtSign, Bell, BellOff, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { AlarmClock, ArrowLeft, ArrowUpRight, AtSign, Bell, BellOff, BellRing, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { EntityLink } from '@/components/entity-link';
 import { ImageViewer } from './image-viewer';
 import { chatSoundEnabled, setChatSoundEnabled } from '@/lib/chat-sound';
@@ -269,6 +269,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [pins, setPins] = useState<ChatPinDTO[]>([]);
   const [pinIdx, setPinIdx] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [pushAll, setPushAll] = useState(false);
+  const [notifyMenu, setNotifyMenu] = useState(false);
   const [editing, setEditing] = useState<{ id: string; tokens: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [reminderFor, setReminderFor] = useState<{ messageId: string | null } | null>(null);
@@ -353,6 +355,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     setPins([]);
     setPinIdx(0);
     setMuted(false);
+    setPushAll(false);
+    setNotifyMenu(false);
     setEditing(null);
     setConfirmDelete(null);
     setReminderFor(null);
@@ -377,6 +381,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         setPeerReadAt(d.peerReadAt);
         setPins(d.pins ?? []);
         setMuted(!!d.muted);
+        setPushAll(!!d.pushAll);
         stickBottom.current = true;
         setList((l) => l && { ...l, conversations: l.conversations.map((c) => (c.id === currentId ? { ...c, unread: 0 } : c)) });
       })
@@ -586,19 +591,53 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     applyPins(d.pins);
     if (pinned) toast.success('Mensaje fijado arriba');
   };
-  const toggleMute = async () => {
+  /** Avisos: 'normal' | 'all' (grupo: cada mensaje al celular) | 'muted'. */
+  const setNotifyMode = async (mode: 'normal' | 'all' | 'muted') => {
     if (!convId) return;
-    const next = !muted;
-    setMuted(next);
-    const res = await fetch(`/api/chat/${convId}/mute`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ muted: next }) }).catch(() => null);
+    setNotifyMenu(false);
+    const prev = { muted, pushAll };
+    const next = { muted: mode === 'muted', pushAll: mode === 'all' };
+    setMuted(next.muted);
+    setPushAll(next.pushAll);
+    const res = await fetch(`/api/chat/${convId}/mute`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) }).catch(() => null);
     if (!res?.ok) {
-      setMuted(!next);
+      setMuted(prev.muted);
+      setPushAll(prev.pushAll);
       return toast.error('No se pudo guardar');
     }
-    setList((l) => l && { ...l, conversations: l.conversations.map((c) => (c.id === convId ? { ...c, muted: next } : c)) });
+    setList((l) => l && { ...l, conversations: l.conversations.map((c) => (c.id === convId ? { ...c, muted: next.muted } : c)) });
     window.dispatchEvent(new Event('tf-chat-mute'));
-    toast.success(next ? 'Silenciada: solo te avisaremos si te mencionan' : 'Avisos activados');
+    toast.success(
+      mode === 'muted' ? 'Silenciada: solo te avisaremos si te mencionan' : mode === 'all' ? 'Te avisaremos al celular de cada mensaje' : 'Avisos normales activados'
+    );
   };
+
+  // Avisarle al servidor que conversacion estas viendo (asi no te llega push de ella)
+  useEffect(() => {
+    if (!convId) return;
+    const ping = (on: boolean) =>
+      fetch(`/api/chat/${convId}/viewing`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }), keepalive: true }).catch(() => undefined);
+    const onVisibility = () => void ping(document.visibilityState === 'visible');
+    onVisibility();
+    const t = setInterval(() => document.visibilityState === 'visible' && void ping(true), 25_000);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisibility);
+      void ping(false);
+    };
+  }, [convId]);
+
+  // Desde un aviso del celular: /chat?c=<conversacion>
+  const openedFromUrl = useRef(false);
+  useEffect(() => {
+    if (!list || openedFromUrl.current) return;
+    openedFromUrl.current = true;
+    if (window.location.pathname !== '/chat') return;
+    const id = new URLSearchParams(window.location.search).get('c');
+    const c = id ? list.conversations.find((x) => x.id === id) : undefined;
+    if (c) setSel(c.kind === 'DIRECT' ? { kind: 'DIRECT', userId: c.peer!.id } : { kind: c.kind as 'SUPPORT' | 'TEAM' });
+  }, [list]);
 
   // Fecha para <input type="datetime-local"> (hora de este dispositivo)
   const localInput = (d: Date) => {
@@ -743,7 +782,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           type = c.contentType;
         }
       }
-      const name = picked.name;
+      // La foto ya comprimida cambia de formato: el nombre lleva la extension real
+      const ext = type === 'image/webp' ? 'webp' : type === 'image/jpeg' ? 'jpg' : type === 'image/png' ? 'png' : null;
+      const base = picked.name.replace(/\.[^.]+$/, '') || 'foto';
+      const name = ext && isImageType(type) ? `${base}.${ext}` : picked.name || 'archivo';
       const prep = await fetch('/api/chat/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -759,6 +801,18 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       if (fileRef.current) fileRef.current.value = '';
     }
   };
+
+  /** Varios archivos (pegados o arrastrados): se mandan uno por uno, maximo 5. */
+  const attachMany = async (files: File[]) => {
+    const list = files.filter((f) => f.size > 0).slice(0, 5);
+    if (files.length > 5) toast.info('Se mandan los primeros 5 archivos');
+    for (const f of list) await attach(f);
+  };
+
+  // Arrastrar archivos encima de la conversacion
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
   const react = async (messageId: string, emoji: string) => {
     if (!convId || messageId.startsWith('tmp-')) return;
@@ -1135,7 +1189,37 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const open = supportOpenNow();
 
   const threadView = sel && (
-    <div className="flex h-full min-h-0 flex-col">
+    <div
+      className="relative flex h-full min-h-0 flex-col"
+      onDragEnter={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (hasFiles(e)) e.preventDefault();
+      }}
+      onDragLeave={(e) => {
+        if (!hasFiles(e)) return;
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        void attachMany(Array.from(e.dataTransfer.files));
+      }}
+    >
+      {dragging && (
+        <div className="pointer-events-none absolute inset-2 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-primary/10 text-primary backdrop-blur-sm">
+          <Paperclip className="h-8 w-8" />
+          <p className="text-sm font-semibold">Suelta para enviar</p>
+          <p className="text-xs opacity-80">Fotos, PDF, Word o Excel</p>
+        </div>
+      )}
       {viewer && <ImageViewer src={viewer.url} name={viewer.name} onClose={() => setViewer(null)} />}
       {/* Misma altura que el encabezado de la lista: las lineas quedan alineadas */}
       <div className="flex h-14 shrink-0 items-center gap-2.5 border-b px-3">
@@ -1161,15 +1245,53 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           </p>
         </div>
         {convId && sel.kind !== 'SUPPORT' && (
-          <button
-            type="button"
-            onClick={() => void toggleMute()}
-            aria-label={muted ? 'Activar avisos' : 'Silenciar'}
-            title={muted ? 'Activar avisos de esta conversación' : 'Silenciar (solo te avisamos si te mencionan)'}
-            className={cn('rounded-lg p-1.5 hover:bg-muted', muted ? 'text-amber-600' : 'text-muted-foreground hover:text-foreground')}
-          >
-            {muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setNotifyMenu((o) => !o)}
+              aria-label="Avisos de esta conversación"
+              title="Avisos de esta conversación"
+              className={cn('rounded-lg p-1.5 hover:bg-muted', muted ? 'text-amber-600' : pushAll ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}
+            >
+              {muted ? <BellOff className="h-4 w-4" /> : pushAll ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+            </button>
+            {notifyMenu && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setNotifyMenu(false)} />
+                <div className="absolute right-0 top-full z-50 mt-1 w-64 overflow-hidden rounded-xl border bg-popover p-1 text-sm shadow-xl animate-in fade-in zoom-in-95">
+                  {(
+                    [
+                      {
+                        mode: 'normal',
+                        icon: Bell,
+                        label: 'Normal',
+                        hint: sel.kind === 'TEAM' ? 'Al celular solo si te mencionan' : 'Cada mensaje te llega al celular',
+                        on: !muted && !pushAll,
+                      },
+                      ...(sel.kind === 'TEAM'
+                        ? [{ mode: 'all', icon: BellRing, label: 'Todos los mensajes', hint: 'Cada mensaje del grupo te llega al celular', on: pushAll && !muted }]
+                        : []),
+                      { mode: 'muted', icon: BellOff, label: 'Silenciar', hint: 'Sin sonido ni avisos (salvo @menciones)', on: muted },
+                    ] as const
+                  ).map((o) => (
+                    <button
+                      key={o.mode}
+                      type="button"
+                      onClick={() => void setNotifyMode(o.mode as 'normal' | 'all' | 'muted')}
+                      className={cn('flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted', o.on && 'bg-primary/10')}
+                    >
+                      <o.icon className={cn('mt-0.5 h-4 w-4 shrink-0', o.on ? 'text-primary' : 'text-muted-foreground')} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{o.label}</span>
+                        <span className="block text-[11px] text-muted-foreground">{o.hint}</span>
+                      </span>
+                      {o.on && <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         )}
         {convId && (
           <button
@@ -1844,6 +1966,13 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           ref={inputRef}
           value={text}
           onChange={(e) => onType(e.target.value, e.target.selectionStart ?? undefined)}
+          onPaste={(e) => {
+            // Ctrl+V con una captura o archivo copiado: se manda como adjunto
+            const files = Array.from(e.clipboardData?.files ?? []);
+            if (files.length === 0) return;
+            e.preventDefault();
+            void attachMany(files);
+          }}
           onKeyDown={(e) => {
             if (mentionQuery !== null && mentionCandidates.length > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
               e.preventDefault();

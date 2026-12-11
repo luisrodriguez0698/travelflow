@@ -1,20 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { chatErrorResponse, chatUser, loadConversation, setMuted } from '@/lib/chat';
+import { chatErrorResponse, chatUser, loadConversation, setNotify } from '@/lib/chat';
 
 export const dynamic = 'force-dynamic';
 
-const schema = z.object({ muted: z.boolean() });
+const schema = z.object({ muted: z.boolean(), pushAll: z.boolean().optional() });
 
-/** Silenciar o activar los avisos de una conversacion (solo para quien lo pide). */
+/** Avisos de una conversacion (solo para quien lo pide): silenciar, normal o (grupo) todos al celular. */
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await chatUser();
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 });
     const conv = await loadConversation(params.id, user);
-    await setMuted(conv, user, parsed.data.muted);
-    return NextResponse.json({ muted: parsed.data.muted });
+    return NextResponse.json(await setNotify(conv, user, { muted: parsed.data.muted, pushAll: parsed.data.pushAll ?? false }));
   } catch (error) {
     const chatError = chatErrorResponse(error);
     if (chatError) return chatError;

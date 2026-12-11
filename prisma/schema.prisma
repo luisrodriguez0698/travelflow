@@ -1530,6 +1530,7 @@ model ChatMember {
   userId         String
   lastReadAt     DateTime?
   muted          Boolean   @default(false) // silenciada: sin avisos (salvo @menciones) ni globito
+  pushAll        Boolean   @default(false) // "Toda la agencia": aviso al celular de cada mensaje (si la persona lo pide)
 
   conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 

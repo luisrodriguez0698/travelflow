@@ -6,7 +6,7 @@ declare const self: ServiceWorkerGlobalScope;
 self.addEventListener('push', (event: PushEvent) => {
   if (!event.data) return;
 
-  let payload: { title?: string; body?: string; url?: string } = {};
+  let payload: { title?: string; body?: string; url?: string; tag?: string } = {};
   try {
     payload = event.data.json();
   } catch {
@@ -20,7 +20,9 @@ self.addEventListener('push', (event: PushEvent) => {
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-72.png',
       data: { url: payload.url || '/dashboard' },
-    })
+      // Chat: varios mensajes de la misma conversacion = un solo aviso que se actualiza
+      ...(payload.tag ? { tag: payload.tag, renotify: true } : {}),
+    } as NotificationOptions)
   );
 });
 

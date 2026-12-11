@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth';
 import { Prisma, type ChatConversation, type ChatMember, type ChatMessage } from '@prisma/client';
 import { authOptions } from './auth-options';
 import { prisma } from './prisma';
-import { publishToTenant, publishToUser, onlineUsers } from './realtime';
+import { publishToTenant, publishToUser } from './realtime';
 import { notifyUsers } from './activity';
 import { tenantHasPlanItem } from './tenant-plan';
 import { platformAdminEmails } from './platform-core';
@@ -182,7 +182,59 @@ export function publishChat(conv: Conv, event: string, data: unknown, exceptUser
   for (const id of ids) if (id && id !== exceptUserId) publishToUser(id, event, data);
 }
 
-const isOnline = (tenantId: string, userId: string) => onlineUsers(tenantId).some((u) => u.id === userId);
+// ─── Avisos al celular (push) ────────────────────────────────────────────────
+// Llegan aunque NIIX este cerrado. No se mandan a quien esta viendo esa misma
+// conversacion, y varios mensajes seguidos se juntan en un solo aviso.
+
+const memo = globalThis as unknown as {
+  __chatViewing?: Map<string, { convId: string; at: number }>;
+  __chatPush?: Map<string, { last: number; text: string; title: string; timer?: ReturnType<typeof setTimeout> }>;
+};
+const viewing = (memo.__chatViewing ??= new Map());
+const pushState = (memo.__chatPush ??= new Map());
+const VIEW_TTL = 45_000; // la pantalla avisa cada 25 s que sigue viendo
+const PUSH_GAP = 20_000; // a lo mucho un aviso cada 20 s por conversacion
+
+/** La pantalla avisa que conversacion tiene abierta (y visible) esta persona. */
+export function setViewing(userId: string, convId: string | null) {
+  if (convId) viewing.set(userId, { convId, at: Date.now() });
+  else viewing.delete(userId);
+}
+const isViewing = (userId: string, convId: string) => {
+  const v = viewing.get(userId);
+  return !!v && v.convId === convId && Date.now() - v.at < VIEW_TTL;
+};
+
+/** Aviso al celular de un mensaje del chat (no va a la campanita). */
+function chatPush(conv: Conv, userIds: string[], title: string, text: string) {
+  for (const userId of userIds) {
+    if (isViewing(userId, conv.id)) continue;
+    const key = `${userId}:${conv.id}`;
+    const now = Date.now();
+    const st = pushState.get(key) ?? { last: 0, text, title };
+    st.text = text;
+    st.title = title;
+    pushState.set(key, st);
+    const send = async () => {
+      st.last = Date.now();
+      st.timer = undefined;
+      if (isViewing(userId, conv.id)) return;
+      // Cuantos lleva sin leer (si ya los leyo, no se avisa)
+      const n = (await unreadCounts([conv.id], userId)).get(conv.id) ?? 0;
+      if (n === 0) return;
+      const { sendPushToUser } = await import('./push');
+      await sendPushToUser(userId, {
+        title: st.title,
+        body: n > 1 ? `${n} mensajes nuevos · ${st.text}` : st.text,
+        url: `/chat?c=${conv.id}`,
+        tag: `chat-${conv.id}`,
+      });
+    };
+    if (now - st.last > PUSH_GAP) void send().catch((error) => console.error('Chat push failed', error));
+    else if (!st.timer) st.timer = setTimeout(() => void send().catch((error) => console.error('Chat push failed', error)), PUSH_GAP - (now - st.last));
+  }
+}
+
 const preview = (raw: string) => {
   const body = chatPlainText(raw);
   return body.length > 120 ? `${body.slice(0, 120)}…` : body;
@@ -250,17 +302,16 @@ export async function postMessage(conv: Conv, user: ChatUser, input: MessageInpu
   publishChat(conv, 'chat', { message: dto, kind: conv.kind });
   const text = preview(body) || `📎 ${file?.name ?? 'Archivo'}`;
 
-  // @menciones: aviso en la campanita aunque esten conectados
-  if (mentions.length) {
-    await notifyUsers({ tenantId: conv.tenantId, actorName: user.name, userIds: mentions, type: 'UPDATE', title: `📣 ${user.name} te mencionó`, body: text, url: '/chat' });
-  }
-  // Directo: si la otra persona no esta conectada, le queda el aviso en la campanita
+  // Avisos al celular: @menciones siempre; directos salvo silenciados;
+  // "Toda la agencia" solo a quien pidio todos los mensajes
+  if (mentions.length) chatPush(conv, mentions, `📣 ${user.name} te mencionó`, text);
   if (conv.kind === 'DIRECT') {
     const peerMember = conv.members.find((m) => m.userId !== user.id);
-    const peer = peerMember?.userId;
-    if (peer && !peerMember?.muted && !mentions.includes(peer) && !isOnline(conv.tenantId, peer)) {
-      await notifyUsers({ tenantId: conv.tenantId, actorName: user.name, userIds: [peer], type: 'UPDATE', title: `💬 ${user.name} te escribió`, body: text, url: '/chat' });
-    }
+    if (peerMember && !peerMember.muted && !mentions.includes(peerMember.userId)) chatPush(conv, [peerMember.userId], user.name, text);
+  }
+  if (conv.kind === 'TEAM') {
+    const wanted = conv.members.filter((m) => m.pushAll && !m.muted && m.userId !== user.id && !mentions.includes(m.userId)).map((m) => m.userId);
+    if (wanted.length) chatPush(conv, wanted, `${user.name} · Toda la agencia`, text);
   }
   if (conv.kind === 'SUPPORT') await alertSupportStaff(conv, user.name, text);
   return dto;
@@ -578,9 +629,7 @@ export async function staffReply(conv: Conv, staffName: string, body: string): P
   ]);
   const dto = toMessageDTO(message);
   publishChat(conv, 'chat', { message: dto, kind: conv.kind });
-  if (conv.ownerId && !isOnline(conv.tenantId, conv.ownerId)) {
-    await notifyUsers({ tenantId: conv.tenantId, actorName: 'Soporte NIIX', userIds: [conv.ownerId], type: 'UPDATE', title: '💬 Soporte NIIX te respondió', body: preview(body), url: '/chat' });
-  }
+  if (conv.ownerId) chatPush(conv, [conv.ownerId], '🎧 Soporte NIIX', preview(body));
   return dto;
 }
 
@@ -696,13 +745,16 @@ export async function setPinned(conv: Conv, user: ChatUser, messageId: string, p
   return pins;
 }
 
-export async function setMuted(conv: Conv, user: ChatUser, muted: boolean) {
+/** Avisos de esta conversacion para esta persona: silenciar o (grupo) todos al celular. */
+export async function setNotify(conv: Conv, user: ChatUser, prefs: { muted: boolean; pushAll: boolean }) {
   if (conv.kind === 'SUPPORT') throw new ChatError(400, 'Soporte no se puede silenciar');
+  const data = { muted: prefs.muted, pushAll: conv.kind === 'TEAM' && !prefs.muted && prefs.pushAll };
   await prisma.chatMember.upsert({
     where: { conversationId_userId: { conversationId: conv.id, userId: user.id } },
-    create: { conversationId: conv.id, userId: user.id, muted },
-    update: { muted },
+    create: { conversationId: conv.id, userId: user.id, ...data },
+    update: data,
   });
+  return data;
 }
 
 // ─── Recordatorios desde un mensaje ──────────────────────────────────────────
