@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Check, CheckCheck, CheckCircle2, Headset, Loader2, Mail, MapPin, MessageCircle, RotateCcw, Send } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { ImageViewer } from '@/components/chat/image-viewer';
 import { cn } from '@/lib/utils';
 import { CHAT_MAX_LENGTH, chatPlainText, chatTime, isImageType, type ChatMessageDTO } from '@/lib/chat-shared';
 
@@ -31,6 +32,7 @@ export function SupportInbox() {
   const [filter, setFilter] = useState<'open' | 'resolved'>('open');
   const [activeId, setActiveId] = useState<string | null>(params.get('c'));
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
+  const [viewer, setViewer] = useState<{ url: string; name: string } | null>(null);
   const [resolved, setResolved] = useState(false);
   const [clientReadAt, setClientReadAt] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -202,6 +204,7 @@ export function SupportInbox() {
               </button>
             </div>
 
+            {viewer && <ImageViewer src={viewer.url} name={viewer.name} onClose={() => setViewer(null)} />}
             <div ref={scrollRef} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto bg-slate-50 px-3 py-3 dark:bg-slate-950/40">
               {messages.map((m, idx) => {
                 const prev = messages[idx - 1];
@@ -225,9 +228,9 @@ export function SupportInbox() {
                       >
                         {m.file &&
                           (isImageType(m.file.type) ? (
-                            <a href={m.file.url} target="_blank" rel="noreferrer" className="mb-1 block">
+                            <button type="button" onClick={() => setViewer({ url: m.file!.url, name: m.file!.name })} className="mb-1 block cursor-zoom-in">
                               <img src={m.file.url} alt={m.file.name} loading="lazy" className="max-h-60 max-w-full rounded-lg object-cover" />
-                            </a>
+                            </button>
                           ) : (
                             <a href={m.file.url} target="_blank" rel="noreferrer" className="mb-1 block rounded-lg bg-slate-100 px-2 py-1.5 text-xs font-medium underline dark:bg-slate-700">
                               📎 {m.file.name}

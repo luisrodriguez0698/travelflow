@@ -299,14 +299,17 @@ export async function markRead(conv: Conv, user: ChatUser) {
   if (conv.kind === 'DIRECT') publishChat(conv, 'chat-read', { conversationId: conv.id, userId: user.id, at: now.toISOString() }, user.id);
 }
 
+/** Mensajes por tanda: al abrir solo los mas nuevos; los anteriores al subir. */
+const PAGE = 30;
+
 export async function messagesOf(conversationId: string, before?: Date | null) {
   const rows = await prisma.chatMessage.findMany({
     where: { conversationId, ...(before && { createdAt: { lt: before } }) },
     orderBy: { createdAt: 'desc' },
-    take: 50,
+    take: PAGE,
     include: MESSAGE_INCLUDE,
   });
-  return { messages: rows.reverse().map(toMessageDTO), hasMore: rows.length === 50 };
+  return { messages: rows.reverse().map(toMessageDTO), hasMore: rows.length === PAGE };
 }
 
 /** Mensajes que contienen el texto (sin distinguir mayusculas), los mas recientes primero. */

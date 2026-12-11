@@ -9,6 +9,7 @@ import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
 import { ChatApp, OPEN_CHAT_EVENT, openChat, type ChatSelection } from './chat-app';
 import { MobileChatShell, useIsMobile } from './mobile-chat-shell';
+import { playChatSound } from '@/lib/chat-sound';
 import { chatPlainText, type ChatMessageDTO } from '@/lib/chat-shared';
 
 /** Burbuja del chat (abajo a la derecha) con el globito de no leidos. En /chat no se muestra. */
@@ -65,9 +66,13 @@ export function ChatWidget() {
   }, []);
 
   useRealtimeEvent<{ message: ChatMessageDTO; kind: string }>('chat', (d) => {
-    if (!d?.message || d.message.authorId === me || openRef.current || onChatPage) return;
+    if (!d?.message || d.message.authorId === me) return;
     const mentionedMe = !!me && d.message.mentions.includes(me);
     if (mutedRef.current.has(d.message.conversationId) && !mentionedMe) return;
+    // Sonido: discreto si ya tienes el chat abierto; mas notorio si te mencionan o te escribe soporte
+    const viewing = (openRef.current || onChatPage) && document.visibilityState === 'visible';
+    playChatSound(viewing ? 'soft' : mentionedMe || d.message.fromSupport ? 'mention' : 'message');
+    if (openRef.current || onChatPage) return;
     setUnread((u) => u + 1);
     // Directos, soporte y @menciones avisan; el resto del grupo solo suma al globito
     if (d.kind === 'TEAM' && !(me && d.message.mentions.includes(me))) return;

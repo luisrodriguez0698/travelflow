@@ -4,8 +4,10 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { AlarmClock, ArrowLeft, ArrowUpRight, AtSign, Bell, BellOff, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, X } from 'lucide-react';
+import { AlarmClock, ArrowLeft, ArrowUpRight, AtSign, Bell, BellOff, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { EntityLink } from '@/components/entity-link';
+import { ImageViewer } from './image-viewer';
+import { chatSoundEnabled, setChatSoundEnabled } from '@/lib/chat-sound';
 import { compressImage } from '@/components/package-image-upload';
 import { usePresence, useRealtimeEvent } from '@/components/realtime-provider';
 import { usePlan } from '@/hooks/use-plan';
@@ -180,7 +182,17 @@ function MessageBody({ body, mentionNames, onDark }: { body: string; mentionName
 const fileSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Foto (se ve en el chat) o documento (para abrir/descargar). Se abre por la ruta que revisa el acceso. */
-function FileBlock({ file, pending, light }: { file: NonNullable<ChatMessageDTO['file']>; pending: boolean; light: boolean }) {
+function FileBlock({
+  file,
+  pending,
+  light,
+  onOpenImage,
+}: {
+  file: NonNullable<ChatMessageDTO['file']>;
+  pending: boolean;
+  light: boolean;
+  onOpenImage: (file: { url: string; name: string }) => void;
+}) {
   if (pending || !file.url) {
     return (
       <span className="mb-1 flex items-center gap-1.5 text-xs opacity-80">
@@ -190,9 +202,18 @@ function FileBlock({ file, pending, light }: { file: NonNullable<ChatMessageDTO[
   }
   if (isImageType(file.type)) {
     return (
-      <a href={file.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="mb-1 block">
-        <img src={file.url} alt={file.name} loading="lazy" className="max-h-60 max-w-full rounded-lg object-cover" />
-      </a>
+      // Se abre en grande aqui mismo (con zoom), no en otra pestaña
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenImage({ url: file.url, name: file.name });
+        }}
+        className="mb-1 block cursor-zoom-in overflow-hidden rounded-lg"
+        aria-label={`Ver ${file.name}`}
+      >
+        <img src={file.url} alt={file.name} loading="lazy" className="max-h-60 max-w-full rounded-lg object-cover transition hover:brightness-95" />
+      </button>
     );
   }
   return (
@@ -258,6 +279,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [reminders, setReminders] = useState<ChatReminderDTO[] | null>(null);
   const [remindersOpen, setRemindersOpen] = useState(false);
   const [pendingJump, setPendingJump] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<{ url: string; name: string } | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  useEffect(() => setSoundOn(chatSoundEnabled()), []);
   // Aviso: el texto parece traer un numero de tarjeta
   const [cardWarn, setCardWarn] = useState(false);
   // "#venta" escrito directo en el mensaje (sin abrir el buscador)
@@ -955,6 +979,19 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
         <p className="text-base font-semibold">Chat</p>
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setChatSoundEnabled(!soundOn);
+              setSoundOn(!soundOn);
+              toast.success(soundOn ? 'Sonidos del chat apagados' : 'Sonidos del chat activados');
+            }}
+            title={soundOn ? 'Apagar sonidos' : 'Activar sonidos'}
+            aria-label={soundOn ? 'Apagar sonidos' : 'Activar sonidos'}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </button>
           {compact && (
             <Link href="/chat" onClick={onClose} title="Abrir en grande" className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
               <Maximize2 className="h-4 w-4" />
@@ -1099,6 +1136,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
 
   const threadView = sel && (
     <div className="flex h-full min-h-0 flex-col">
+      {viewer && <ImageViewer src={viewer.url} name={viewer.name} onClose={() => setViewer(null)} />}
       <div className="flex items-center gap-2.5 border-b px-3 py-2">
         {/* Volver a la lista: en la burbuja siempre; en la pagina, solo en celular */}
         {(
@@ -1257,12 +1295,19 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         onScroll={(e) => {
           const el = e.currentTarget;
           stickBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          // Como WhatsApp: al subir hasta arriba se cargan los anteriores
+          if (el.scrollTop < 150 && hasMore && !loadingOlder && !loadingThread) void loadOlder();
+        }}
+        onLoadCapture={() => {
+          // Una foto termino de cargar: si estabas al final, sigues al final
+          const el = scrollRef.current;
+          if (el && stickBottom.current) el.scrollTop = el.scrollHeight;
         }}
         className="min-h-0 flex-1 space-y-1 overflow-y-auto bg-muted/30 px-3 py-3"
       >
         {hasMore && (
           <div className="flex justify-center pb-2">
-            <button type="button" onClick={loadOlder} disabled={loadingOlder} className="rounded-full border bg-card px-3 py-1 text-xs font-medium hover:bg-muted">
+            <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="rounded-full border bg-card px-3 py-1 text-xs font-medium hover:bg-muted">
               {loadingOlder ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Ver mensajes anteriores'}
             </button>
           </div>
@@ -1373,7 +1418,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                         <span className="line-clamp-2 opacity-90">{m.replyTo.body}</span>
                       </button>
                     )}
-                    {m.file && <FileBlock file={m.file} pending={pending} light={dark} />}
+                    {m.file && <FileBlock file={m.file} pending={pending} light={dark} onOpenImage={setViewer} />}
                     <MessageBody body={m.body} mentionNames={m.mentions.map((id) => nameById.get(id)).filter((n): n is string => !!n)} onDark={dark} />
                     <span className={cn('ml-2 inline-flex translate-y-0.5 items-center gap-0.5 text-[10px]', tone)}>
                       {m.pinnedAt && <Pin className="h-2.5 w-2.5 rotate-45" aria-label="Fijado" />}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 // En celular el chat va a pantalla completa (como WhatsApp) y se ajusta al
@@ -52,11 +52,55 @@ function useVisibleBox(active: boolean) {
 }
 
 /** Contenedor del chat a pantalla completa en celular (encima de la barra inferior). */
+/**
+ * iOS: con el teclado abierto, arrastrar el dedo sobre zonas sin scroll (caja de
+ * texto, encabezado) movia toda la pantalla. Aqui solo se deja hacer scroll a la
+ * lista de mensajes (y sin "jalar" la pagina de atras al llegar al tope).
+ */
+function useTouchLock(ref: React.RefObject<HTMLDivElement>) {
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    let startY = 0;
+    const onStart = (e: TouchEvent) => {
+      startY = e.touches[0]?.clientY ?? 0;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (e.touches.length > 1) return; // pellizcar
+      const dy = (e.touches[0]?.clientY ?? 0) - startY;
+      let node = e.target as HTMLElement | null;
+      while (node && node !== root) {
+        const oy = getComputedStyle(node).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 1) {
+          const atTop = node.scrollTop <= 0;
+          const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1;
+          if ((dy > 0 && atTop) || (dy < 0 && atBottom)) e.preventDefault();
+          return;
+        }
+        node = node.parentElement;
+      }
+      e.preventDefault();
+    };
+    root.addEventListener('touchstart', onStart, { passive: true });
+    root.addEventListener('touchmove', onMove, { passive: false });
+    return () => {
+      root.removeEventListener('touchstart', onStart);
+      root.removeEventListener('touchmove', onMove);
+    };
+  }, [ref]);
+}
+
 export function MobileChatShell({ children, className }: { children: React.ReactNode; className?: string }) {
   const box = useVisibleBox(true);
+  const ref = useRef<HTMLDivElement>(null);
+  useTouchLock(ref);
   return (
+    <>
+    {/* Fondo: lo que se alcanza a ver detras de la barra del teclado es el chat, no la pagina */}
+    <div aria-hidden className="fixed inset-0 z-[79] bg-card" />
     <div
-      className={cn('fixed inset-x-0 z-[80] flex flex-col overflow-hidden bg-card', className)}
+      ref={ref}
+      className={cn('fixed inset-x-0 z-[80] flex flex-col overflow-hidden overscroll-none bg-card', className)}
       style={{
         top: box?.top ?? 0,
         height: box ? box.height : '100dvh',
@@ -67,5 +111,6 @@ export function MobileChatShell({ children, className }: { children: React.React
     >
       {children}
     </div>
+    </>
   );
 }
