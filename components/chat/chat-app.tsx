@@ -976,7 +976,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
 
   const listView = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
         <p className="text-base font-semibold">Chat</p>
         <div className="flex items-center gap-1">
           <button
@@ -1137,7 +1137,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const threadView = sel && (
     <div className="flex h-full min-h-0 flex-col">
       {viewer && <ImageViewer src={viewer.url} name={viewer.name} onClose={() => setViewer(null)} />}
-      <div className="flex items-center gap-2.5 border-b px-3 py-2">
+      {/* Misma altura que el encabezado de la lista: las lineas quedan alineadas */}
+      <div className="flex h-14 shrink-0 items-center gap-2.5 border-b px-3">
         {/* Volver a la lista: en la burbuja siempre; en la pagina, solo en celular */}
         {(
           <button type="button" onClick={() => setSel(null)} aria-label="Volver" className={cn('-ml-1 rounded-lg p-1.5 hover:bg-muted', !compact && 'md:hidden')}>

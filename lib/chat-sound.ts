@@ -45,25 +45,35 @@ export function setChatSoundEnabled(on: boolean) {
   }
 }
 
-function tone(ac: AudioContext, freq: number, start: number, length: number, volume: number) {
+/** Una nota corta y suave (con deslizamiento opcional de tono, tipo "burbuja"). */
+function tone(
+  ac: AudioContext,
+  { freq, to, start, length, volume, wave = 'sine' }: { freq: number; to?: number; start: number; length: number; volume: number; wave?: OscillatorType }
+) {
   const osc = ac.createOscillator();
   const gain = ac.createGain();
-  osc.type = 'sine';
+  osc.type = wave;
   osc.frequency.setValueAtTime(freq, start);
+  if (to) osc.frequency.exponentialRampToValueAtTime(to, start + length * 0.6);
   gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(volume, start + 0.015);
+  gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
   osc.connect(gain).connect(ac.destination);
   osc.start(start);
-  osc.stop(start + length + 0.02);
+  osc.stop(start + length + 0.03);
 }
 
+export type ChatSound = 'direct' | 'team' | 'mention' | 'support' | 'soft';
+
 /**
- * 'message': dos notas suaves (llego un mensaje).
- * 'soft': un toque discreto (llego en la conversacion que tienes abierta).
- * 'mention': tres notas (te mencionaron o te escribio soporte).
+ * Un sonido distinto para cada caso, todos cortos y a volumen bajo:
+ * - direct:  "burbuja" que sube (te escribe un compañero, tipo Messenger)
+ * - team:    gotita muy suave (mensaje en "Toda la agencia")
+ * - mention: campanita de dos notas (te mencionaron con @)
+ * - support: tres notas calidas (te respondio Soporte NIIX)
+ * - soft:    un toque apenas audible (llego en el chat que ya tienes abierto)
  */
-export function playChatSound(kind: 'message' | 'soft' | 'mention' = 'message') {
+export function playChatSound(kind: ChatSound = 'direct') {
   if (!chatSoundEnabled()) return;
   const now = Date.now();
   if (now - lastAt < 700) return; // varios mensajes juntos: un solo sonido
@@ -71,14 +81,23 @@ export function playChatSound(kind: 'message' | 'soft' | 'mention' = 'message') 
   const ac = audio();
   if (!ac || ac.state !== 'running') return;
   const t = ac.currentTime;
-  if (kind === 'soft') {
-    tone(ac, 880, t, 0.12, 0.05);
-  } else if (kind === 'mention') {
-    tone(ac, 784, t, 0.16, 0.12);
-    tone(ac, 988, t + 0.12, 0.16, 0.12);
-    tone(ac, 1319, t + 0.24, 0.24, 0.1);
-  } else {
-    tone(ac, 660, t, 0.14, 0.1);
-    tone(ac, 990, t + 0.1, 0.2, 0.09);
+  switch (kind) {
+    case 'direct':
+      tone(ac, { freq: 520, to: 860, start: t, length: 0.16, volume: 0.07 });
+      break;
+    case 'team':
+      tone(ac, { freq: 1180, to: 900, start: t, length: 0.12, volume: 0.04, wave: 'triangle' });
+      break;
+    case 'mention':
+      tone(ac, { freq: 988, start: t, length: 0.22, volume: 0.06, wave: 'triangle' });
+      tone(ac, { freq: 1319, start: t + 0.11, length: 0.3, volume: 0.055, wave: 'triangle' });
+      break;
+    case 'support':
+      tone(ac, { freq: 523, start: t, length: 0.22, volume: 0.05 });
+      tone(ac, { freq: 659, start: t + 0.1, length: 0.22, volume: 0.05 });
+      tone(ac, { freq: 784, start: t + 0.2, length: 0.32, volume: 0.05 });
+      break;
+    default:
+      tone(ac, { freq: 900, to: 760, start: t, length: 0.08, volume: 0.025 });
   }
 }
