@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Landmark, Loader2, Lock, Pencil, Receipt, Truck, Undo2, UserRound } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FileCheck2, Landmark, Loader2, Lock, Pencil, Receipt, Send, Truck, Undo2, UserRound } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -34,6 +34,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useCan } from '@/hooks/use-can';
 import { MoneySummary } from '@/components/money-summary';
 import { RowActions } from '@/components/row-actions';
+import { PaymentReceiptDialog, type ReceiptSale, type ReceiptTarget } from '@/components/payment-receipt-dialog';
 import { SupplierAllocation, allocationError, useSupplierDebts, type AllocationValue } from '@/components/supplier-allocation';
 
 interface Collection {
@@ -76,6 +77,9 @@ export function SaleCollections({
   refreshKey,
   onChanged,
   showEmpty = false,
+  receiptSale,
+  openReceiptId,
+  onReceiptOpened,
 }: {
   saleId: string;
   clientName?: string | null;
@@ -85,7 +89,14 @@ export function SaleCollections({
   onChanged: () => void;
   /** Mostrar "cargando" / "sin cobros" en vez de ocultarse (ventana desde la lista de ventas) */
   showEmpty?: boolean;
+  /** Datos de la venta para generar comprobantes para el cliente (sin esto no se ofrecen) */
+  receiptSale?: ReceiptSale;
+  /** Abre el comprobante de este cobro en cuanto aparezca en la lista (recien registrado) */
+  openReceiptId?: string | null;
+  onReceiptOpened?: () => void;
 }) {
+  const [receipt, setReceipt] = useState<ReceiptTarget | null>(null);
+  const receiptRetries = useRef(0);
   const can = useCan();
   const { toast } = useToast();
   const [items, setItems] = useState<Collection[]>([]);
@@ -111,6 +122,25 @@ export function SaleCollections({
   useEffect(() => {
     load();
   }, [load, refreshKey]);
+
+  // "Enviar comprobante" desde el aviso del abono: se abre cuando el cobro ya esta cargado
+  useEffect(() => {
+    if (!openReceiptId || !receiptSale) return;
+    const found = items.find((c) => c.id === openReceiptId);
+    if (found) {
+      receiptRetries.current = 0;
+      setReceipt({ type: 'single', collection: found });
+      onReceiptOpened?.();
+    } else if (loaded && receiptRetries.current < 2) {
+      receiptRetries.current += 1;
+      load(); // la lista aun no lo trae: se vuelve a pedir (maximo 2 veces)
+    } else if (loaded) {
+      receiptRetries.current = 0;
+      onReceiptOpened?.();
+      toast({ title: 'No se encontró el cobro', description: 'Abre su comprobante desde la lista de cobros.', variant: 'destructive' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openReceiptId, items]);
 
   // Lo que se le debe a cada proveedor contando de vuelta lo que salio de este cobro
   const debts = useMemo(() => {
@@ -202,10 +232,18 @@ export function SaleCollections({
 
   return (
     <Card className="p-4 sm:p-6">
-      <h2 className="font-semibold flex items-center gap-2 mb-1">
-        <Receipt className="w-4 h-4 text-primary" />
-        Cobros registrados
-      </h2>
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold flex items-center gap-2">
+          <Receipt className="w-4 h-4 text-primary" />
+          Cobros registrados
+        </h2>
+        {receiptSale && items.length > 0 && (
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => setReceipt({ type: 'summary' })}>
+            <Send className="mr-1.5 h-3.5 w-3.5" />
+            Resumen para el cliente
+          </Button>
+        )}
+      </div>
       <p className="text-xs text-muted-foreground mb-1">
         Quién registró cada cobro, a qué cuenta entró y su referencia. ¿Algo quedó mal? Corrígelo aquí en un solo paso.
       </p>
@@ -225,7 +263,7 @@ export function SaleCollections({
               <TableHead>Cuenta</TableHead>
               <TableHead>Forma de pago</TableHead>
               <TableHead>Referencia</TableHead>
-              {canFix && <TableHead className="pr-4 text-right sm:pr-6">Acciones</TableHead>}
+              {(canFix || receiptSale) && <TableHead className="pr-4 text-right sm:pr-6">Acciones</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -251,13 +289,26 @@ export function SaleCollections({
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{paymentMethodLabel(c.paymentMethod) ?? '—'}</TableCell>
                 <TableCell className="max-w-[220px] break-words text-sm">{c.note || '—'}</TableCell>
-                {canFix && (
+                {(canFix || receiptSale) && (
                   <TableCell className="pr-4 text-right sm:pr-6">
-                    <div className="flex justify-end">
+                    <div className="flex items-center justify-end gap-1">
+                      {receiptSale && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-muted-foreground hover:text-primary"
+                          title="Comprobante para el cliente"
+                          aria-label="Comprobante para el cliente"
+                          onClick={() => setReceipt({ type: 'single', collection: c })}
+                        >
+                          <FileCheck2 className="h-4 w-4" />
+                        </Button>
+                      )}
                       <RowActions
                         actions={[
-                          { label: 'Corregir', icon: Pencil, onSelect: () => openEdit(c) },
-                          { label: 'Anular', icon: Undo2, destructive: true, separator: true, onSelect: () => setVoiding(c) },
+                          { label: 'Comprobante', icon: FileCheck2, hidden: !receiptSale, onSelect: () => setReceipt({ type: 'single', collection: c }) },
+                          { label: 'Corregir', icon: Pencil, hidden: !canFix, separator: true, onSelect: () => openEdit(c) },
+                          { label: 'Anular', icon: Undo2, hidden: !canFix, destructive: true, separator: true, onSelect: () => setVoiding(c) },
                         ]}
                       />
                     </div>
@@ -293,6 +344,12 @@ export function SaleCollections({
                 <Truck className="w-3.5 h-3.5" />
                 {c.suppliers.map((sp) => `${sp.name} ${money(sp.amount)}`).join(' · ')}
               </p>
+            )}
+            {receiptSale && (
+              <Button size="sm" variant="outline" className="mt-1" onClick={() => setReceipt({ type: 'single', collection: c })}>
+                <FileCheck2 className="w-3.5 h-3.5 mr-1.5" />
+                Comprobante
+              </Button>
             )}
             {canFix && (
               <div className="flex gap-2 pt-1">
@@ -436,6 +493,9 @@ export function SaleCollections({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Comprobante (por cobro) o resumen de pagos para enviar al cliente */}
+      {receiptSale && <PaymentReceiptDialog sale={receiptSale} collections={items} target={receipt} onClose={() => setReceipt(null)} />}
     </Card>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -60,7 +60,9 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
+import { toast as notify } from '@/lib/toast';
 import { generateReceiptPdf } from '@/lib/generate-receipt-pdf';
+import { coverPlan, planStanding, previewAbono, type CoveredRow, type ReceivedPayment } from '@/lib/payment-allocation';
 import { InitialPaymentBanner, type InitialPaymentInfo } from '@/components/initial-payment-banner';
 import { MoneySummary } from '@/components/money-summary';
 import { SaleCollections } from '@/components/sale-collections';
@@ -189,6 +191,8 @@ interface Sale extends QuoteAcceptanceInfo {
     };
   };
   payments: PaymentPlan[];
+  /** Cobros reales (anticipo/abonos) para explicar que abono cubrio cada cuota */
+  received?: ReceivedPayment[];
   tenant?: {
     name: string;
     phone?: string;
@@ -234,6 +238,8 @@ export default function SaleDetailPage() {
 
   // Modal for payment
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  /** Cobro recien registrado cuyo comprobante se pidio abrir ("Enviar comprobante") */
+  const [receiptRequest, setReceiptRequest] = useState<string | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<PaymentPlan | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   // Parte del abono que se paga en ese momento a proveedores
@@ -256,7 +262,7 @@ export default function SaleDetailPage() {
   useEffect(() => {
     const fromHash = () => {
       const h = window.location.hash.slice(1);
-      const t = h === 'pagos' ? 'cobros' : h;
+      const t = h === 'pagos' || h === 'abonar' ? 'cobros' : h;
       if (isSaleTab(t)) setTab(t);
     };
     fromHash();
@@ -276,6 +282,21 @@ export default function SaleDetailPage() {
     if (!saleLoaded || window.location.hash !== '#pagos') return;
     const t = setTimeout(() => document.getElementById('pagos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
     return () => clearTimeout(t);
+  }, [saleLoaded]);
+
+  // #abonar (desde el dashboard, el vistazo rapido o la Torre de control): abre directo
+  // el mismo "Registrar abono" del plan. Luego el # pasa a #cobros para que recargar no lo reabra.
+  const openAbonoRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!saleLoaded) return;
+    const fromHash = () => {
+      if (window.location.hash !== '#abonar') return;
+      window.history.replaceState(window.history.state, '', '#cobros');
+      openAbonoRef.current();
+    };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
   }, [saleLoaded]);
 
   const loadAccounts = useCallback(() => {
@@ -338,6 +359,22 @@ export default function SaleDetailPage() {
     setPaymentConfirming(false);
     setIsPaymentModalOpen(true);
   };
+
+  /**
+   * Unica entrada a "Registrar abono" en toda la venta: siempre parte de la cuota
+   * mas antigua con saldo (el servidor reparte el resto). Sin permiso o sin saldo
+   * solo muestra el plan.
+   */
+  const openAbono = () => {
+    setTab('cobros');
+    const next = sale?.payments?.find((p) => p.amount - (p.paidAmount || 0) > 0.01);
+    if (next && can('ventas', 'payments') && sale?.status !== 'CANCELLED') {
+      openPaymentModal(next);
+    } else {
+      setTimeout(() => document.getElementById('pagos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    }
+  };
+  openAbonoRef.current = openAbono;
 
   /** Hoy: la hora actual. Otro dia: a mediodia (evita que cambie de dia por zona horaria). */
   const paidAtValue = (d: Date) => {
@@ -414,9 +451,17 @@ export default function SaleDetailPage() {
 
       // Confeti en cada abono; si liquida la venta, sello de "¡PAGADO!"
       celebratePayment(amount >= remaining - 0.01);
-      toast({
-        title: 'Éxito',
-        description: data.message || 'Abono registrado correctamente',
+      const collectionId: string | undefined = data.collectionId;
+      notify.success(data.message || 'Abono registrado correctamente', {
+        description: collectionId ? '¿Se lo mandas al cliente?' : undefined,
+        duration: 12000,
+        action: collectionId
+          ? { label: 'Enviar comprobante', onClick: () => {
+                setTab('cobros');
+                setReceiptRequest(collectionId);
+              },
+            }
+          : undefined,
       });
 
       setIsPaymentModalOpen(false);
@@ -532,6 +577,58 @@ export default function SaleDetailPage() {
       })),
   ];
   const money = (n: number) => `$${n.toLocaleString('es-MX')}`;
+
+  // Plan de pagos explicado con los cobros reales (solo lectura, no cambia lo guardado)
+  const covered = new Map<number, CoveredRow>(
+    isCash ? [] : coverPlan(sale.payments ?? [], sale.received ?? []).map((c) => [c.paymentNumber, c])
+  );
+  const standing = isCash || !(sale.payments ?? []).length ? null : planStanding(sale.payments ?? []);
+  const firstPendingPayment = (sale.payments ?? []).find((p) => p.amount - (p.paidAmount || 0) > 0.01);
+  // Un solo boton "Registrar abono": montos sugeridos y vista previa del reparto
+  const planPending = Math.round((sale.payments ?? []).reduce((s, p) => s + Math.max(0, p.amount - (p.paidAmount || 0)), 0) * 100) / 100;
+  const abonoPreview = previewAbono(sale.payments ?? [], parseFloat(paymentAmount) || 0);
+  const quickAmounts = [
+    standing?.next && { label: 'Siguiente cuota', amount: standing.next.pending },
+    standing?.status === 'behind' && { label: 'Ponerse al corriente', amount: Math.abs(standing.diff) },
+    planPending > 0 && { label: 'Liquidar todo', amount: planPending },
+  ]
+    .filter((q): q is { label: string; amount: number } => !!q && q.amount > 0)
+    .filter((q, i, all) => all.findIndex((o) => Math.abs(o.amount - q.amount) < 0.01) === i);
+  // El anticipo va fuera de las cuotas; se muestra como fila "A" para que el plan sume lo mismo que los cobros
+  const downPaymentRow =
+    !isCash && (sale.downPayment || 0) > 0
+      ? { amount: sale.downPayment, date: sale.received?.find((r) => r.kind === 'anticipo')?.date ?? sale.saleDate }
+      : null;
+  const shortDate = (d: string) => format(new Date(d), 'd MMM yyyy', { locale: es });
+  const coverBadge = (c: CoveredRow | undefined, fallback: string) => {
+    if (!c) return getStatusBadge(fallback);
+    if (c.state === 'paid') {
+      return (
+        <div className="flex flex-col items-start gap-0.5">
+          <Badge>Pagado</Badge>
+          {c.paidLate && <span className="text-[11px] text-amber-600 dark:text-amber-400">con atraso</span>}
+          {c.paidEarly && <span className="text-[11px] text-emerald-600 dark:text-emerald-400">adelantado</span>}
+        </div>
+      );
+    }
+    if (c.state === 'overdue') return <Badge variant="destructive">Vencido</Badge>;
+    if (c.state === 'partial') {
+      return <Badge variant="outline" className="border-blue-500/50 text-blue-600 dark:text-blue-300">Parcial</Badge>;
+    }
+    return <Badge variant="secondary">Pendiente</Badge>;
+  };
+  const coverPieces = (c: CoveredRow | undefined) =>
+    c && c.pieces.length ? (
+      <div className="space-y-0.5 text-xs text-muted-foreground">
+        {c.pieces.map((piece, i) => (
+          <div key={i} className="whitespace-nowrap">
+            {shortDate(piece.date)} · <span className="font-medium text-foreground">{money(piece.amount)}</span>
+          </div>
+        ))}
+      </div>
+    ) : (
+      <span className="text-xs text-muted-foreground">—</span>
+    );
 
   return (
     <div className="space-y-5">
@@ -682,7 +779,7 @@ export default function SaleDetailPage() {
           </TabsList>
           <InfoHint title="Pestañas de la venta" side="bottom" align="end">
             <p>
-              <b>Resumen</b>: el viaje y cómo va el dinero. <b>Cobros</b>: plan de pagos del cliente y <b>Abonar</b> (el número rojo son pagos
+              <b>Resumen</b>: el viaje y cómo va el dinero. <b>Cobros</b>: plan de pagos del cliente y <b>Registrar abono</b> (el número rojo son pagos
               vencidos).
             </p>
             <p>
@@ -719,7 +816,7 @@ export default function SaleDetailPage() {
                 <span className="font-semibold">{settled ? 'Liquidada ✓' : `Saldo ${money(remaining)}`}</span>
               </div>
               {!settled && (
-                <button type="button" onClick={() => changeTab('cobros')} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                <button type="button" onClick={() => (can('ventas', 'payments') ? openAbono() : changeTab('cobros'))} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
                   {can('ventas', 'payments') ? 'Registrar abono' : 'Ver plan de pagos'} <ArrowRight className="h-3 w-3" />
                 </button>
               )}
@@ -1178,11 +1275,65 @@ export default function SaleDetailPage() {
                         {frequencyLabel(sale.paymentFrequency)}
                       </Badge>
                     )}
+                    {firstPendingPayment && can('ventas', 'payments') && (
+                      <Button size="sm" className="ml-auto" onClick={openAbono}>
+                        <Plus className="w-4 h-4 mr-1" />
+                        Registrar abono
+                      </Button>
+                    )}
                   </div>
+                  {standing && (
+                    <div
+                      className={cn(
+                        'mt-3 rounded-lg border px-3 py-2 text-sm',
+                        standing.status === 'behind' && 'border-red-500/40 bg-red-500/5 text-red-700 dark:text-red-300',
+                        standing.status === 'ahead' && 'border-emerald-500/40 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300',
+                        (standing.status === 'on-track' || standing.status === 'settled') && 'border-blue-500/30 bg-blue-500/5 text-blue-700 dark:text-blue-300'
+                      )}
+                    >
+                      {standing.status === 'settled' && <b>Plan liquidado.</b>}
+                      {standing.status === 'behind' && (
+                        <>
+                          <b>Atrasado {money(Math.abs(standing.diff))}.</b> A hoy el plan pedía {money(standing.expected)} y el cliente ha
+                          abonado {money(standing.paid)}
+                          {standing.overdueCount > 0 && ` (${standing.overdueCount} cuota${standing.overdueCount === 1 ? '' : 's'} vencida${standing.overdueCount === 1 ? '' : 's'})`}.
+                        </>
+                      )}
+                      {standing.status === 'ahead' && (
+                        <>
+                          <b>Adelantado {money(standing.diff)}.</b> A hoy el plan pedía {money(standing.expected)} y el cliente ha abonado{' '}
+                          {money(standing.paid)}.
+                        </>
+                      )}
+                      {standing.status === 'on-track' && <b>Al corriente.</b>}
+                      {standing.next && standing.status !== 'settled' && (
+                        <span className="text-muted-foreground">
+                          {' '}Siguiente: pago #{standing.next.paymentNumber}, faltan {money(standing.next.pending)} (vence{' '}
+                          {shortDate(standing.next.dueDate)}).
+                        </span>
+                      )}
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Cada abono llena primero la cuota más antigua; si sobra, pasa a la siguiente. &quot;Cubierto con&quot; muestra qué
+                        cobro pagó cada cuota.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Mobile/tablet: stacked cards */}
                 <div className="lg:hidden divide-y">
+                  {downPaymentRow && (
+                    <div className="p-4 space-y-2 bg-purple-500/5">
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="text-sm text-muted-foreground">Anticipo · {formatDate(downPaymentRow.date)}</span>
+                        <Badge>Pagado</Badge>
+                      </div>
+                      <div className="flex justify-between items-baseline">
+                        <span className="text-sm text-muted-foreground">Monto</span>
+                        <span className="font-semibold">{money(downPaymentRow.amount)}</span>
+                      </div>
+                    </div>
+                  )}
                   {sale.payments?.map((payment) => {
                     const pending = Math.max(0, payment.amount - (payment.paidAmount || 0));
                     return (
@@ -1191,7 +1342,7 @@ export default function SaleDetailPage() {
                           <span className="text-sm text-muted-foreground">
                             #{payment.paymentNumber} · {formatDate(payment.dueDate)}
                           </span>
-                          {getStatusBadge(payment.status)}
+                          {coverBadge(covered.get(payment.paymentNumber), payment.status)}
                         </div>
                         <div className="flex justify-between items-baseline">
                           <span className="text-sm text-muted-foreground">Monto</span>
@@ -1205,20 +1356,19 @@ export default function SaleDetailPage() {
                             Pendiente: ${pending.toLocaleString('es-MX')}
                           </span>
                         </div>
-                        {payment.status !== 'PAID' && can('ventas', 'payments') && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="w-full"
-                            onClick={() => openPaymentModal(payment)}
-                          >
-                            <Plus className="w-4 h-4 mr-1" />
-                            Abonar
-                          </Button>
+                        {(covered.get(payment.paymentNumber)?.pieces.length ?? 0) > 0 && (
+                          <div className="flex justify-between gap-2 text-sm">
+                            <span className="text-muted-foreground">Cubierto con</span>
+                            {coverPieces(covered.get(payment.paymentNumber))}
+                          </div>
                         )}
                       </div>
                     );
                   })}
+                  <div className="p-4 flex justify-between text-sm font-semibold">
+                    <span>Total abonado {money(totalPaid)}</span>
+                    <span className="text-orange-600">Pendiente {money(Math.max(0, remaining))}</span>
+                  </div>
                 </div>
 
                 {/* Desktop/tablet-landscape: full table */}
@@ -1232,10 +1382,25 @@ export default function SaleDetailPage() {
                       <TableHead className="text-right">Abonado</TableHead>
                       <TableHead className="text-right">Pendiente</TableHead>
                       <TableHead>Estado</TableHead>
-                      <TableHead className="text-right">Acciones</TableHead>
+                      <TableHead>Cubierto con</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
+                    {downPaymentRow && (
+                      <TableRow className="bg-purple-500/5">
+                        <TableCell className="font-medium text-purple-600 dark:text-purple-300">A</TableCell>
+                        <TableCell>Anticipo</TableCell>
+                        <TableCell className="text-right">{money(downPaymentRow.amount)}</TableCell>
+                        <TableCell className="text-right text-blue-600 font-medium">{money(downPaymentRow.amount)}</TableCell>
+                        <TableCell className="text-right text-orange-600 font-medium">$0</TableCell>
+                        <TableCell><Badge>Pagado</Badge></TableCell>
+                        <TableCell>
+                          <div className="text-xs text-muted-foreground whitespace-nowrap">
+                            {shortDate(downPaymentRow.date)} · <span className="font-medium text-foreground">{money(downPaymentRow.amount)}</span>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )}
                     {sale.payments?.map((payment) => {
                       const pending = Math.max(0, payment.amount - (payment.paidAmount || 0));
                       return (
@@ -1251,22 +1416,21 @@ export default function SaleDetailPage() {
                           <TableCell className="text-right text-orange-600 font-medium">
                             ${pending.toLocaleString('es-MX')}
                           </TableCell>
-                          <TableCell>{getStatusBadge(payment.status)}</TableCell>
-                          <TableCell className="text-right">
-                            {payment.status !== 'PAID' && can('ventas', 'payments') && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => openPaymentModal(payment)}
-                              >
-                                <Plus className="w-4 h-4 mr-1" />
-                                Abonar
-                              </Button>
-                            )}
-                          </TableCell>
+                          <TableCell>{coverBadge(covered.get(payment.paymentNumber), payment.status)}</TableCell>
+                          <TableCell>{coverPieces(covered.get(payment.paymentNumber))}</TableCell>
                         </TableRow>
                       );
                     })}
+                    <TableRow className="border-t-2 font-semibold hover:bg-transparent">
+                      <TableCell />
+                      <TableCell>Total</TableCell>
+                      <TableCell className="text-right">{money(sale.totalPrice)}</TableCell>
+                      <TableCell className="text-right text-blue-600">{money(totalPaid)}</TableCell>
+                      <TableCell className="text-right text-orange-600">{money(Math.max(0, remaining))}</TableCell>
+                      <TableCell colSpan={2} className="text-xs font-normal text-muted-foreground">
+                        {downPaymentRow ? 'Anticipo + abonos a las cuotas' : 'Abonos a las cuotas'}
+                      </TableCell>
+                    </TableRow>
                   </TableBody>
                 </Table>
                 </div>
@@ -1275,7 +1439,7 @@ export default function SaleDetailPage() {
           )}
 
           {/* Cobros registrados: corregir cuenta/proveedor o anular en un paso */}
-          <SaleCollections saleId={sale.id} clientName={sale.client?.fullName} accounts={bankAccounts} refreshKey={sale} onChanged={fetchSale} />
+          <SaleCollections saleId={sale.id} clientName={sale.client?.fullName} accounts={bankAccounts} refreshKey={sale} onChanged={fetchSale} receiptSale={sale} openReceiptId={receiptRequest} onReceiptOpened={() => setReceiptRequest(null)} />
 
         </TabsContent>
 
@@ -1436,7 +1600,12 @@ export default function SaleDetailPage() {
             <DialogTitle>Registrar Abono</DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-1">
-                <p>Pago #{selectedPayment?.paymentNumber} - Cuota: ${selectedPayment?.amount.toLocaleString('es-MX')}</p>
+                {standing?.next && (
+                  <p>
+                    Siguiente cuota: #{standing.next.paymentNumber} · faltan {money(standing.next.pending)} (vence{' '}
+                    {shortDate(standing.next.dueDate)})
+                  </p>
+                )}
                 <p className="text-orange-600 font-medium">
                   Saldo total pendiente: ${remaining.toLocaleString('es-MX')}
                 </p>
@@ -1460,7 +1629,9 @@ export default function SaleDetailPage() {
                 }))}
                 extra={[
                   `Fecha del abono: ${format(paymentDate, "d 'de' MMMM yyyy", { locale: es })} · ${paymentMethodLabel(paymentMethod)}`,
-                  `Se aplica desde el pago #${selectedPayment?.paymentNumber}; si sobra, pasa a los siguientes.`,
+                  `Cubre: ${abonoPreview.rows
+                    .map((r) => `#${r.paymentNumber} ${money(r.take)}${r.completes ? ' (completa)' : ` (faltarán ${money(r.leftAfter)})`}`)
+                    .join(', ')}`,
                 ]}
               />
             </div>
@@ -1468,8 +1639,8 @@ export default function SaleDetailPage() {
           <div className="space-y-4 py-4">
             <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
               <p className="text-sm text-blue-700 dark:text-blue-300">
-                💡 Puedes abonar cualquier cantidad. Si el monto excede esta cuota, 
-                el excedente se aplicará automáticamente a las siguientes cuotas.
+                Registra lo que el cliente pagó, sea la cuota exacta, menos o más. El sistema lo aplica a la cuota más antigua
+                y, si sobra, a las siguientes.
               </p>
             </div>
             <div className="space-y-2">
@@ -1518,9 +1689,43 @@ export default function SaleDetailPage() {
                 onChange={(e) => setPaymentAmount(e.target.value)}
                 placeholder="Ingresa el monto"
               />
-              <p className="text-xs text-muted-foreground">
-                Mínimo: $1 | Máximo: ${remaining.toLocaleString('es-MX')} (para liquidar)
-              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {quickAmounts.map((q) => (
+                  <Button
+                    key={q.label}
+                    type="button"
+                    size="sm"
+                    variant={Math.abs((parseFloat(paymentAmount) || 0) - q.amount) < 0.01 ? 'default' : 'outline'}
+                    className="h-7 text-xs"
+                    onClick={() => setPaymentAmount(String(q.amount))}
+                  >
+                    {q.label} · {money(q.amount)}
+                  </Button>
+                ))}
+              </div>
+              {abonoPreview.rows.length > 0 && (
+                <div className="rounded-md border bg-muted/40 p-2 text-xs space-y-0.5">
+                  <p className="font-medium">Este abono cubre:</p>
+                  {abonoPreview.rows.map((r) => (
+                    <p key={r.paymentNumber} className="flex justify-between gap-2">
+                      <span>
+                        Pago #{r.paymentNumber}{' '}
+                        {r.completes ? (
+                          <span className="text-emerald-600 dark:text-emerald-400">queda pagado</span>
+                        ) : (
+                          <span className="text-amber-600 dark:text-amber-400">le faltarán {money(r.leftAfter)}</span>
+                        )}
+                      </span>
+                      <span className="font-medium">{money(r.take)}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+              {abonoPreview.excess > 0 && (
+                <p className="text-xs text-red-600">
+                  Supera el saldo por {money(abonoPreview.excess)}. El máximo es {money(planPending)} (liquida la venta).
+                </p>
+              )}
             </div>
             <SupplierAllocation
               amount={parseFloat(paymentAmount) || 0}

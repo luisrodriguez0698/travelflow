@@ -78,7 +78,7 @@ export function SaleFlightCard({ sale }: { sale: TowerSale }) {
 
       <div className="grid grid-cols-2 gap-2">
         <Button asChild size="sm" variant="gradient" className="h-8 text-xs">
-          <Link href={`/sales/${sale.id}`}>
+          <Link href={`/sales/${sale.id}#abonar`}>
             <Receipt className="mr-1 h-3.5 w-3.5" />
             Registrar abono
           </Link>

@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { coverPlan, planStanding, type ReceivedPayment } from './payment-allocation';
 
 interface Payment {
   paymentNumber: number;
@@ -84,6 +85,8 @@ interface SaleData {
     season?: { name: string };
   };
   payments: Payment[];
+  /** Cobros reales (anticipo y abonos) */
+  received?: ReceivedPayment[];
   paymentFrequency?: string;
   items?: BookingItem[];
   tenant?: {
@@ -861,32 +864,81 @@ export async function generateReceiptPdf(sale: SaleData) {
     doc.setDrawColor(226, 232, 240);
     doc.setLineWidth(0.3);
     doc.line(margin, y, pageWidth - margin, y);
-    y += 4;
+    y += 5;
 
-    const hasPaidDates = sale.payments.some(p => p.paidDate);
+    // Como va el cliente contra su plan, en una frase
+    const received = sale.received ?? [];
+    const covered = new Map(coverPlan(sale.payments, received).map((c) => [c.paymentNumber, c]));
+    const standing = planStanding(sale.payments);
+    const shortDate = (d: string) => format(new Date(d), 'd MMM yyyy', { locale: es });
+    let standingText =
+      standing.status === 'settled'
+        ? 'Plan de pagos liquidado.'
+        : standing.status === 'behind'
+          ? `Atrasado ${formatCurrency(Math.abs(standing.diff))}: a la fecha el plan pedía ${formatCurrency(standing.expected)} y se han abonado ${formatCurrency(standing.paid)}.`
+          : standing.status === 'ahead'
+            ? `Adelantado ${formatCurrency(standing.diff)}: a la fecha el plan pedía ${formatCurrency(standing.expected)} y se han abonado ${formatCurrency(standing.paid)}.`
+            : 'Al corriente con el plan de pagos.';
+    if (standing.next && standing.status !== 'settled') {
+      standingText += ` Siguiente: pago #${standing.next.paymentNumber}, ${formatCurrency(standing.next.pending)} a más tardar el ${formatDate(standing.next.dueDate)}.`;
+    }
+    const standingColor: [number, number, number] =
+      standing.status === 'behind' ? [220, 38, 38] : standing.status === 'ahead' || standing.status === 'settled' ? [22, 163, 74] : [37, 99, 235];
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...standingColor);
+    const standingLines = doc.splitTextToSize(standingText, pageWidth - margin * 2) as string[];
+    doc.text(standingLines, margin, y);
+    y += standingLines.length * 4 + 1;
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...GRAY);
+    doc.text('Cada abono cubre primero la cuota más antigua; si sobra, pasa a la siguiente.', margin, y);
+    y += 3;
 
-    const headers = ['#', 'Fecha de Vencimiento', 'Monto', 'Abonado', 'Pendiente', 'Estado'];
-    if (hasPaidDates) headers.push('Fecha de Pago');
+    const headers = ['#', 'Fecha de Vencimiento', 'Monto', 'Abonado', 'Pendiente', 'Estado', 'Cubierto con'];
 
     const body = sale.payments.map((p) => {
       const pending = Math.max(0, p.amount - (p.paidAmount || 0));
-      const statusText = p.status === 'PAID' ? 'Pagado' : p.status === 'PENDING' ? 'Pendiente' : 'Vencido';
-      const row = [
+      const c = covered.get(p.paymentNumber);
+      const statusText = c
+        ? c.state === 'paid'
+          ? c.paidLate ? 'Pagado\n(con atraso)' : 'Pagado'
+          : c.state === 'overdue' ? 'Vencido' : c.state === 'partial' ? 'Parcial' : 'Pendiente'
+        : p.status === 'PAID' ? 'Pagado' : p.status === 'PENDING' ? 'Pendiente' : 'Vencido';
+      const pieces = c?.pieces.length
+        ? c.pieces.map((piece) => `${shortDate(piece.date)}  ${formatCurrency(piece.amount)}`).join('\n')
+        : p.paidDate ? formatDate(p.paidDate) : '-';
+      return [
         String(p.paymentNumber),
         formatDate(p.dueDate),
         formatCurrency(p.amount),
         formatCurrency(p.paidAmount || 0),
         formatCurrency(pending),
         statusText,
+        pieces,
       ];
-      if (hasPaidDates) row.push(p.paidDate ? formatDate(p.paidDate) : '-');
-      return row;
     });
+    // El anticipo va fuera de las cuotas: se muestra como fila "A" para que el total cuadre con lo abonado
+    if ((sale.downPayment || 0) > 0) {
+      const dpDate = received.find((r) => r.kind === 'anticipo')?.date ?? sale.saleDate;
+      body.unshift([
+        'A',
+        'Anticipo',
+        formatCurrency(sale.downPayment!),
+        formatCurrency(sale.downPayment!),
+        formatCurrency(0),
+        'Pagado',
+        `${shortDate(dpDate)}  ${formatCurrency(sale.downPayment!)}`,
+      ]);
+    }
 
     autoTable(doc, {
       startY: y,
       head: [headers],
       body,
+      foot: [['', 'Total', formatCurrency(sale.totalPrice), formatCurrency(totalPaid), formatCurrency(Math.max(0, remaining)), '', '']],
+      footStyles: { fillColor: [248, 250, 252], textColor: [30, 41, 59], fontStyle: 'bold', halign: 'right' },
       margin: { left: margin, right: margin },
       styles: {
         fontSize: 8,
@@ -910,16 +962,51 @@ export async function generateReceiptPdf(sale: SaleData) {
         3: { halign: 'right' },
         4: { halign: 'right' },
         5: { halign: 'center' },
+        6: { fontSize: 7, textColor: [71, 85, 105] },
       },
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 5) {
           const val = data.cell.raw as string;
-          if (val === 'Pagado') data.cell.styles.textColor = [22, 163, 74];
+          if (val.startsWith('Pagado')) data.cell.styles.textColor = [22, 163, 74];
           else if (val === 'Pendiente') data.cell.styles.textColor = [249, 115, 22];
+          else if (val === 'Parcial') data.cell.styles.textColor = [37, 99, 235];
           else if (val === 'Vencido') data.cell.styles.textColor = [220, 38, 38];
         }
       },
     });
+
+    // ─── PAGOS RECIBIDOS: el dinero que de verdad entro, tal como lo ve el cliente ───
+    if (received.length) {
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+      y = checkPageBreak(doc, y, 25, margin);
+      doc.setFontSize(12);
+      doc.setTextColor(...CYAN);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Pagos Recibidos', margin, y);
+      y += 2;
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.3);
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 4;
+
+      const kindLabel = { anticipo: 'Anticipo', contado: 'Pago de contado', abono: 'Abono' } as const;
+      const receivedTotal = received.reduce((s, r) => s + r.amount, 0);
+      autoTable(doc, {
+        startY: y,
+        head: [['#', 'Fecha', 'Concepto', 'Monto']],
+        body: received.map((r, i) => [String(i + 1), formatDate(r.date), kindLabel[r.kind], formatCurrency(r.amount)]),
+        foot: [['', '', 'Total recibido', formatCurrency(receivedTotal)]],
+        margin: { left: margin, right: margin },
+        styles: { fontSize: 8, cellPadding: 3, textColor: [30, 41, 59] },
+        headStyles: { fillColor: [248, 250, 252], textColor: [71, 85, 105], fontStyle: 'bold', lineWidth: 0.3, lineColor: [226, 232, 240] },
+        bodyStyles: { lineWidth: 0.2, lineColor: [226, 232, 240] },
+        footStyles: { fillColor: [239, 246, 255], textColor: [37, 99, 235], fontStyle: 'bold' },
+        columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 3: { halign: 'right' } },
+        didParseCell: (data) => {
+          if (data.section === 'foot' && data.column.index === 3) data.cell.styles.halign = 'right';
+        },
+      });
+    }
   }
 
   // ─── NOTES ───

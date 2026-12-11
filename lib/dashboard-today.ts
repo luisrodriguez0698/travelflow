@@ -278,7 +278,7 @@ export async function getTodayTasks(access: Access, ctx: MessageContext, now: Da
         title: isToday ? `Cobrar a ${e.name}` : `Llamar a ${e.name}`,
         detail: isToday ? 'Su abono vence hoy' : `Debe desde hace ${days} día${days === 1 ? '' : 's'}`,
         amount: Math.round(e.owed * 100) / 100,
-        href: `/sales/${bookingId}`,
+        href: `/sales/${bookingId}#cobros`,
         ...message(isToday ? 'PAYMENT_DUE' : 'PAYMENT_OVERDUE', bookingId, e.phone, {
           nombre: firstName(e.name),
           destino: e.destination,

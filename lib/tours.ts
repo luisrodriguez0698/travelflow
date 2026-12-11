@@ -206,7 +206,7 @@ export const SECTION_TOURS: TourDef[] = [
         element: 'sale-tabs',
         title: 'Pestañas',
         description:
-          '<b>Resumen</b>: el viaje y cómo va el dinero.<br><b>Cobros</b>: plan de pagos y <b>Abonar</b>.<br><b>Proveedores</b>: cuánto le debes a cada uno y <b>Pagar</b> ahí mismo.<br><b>Documentos</b>: PDF, link y reservaciones.<br><b>Historial</b>: quién cambió qué.',
+          '<b>Resumen</b>: el viaje y cómo va el dinero.<br><b>Cobros</b>: plan de pagos y <b>Registrar abono</b>.<br><b>Proveedores</b>: cuánto le debes a cada uno y <b>Pagar</b> ahí mismo.<br><b>Documentos</b>: PDF, link y reservaciones.<br><b>Historial</b>: quién cambió qué.',
       },
     ],
   },

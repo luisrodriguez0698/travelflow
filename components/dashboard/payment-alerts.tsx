@@ -55,7 +55,7 @@ export function PaymentAlerts({
               {overduePayments.slice(0, 3).map((payment) => (
                 <Link
                   key={payment?.id}
-                  href={`/sales/${payment?.booking?.id}`}
+                  href={`/sales/${payment?.booking?.id}#cobros`}
                   className="block p-3 bg-red-50 dark:bg-red-900/20 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
                 >
                   <div className="flex justify-between items-start">
@@ -92,7 +92,7 @@ export function PaymentAlerts({
               {upcomingPayments.slice(0, 3).map((payment) => (
                 <Link
                   key={payment?.id}
-                  href={`/sales/${payment?.booking?.id}`}
+                  href={`/sales/${payment?.booking?.id}#cobros`}
                   className="block p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-colors"
                 >
                   <div className="flex justify-between items-start">

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cleanPaymentMethod } from '@/lib/payment-methods';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { bookingDestination } from '@/lib/booking-destination';
-import { findInitialPayment, initialPaymentAmount } from '@/lib/initial-payment';
+import { findInitialPayment, initialPaymentAmount, INITIAL_PAYMENT_REFS } from '@/lib/initial-payment';
 import { allocationPermissionError, bookingSupplierDebts, paySuppliersFromIncome, validateAllocations } from '@/lib/supplier-allocation';
 import { getSessionUser } from '@/lib/get-tenant';
 import { notifyActivity, formatMoney } from '@/lib/activity';
@@ -82,10 +82,23 @@ export async function POST(
     });
 
     // Find the starting payment
-    const startingPaymentIndex = allPayments.findIndex((p: any) => p.id === paymentId);
-    if (startingPaymentIndex === -1) {
+    // Nunca mas de lo que falta en el plan: el excedente entraria al banco sin cuota y descuadraria la venta
+    const planPending = Math.round(allPayments.reduce((s: number, p: any) => s + Math.max(0, p.amount - (p.paidAmount || 0)), 0) * 100) / 100;
+    if (amount > planPending + 0.01) {
+      return NextResponse.json(
+        { error: `El abono supera el saldo del plan. Máximo: $${planPending.toLocaleString('es-MX')}` },
+        { status: 400 }
+      );
+    }
+
+    const selectedIndex = allPayments.findIndex((p: any) => p.id === paymentId);
+    if (selectedIndex === -1) {
       return NextResponse.json({ error: 'Pago no encontrado' }, { status: 404 });
     }
+    // El dinero siempre cubre primero la cuota mas antigua con saldo: asi el plan
+    // nunca deja huecos (ej. abonar en la #5 con la #3 aun pendiente)
+    const firstPendingIndex = allPayments.findIndex((p: any) => p.amount - (p.paidAmount || 0) > 0.01);
+    const startingPaymentIndex = firstPendingIndex !== -1 && firstPendingIndex < selectedIndex ? firstPendingIndex : selectedIndex;
 
     // Apply the payment amount starting from the selected payment
     let remainingAmount = amount;
@@ -182,6 +195,8 @@ export async function POST(
     return NextResponse.json({
       success: true,
       updatedPayments,
+      // Para ofrecer "Enviar comprobante" de este cobro justo despues de registrarlo
+      collectionId: incomeTx.id,
       message: updatedPayments.length > 1
         ? `Abono aplicado a ${updatedPayments.length} pagos`
         : 'Abono registrado correctamente'
@@ -254,7 +269,7 @@ export async function GET(
 
     // Flujo del expediente: dinero que de verdad entro (anticipo + abonos activos)
     // menos lo que ya se pago a proveedores por esta venta (desde cobros o desde Deudas)
-    const [incomeSum, supplierSum] = await Promise.all([
+    const [incomeSum, supplierSum, incomes] = await Promise.all([
       prisma.bankTransaction.aggregate({
         where: { bookingId: booking.id, tenantId, type: 'INCOME', status: 'ACTIVE' },
         _sum: { amount: true },
@@ -263,13 +278,34 @@ export async function GET(
         where: { bookingId: booking.id, tenantId, status: 'ACTIVE' },
         _sum: { amount: true },
       }),
+      // Cobros reales (para explicar que abono cubrio cada cuota)
+      prisma.bankTransaction.findMany({
+        where: { bookingId: booking.id, tenantId, type: 'INCOME', status: 'ACTIVE' },
+        orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+        select: { date: true, amount: true, reference: true },
+      }),
     ]);
+    const received = incomes.map((t) => ({
+      date: t.date.toISOString(),
+      amount: t.amount,
+      kind: t.reference === INITIAL_PAYMENT_REFS.CASH
+        ? 'contado'
+        : (Object.values(INITIAL_PAYMENT_REFS) as string[]).includes(t.reference ?? '') ? 'anticipo' : 'abono',
+    }));
+    // Anticipo sin banco todavia: igual cuenta como pagado en la venta, se muestra con la fecha de venta
+    if (initialPayment.amount > 0 && !initialTx) {
+      received.unshift({
+        date: booking.saleDate.toISOString(),
+        amount: initialPayment.amount,
+        kind: booking.paymentType === 'CASH' ? 'contado' : 'anticipo',
+      });
+    }
     const round2 = (n: number) => Math.round(n * 100) / 100;
     const clientPaid = round2(incomeSum._sum.amount ?? 0);
     const supplierPaid = round2(supplierSum._sum.amount ?? 0);
     const cashFlow = { clientPaid, supplierPaid, available: round2(clientPaid - supplierPaid) };
 
-    return NextResponse.json({ ...booking, destination, creatorName, initialPayment, cashFlow });
+    return NextResponse.json({ ...booking, destination, creatorName, initialPayment, cashFlow, received });
   } catch (error) {
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;

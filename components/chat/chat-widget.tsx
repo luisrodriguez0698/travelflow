@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { MessageCircle, X } from 'lucide-react';
+import { MessageCircle, Minus, Pin, X } from 'lucide-react';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
 import { ChatApp, OPEN_CHAT_EVENT, openChat, type ChatSelection } from './chat-app';
@@ -14,6 +14,7 @@ import { chatPreviewText, type ChatMessageDTO } from '@/lib/chat-shared';
 
 export const CHAT_UNREAD_EVENT = 'tf:chat-unread';
 export const CHAT_TOGGLE_EVENT = 'tf:chat-toggle';
+const DOCK_KEY = 'tf-chat-docked';
 
 /** Burbuja del chat (abajo a la derecha) con el globito de no leidos. En /chat no se muestra. */
 export function ChatWidget() {
@@ -28,6 +29,15 @@ export function ChatWidget() {
   const openRef = useRef(open);
   openRef.current = open;
   const onChatPage = pathname === '/chat' || pathname.startsWith('/chat/');
+  // Burbuja minimizada a la orilla (se recuerda en este navegador)
+  const [docked, setDocked] = useState(false);
+  useEffect(() => {
+    try {
+      setDocked(localStorage.getItem(DOCK_KEY) === '1');
+    } catch {
+      // sin almacenamiento: burbuja normal
+    }
+  }, []);
   const mobile = useIsMobile();
 
   const refreshCount = useCallback(() => {
@@ -128,26 +138,67 @@ export function ChatWidget() {
         )}
       </AnimatePresence>
 
-      <motion.button
-        type="button"
-        onClick={() => {
-          setInitial(null);
-          setOpen((o) => !o);
-        }}
-        whileHover={{ scale: 1.06 }}
-        whileTap={{ scale: 0.94 }}
-        aria-label={open ? 'Cerrar chat' : 'Abrir chat'}
+      {/* Minimizado: pestaña delgada en la orilla derecha que no tapa la pantalla */}
+      {docked && !open && (
+        <button
+          type="button"
+          onClick={() => {
+            setInitial(null);
+            setOpen(true);
+          }}
+          aria-label={unread > 0 ? `Abrir chat (${unread} sin leer)` : 'Abrir chat'}
+          title="Abrir chat"
+          className="fixed bottom-24 right-0 z-[60] hidden h-12 w-3 items-center justify-center overflow-hidden rounded-l-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white opacity-70 shadow-lg shadow-blue-600/30 transition-all duration-200 hover:w-10 hover:opacity-100 focus-visible:w-10 focus-visible:opacity-100 lg:flex group"
+        >
+          <MessageCircle className="h-5 w-5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+          {unread > 0 && <span className="absolute left-0.5 top-1 h-2 w-2 rounded-full bg-rose-500 ring-1 ring-white" />}
+        </button>
+      )}
+
+      {/* Burbuja (oculta si esta minimizada y el chat cerrado) */}
+      <div
         // En celular, con el chat abierto se cierra con la X de arriba (no tapa el boton de enviar)
-        style={open && mobile ? { display: 'none' } : undefined}
-        className="fixed bottom-5 right-5 z-[60] hidden h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-600/30 lg:flex"
+        style={(open && mobile) || (docked && !open) ? { display: 'none' } : undefined}
+        className="group fixed bottom-4 right-4 z-[60] hidden lg:block"
       >
-        {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-6 w-6" />}
-        {!open && unread > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold ring-2 ring-background">
-            {unread > 99 ? '99+' : unread}
-          </span>
-        )}
-      </motion.button>
+        <motion.button
+          type="button"
+          onClick={() => {
+            setInitial(null);
+            setOpen((o) => !o);
+          }}
+          whileHover={{ scale: 1.06 }}
+          whileTap={{ scale: 0.94 }}
+          aria-label={open ? 'Cerrar chat' : 'Abrir chat'}
+          className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-600/30"
+        >
+          {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
+          {!open && unread > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold ring-2 ring-background">
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </motion.button>
+        {/* Minimizar a la orilla / volver a fijar la burbuja */}
+        <button
+          type="button"
+          onClick={() => {
+            const next = !docked;
+            setDocked(next);
+            if (next) setOpen(false);
+            try {
+              localStorage.setItem(DOCK_KEY, next ? '1' : '0');
+            } catch {
+              // sin almacenamiento: solo dura esta visita
+            }
+          }}
+          aria-label={docked ? 'Mostrar siempre la burbuja del chat' : 'Minimizar la burbuja del chat a la orilla'}
+          title={docked ? 'Mostrar siempre la burbuja' : 'Minimizar a la orilla'}
+          className="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border bg-card text-muted-foreground opacity-0 shadow transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          {docked ? <Pin className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+        </button>
+      </div>
     </>
   );
 }

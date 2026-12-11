@@ -33,7 +33,7 @@ export const SUPPORT_TOPICS: SupportTopic[] = [
     label: 'Registrar un pago o abono',
     keywords: ['pago', 'abono', 'abonar', 'cobro', 'cobrar', 'anticipo', 'deposito', 'saldo'],
     answer:
-      'Abre la venta y entra a la pestaña **Cobros**: ahí está el plan de pagos y el botón **Abonar** para registrar lo que te pagó el cliente. Tus ventas están aquí: [Ver ventas](/sales)',
+      'Abre la venta y entra a la pestaña **Cobros**: ahí está el plan de pagos y el botón **Registrar abono**: escribe lo que te pagó el cliente (exacto, menos o más) y el sistema lo reparte solo en las cuotas. Tus ventas están aquí: [Ver ventas](/sales)',
   },
   {
     id: 'cotizacion',

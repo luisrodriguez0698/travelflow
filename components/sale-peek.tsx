@@ -214,7 +214,7 @@ export function SalePeekHost() {
                   </p>
                 )}
                 {data.can.clientPayments && data.can.openSale && data.balance > 0 && (
-                  <Link href={`/sales/${data.id}#pagos`} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                  <Link href={`/sales/${data.id}#abonar`} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
                     Registrar abono <ArrowRight className="h-3 w-3" />
                   </Link>
                 )}
