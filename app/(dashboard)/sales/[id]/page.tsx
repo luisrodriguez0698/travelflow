@@ -1312,10 +1312,7 @@ export default function SaleDetailPage() {
                           {shortDate(standing.next.dueDate)}).
                         </span>
                       )}
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Cada abono llena primero la cuota más antigua; si sobra, pasa a la siguiente. &quot;Cubierto con&quot; muestra qué
-                        cobro pagó cada cuota.
-                      </p>
+                      <AbonosHelp cuota={sale.payments?.[0]?.amount ?? 0} money={money} />
                     </div>
                   )}
                 </div>
@@ -1762,6 +1759,49 @@ export default function SaleDetailPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * "¿Cómo funcionan los abonos?": explicacion plegable con ejemplos hechos con la
+ * cuota real de la venta, para que nadie se confunda cuando el cliente paga de
+ * mas o de menos.
+ */
+function AbonosHelp({ cuota, money }: { cuota: number; money: (n: number) => string }) {
+  const c = cuota > 0 ? cuota : 1000;
+  const more = Math.max(c + 50, Math.round((c * 1.25) / 50) * 50);
+  const less = Math.min(c - 50, Math.round((c * 0.8) / 100) * 100);
+  return (
+    <details className="group mt-2 rounded-md text-xs text-foreground/80">
+      <summary className="cursor-pointer select-none font-medium text-primary hover:underline">
+        ¿Cómo funcionan los abonos?
+      </summary>
+      <div className="mt-2 space-y-1.5 rounded-md border bg-background/60 p-3 text-muted-foreground">
+        <p>
+          <b className="text-foreground">El plan no cambia:</b> cada cuota conserva su monto ({money(c)}). Lo que cambia es cuánto
+          lleva abonado.
+        </p>
+        <p>
+          <b className="text-foreground">Cada abono llena primero la cuota más antigua</b> que tenga saldo; si sobra, pasa a la siguiente.
+        </p>
+        <p>
+          <b className="text-foreground">Si paga más:</b> con {money(more)} se completa la cuota y los {money(more - c)} restantes
+          adelantan la siguiente.
+        </p>
+        <p>
+          <b className="text-foreground">Si paga menos:</b> con {money(less)} la cuota queda <i>Parcial</i> (o <i>Vencido</i> si ya pasó
+          su fecha) y le faltan {money(c - less)}, que se completan con el siguiente abono.
+        </p>
+        <p>
+          <b className="text-foreground">&quot;Cubierto con&quot;</b> muestra qué pagos (fecha y monto) cubrieron cada cuota.{' '}
+          <i>Adelantado</i> = se completó antes de su fecha; <i>con atraso</i> = después.
+        </p>
+        <p>
+          <b className="text-foreground">Este aviso</b> compara lo que el plan pedía a hoy contra lo abonado. Nunca se puede abonar más
+          que el saldo total.
+        </p>
+      </div>
+    </details>
   );
 }
 
