@@ -3,7 +3,9 @@ import path from 'path';
 import { Plane } from 'lucide-react';
 import { fileUrl } from '@/lib/client-portal';
 import { findGuestByToken, toPublicEvent, toPublicGuest, type PublicEvent } from '@/lib/special-events';
+import { defaultDesign, parseDesign } from '@/lib/event-design';
 import { EventInvitation } from './event-invitation';
+import { CustomInvitation } from './custom-invitation';
 
 export function EventUnavailable() {
   return (
@@ -48,6 +50,13 @@ export async function EventInvitationPage({ event, pase }: { event: PublicEvent;
   // Sin identificarse solo se ve el nombre y la fecha: el lugar es para invitados
   if (!guest) {
     Object.assign(data, { message: null, venueName: null, address: null, googleMapsUrl: null, appleMapsUrl: null, dressCode: null });
+  }
+  // El pase de abordar animado es exclusivo (logo y fotos de Entre Nubes): las demas
+  // agencias ven su diseño propio o, si no han armado uno, la plantilla base
+  const aviation = event.design === 'AVIATION' && event.tenant.exclusiveInvitation;
+  if (!aviation) {
+    const custom = parseDesign(event.customDesign) ?? defaultDesign();
+    return <CustomInvitation event={data} guest={guest ? toPublicGuest(guest) : null} design={custom} invalidPass={!!token && !guest} />;
   }
   return <EventInvitation event={data} guest={guest ? toPublicGuest(guest) : null} invalidPass={!!token && !guest} photos={routePhotos()} />;
 }

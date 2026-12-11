@@ -27,7 +27,7 @@ const ALWAYS_IGNORE = ['id', 'tenantId', 'createdAt', 'updatedAt', 'createdBy', 
 const TRACKED: Record<string, TrackConfig> = {
   Client: { entity: () => 'clients' },
   // createdBy de una venta/cotizacion = agente asignado: su cambio si se registra
-  Booking: { entity: (r) => (r.type === 'QUOTATION' ? 'quotations' : 'sales'), ignore: ['packageId', 'departureId', 'shareViews', 'shareLastViewedAt', 'shareNotifiedAt', 'leadId'], mask: ['shareToken'], track: ['createdBy'] },
+  Booking: { entity: (r) => (r.type === 'QUOTATION' ? 'quotations' : 'sales'), ignore: ['packageId', 'departureId', 'shareViews', 'shareLastViewedAt', 'shareNotifiedAt', 'leadId', 'quoteSignature', 'quoteAcceptedUa', 'quoteAcceptedIp'], mask: ['shareToken'], track: ['createdBy'] },
   PaymentPlan: {
     entity: () => 'sales',
     entityId: (r) => r.bookingId,
@@ -44,7 +44,7 @@ const TRACKED: Record<string, TrackConfig> = {
   PackageTemplate: { entity: () => 'templates' },
   FixedExpense: { entity: () => 'fixed_expenses', ignore: ['lastReminderDue', 'lastReminderStage', 'lastReminderAt'] },
   Raffle: { entity: () => 'raffles', ignore: ['termsAcceptedAt'] },
-  SpecialEvent: { entity: () => 'special_events' },
+  SpecialEvent: { entity: () => 'special_events', ignore: ['customDesign'] },
   AgentPaySetting: { entity: () => 'commissions', context: () => 'Configuración de agente' },
   SaleCommissionOverride: { entity: () => 'commissions', context: () => 'Ajuste de comisión de una venta' },
   CommissionPayout: { entity: () => 'commissions', context: () => 'Pago a agente' },
@@ -61,7 +61,7 @@ const TRACKED: Record<string, TrackConfig> = {
   Role: { entity: () => 'roles' },
   User: {
     entity: () => 'users',
-    ignore: ['passwordResetToken', 'passwordResetExpires', 'role', 'totpSecret', 'totpRecoveryCodes', 'calendarToken', 'emailVerifyToken', 'sessionVersion'],
+    ignore: ['passwordResetToken', 'passwordResetExpires', 'role', 'totpSecret', 'totpRecoveryCodes', 'calendarToken', 'emailVerifyToken', 'sessionVersion', 'lastLoginAt'],
     mask: ['password'],
   },
 };

@@ -80,10 +80,12 @@ import { whatsappUrl } from '@/lib/message-templates';
 import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
 import { SaleCancelDialog } from '@/components/sale-cancel-dialog';
+import { QuoteAcceptanceCard, type QuoteAcceptanceInfo } from '@/components/quote-acceptance-card';
 import { ItemPriceBlock, ItemPriceCells, ItemPriceHeads } from '@/components/item-price';
 import { PageSkeleton } from '@/components/skeletons';
 import { BackButton, useCrumbLabel } from '@/components/nav-trail';
 import { InfoHint } from '@/components/info-hint';
+import { checkRequired } from '@/lib/required-fields';
 
 interface PaymentPlan {
   id: string;
@@ -152,7 +154,7 @@ interface BookingItem {
   returnFlightNumber?: string;
 }
 
-interface Sale {
+interface Sale extends QuoteAcceptanceInfo {
   id: string;
   clientId?: string;
   leadId?: string | null;
@@ -347,6 +349,7 @@ export default function SaleDetailPage() {
   };
 
   const handleRegisterPayment = async () => {
+    if (!checkRequired()) return;
     if (!selectedPayment) return;
 
     const amount = parseFloat(paymentAmount);
@@ -592,6 +595,9 @@ export default function SaleDetailPage() {
           </Button>
         </div>
       </div>
+
+      {/* Venia de una cotizacion que el cliente acepto/firmo */}
+      <QuoteAcceptanceCard info={sale} />
 
       <SaleCancelDialog saleId={sale.id} open={cancelOpen} onOpenChange={setCancelOpen} accounts={bankAccounts} onCancelled={fetchSale} />
 

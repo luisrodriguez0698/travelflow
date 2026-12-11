@@ -34,6 +34,8 @@ import { PageSkeleton } from '@/components/skeletons';
 import { PlanSummaryCard } from '@/components/billing/plan-summary-card';
 import { ExportDataCard } from '@/components/export-data-card';
 import { DigestSettingsCard } from '@/components/digest-settings-card';
+import { SupportAccessCard } from '@/components/support-access-card';
+import { checkRequired } from '@/lib/required-fields';
 
 interface AgencySettings {
   id: string;
@@ -96,6 +98,7 @@ export default function SettingsPage() {
   };
 
   const handleSave = async () => {
+    if (!checkRequired()) return;
     if (!formData.name.trim()) {
       toast({
         title: 'Error',
@@ -461,6 +464,9 @@ export default function SettingsPage() {
 
       {/* Resumen semanal/mensual por correo */}
       {can('configuracion', 'edit') && <DigestSettingsCard />}
+
+      {/* Permiso para que soporte de NIIX vea la cuenta (solo lectura) */}
+      {can('configuracion', 'edit') && <SupportAccessCard />}
 
       {/* Descargar clientes, ventas y abonos */}
       {can('configuracion', 'edit') && <ExportDataCard />}

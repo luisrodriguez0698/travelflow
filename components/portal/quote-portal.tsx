@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { CalendarDays, Check, ChevronDown, Clock, Eye, FileText, Loader2, MessageCircle, Phone, Sparkles, Users, Wallet } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, Clock, Eye, FileText, Loader2, MessageCircle, PenLine, Phone, Sparkles, Users, Wallet, X } from 'lucide-react';
 import { daysUntil } from '@/lib/fixed-expense-rules';
 import type { QuoteData } from '@/lib/client-portal';
 import { cn } from '@/lib/utils';
 import { MadeWithNiix } from './made-with';
+import { SignaturePad, type SignaturePadHandle } from './signature-pad';
 import { DepositAccounts, Reveal, Section, TripServices, fmtDate, money, whatsappLink } from './trip-portal';
 
 const FREQUENCY: Record<string, string> = { QUINCENAL: 'quincenales', MENSUAL: 'mensuales', PERSONALIZADO: '' };
@@ -32,6 +33,10 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
   const [error, setError] = useState('');
   const [policiesOpen, setPoliciesOpen] = useState(false);
   const [showBar, setShowBar] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
+  const [signName, setSignName] = useState(data.clientName);
+  const [hasSignature, setHasSignature] = useState(false);
+  const pad = useRef<SignaturePadHandle>(null);
 
   const cover = data.hotels.find((h) => h.images.length > 0)?.images[0] ?? null;
   const expiresIn = data.expirationDate ? daysUntil(data.expirationDate) : null;
@@ -63,18 +68,24 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
     setTimeout(() => confetti({ particleCount: 80, spread: 110, origin: { y: 0.4 }, colors }), 350);
   };
 
-  const accept = async () => {
+  const accept = async (proof?: { name: string; signature: string | null }) => {
     if (preview) {
+      setSignOpen(false);
       setError('Vista previa: este botón lo usa tu cliente.');
       return;
     }
     setSending(true);
     setError('');
     try {
-      const res = await fetch(`/api/quote/${encodeURIComponent(token)}/accept`, { method: 'POST' });
+      const res = await fetch(`/api/quote/${encodeURIComponent(token)}/accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(proof ?? {}),
+      });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || 'No se pudo enviar, intenta de nuevo');
       setAccepted(true);
+      setSignOpen(false);
       celebrate();
       setTimeout(() => document.getElementById('apartar')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
     } catch (e) {
@@ -99,7 +110,7 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
     ) : (
       <button
         type="button"
-        onClick={accept}
+        onClick={() => setSignOpen(true)}
         disabled={sending}
         className={cn(
           'inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-sky-500 to-cyan-400 px-6 py-3.5 font-bold text-white shadow-lg shadow-sky-500/30 transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-80',
@@ -113,6 +124,74 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
 
   return (
     <div className="min-h-[100dvh] bg-slate-50 text-slate-800">
+      {/* Aceptar con nombre y firma (la firma es opcional pero recomendada) */}
+      <AnimatePresence>
+        {signOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-3 sm:items-center"
+            onClick={() => !sending && setSignOpen(false)}
+          >
+            <motion.div
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 40, opacity: 0 }}
+              className="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Apartar mi viaje"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                    <PenLine className="h-5 w-5 text-indigo-500" /> Apartar mi viaje
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Confirmas que revisaste la cotización folio {data.folio} por {money(data.total)}. No se te cobra nada todavía.
+                  </p>
+                </div>
+                <button type="button" onClick={() => setSignOpen(false)} className="rounded-full p-1 text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-600">Tu nombre completo</span>
+                <input
+                  value={signName}
+                  onChange={(e) => setSignName(e.target.value)}
+                  maxLength={120}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                />
+              </label>
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-slate-600">Tu firma (recomendada)</span>
+                <SignaturePad ref={pad} onChange={setHasSignature} />
+              </div>
+              <button
+                type="button"
+                disabled={sending || !hasSignature || signName.trim().length < 3}
+                onClick={() => accept({ name: signName.trim(), signature: pad.current?.toDataUrl() ?? null })}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-sky-500 to-cyan-400 px-6 py-3.5 font-bold text-white shadow-lg shadow-sky-500/30 disabled:opacity-50"
+              >
+                {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />}
+                Firmar y apartar
+              </button>
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => accept(signName.trim().length >= 3 ? { name: signName.trim(), signature: null } : undefined)}
+                className="w-full text-center text-sm font-medium text-slate-500 underline-offset-2 hover:underline"
+              >
+                Apartar sin firmar
+              </button>
+              {error && <p className="text-center text-sm font-medium text-red-600">{error}</p>}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {preview && (
         <div className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-amber-400 px-3 py-1.5 text-center text-xs font-semibold text-amber-950">
           <Eye className="h-3.5 w-3.5" /> Vista previa: así la ve tu cliente. Tus visitas no cuentan.

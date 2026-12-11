@@ -34,6 +34,7 @@ import {
 import { cn } from '@/lib/utils';
 import { EntityLink } from '@/components/entity-link';
 import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
+import { checkRequired } from '@/lib/required-fields';
 
 // Pestaña "Proveedores" de la venta: cuanto se le debe a cada proveedor por esta
 // venta, sus pagos y el boton Pagar, sin ir a Deudas.
@@ -154,6 +155,7 @@ export function SaleSuppliers({
   const overBalance = !!account && parsed > account.currentBalance;
 
   const pay = async () => {
+    if (!checkRequired()) return;
     if (!paying) return;
     if (parsed <= 0) return toast.error('Ingresa un monto mayor a 0');
     if (!accountId) return toast.error('Elige la cuenta de donde sale el dinero');

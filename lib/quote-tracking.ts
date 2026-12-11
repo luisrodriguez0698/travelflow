@@ -80,12 +80,28 @@ export async function registerQuoteView(bookingId: string) {
  * El cliente presiono "Quiero apartar": se registra, se avisa al agente (o a
  * quienes asignan prospectos) y el prospecto pasa a "Por apartar".
  */
-export async function acceptQuote(bookingId: string) {
+export interface QuoteAcceptance {
+  name?: string | null;
+  signature?: string | null;
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
+export async function acceptQuote(bookingId: string, proof: QuoteAcceptance = {}) {
   const b = await bookingInfo(bookingId);
   if (!b) return;
-  // Doble clic o volvio a presionarlo: no se repite el aviso
-  if (b.quoteAcceptedAt && Date.now() - b.quoteAcceptedAt.getTime() < 60 * 60 * 1000) return;
-  await prismaBase.booking.update({ where: { id: b.id }, data: { quoteAcceptedAt: new Date() } });
+  const evidence = {
+    quoteAcceptedName: proof.name || null,
+    quoteSignature: proof.signature || null,
+    quoteAcceptedIp: proof.ip || null,
+    quoteAcceptedUa: proof.userAgent || null,
+  };
+  // Doble clic o volvio a presionarlo: no se repite el aviso (pero si firmo ahora, se guarda la firma)
+  if (b.quoteAcceptedAt && Date.now() - b.quoteAcceptedAt.getTime() < 60 * 60 * 1000) {
+    if (proof.signature || proof.name) await prismaBase.booking.update({ where: { id: b.id }, data: { quoteAcceptedAt: new Date(), ...evidence } });
+    return;
+  }
+  await prismaBase.booking.update({ where: { id: b.id }, data: { quoteAcceptedAt: new Date(), ...evidence } });
 
   const client = b.client?.fullName ?? 'Tu cliente';
   const userIds = b.createdBy ? [b.createdBy] : await usersWithPermission(b.tenantId, 'prospectos', 'assign');

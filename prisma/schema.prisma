@@ -17,6 +17,9 @@ model Tenant {
   name      String
   isDemo    Boolean  @default(false) // agencia de demostracion: solo lectura
   isPlatform Boolean @default(false) // cuenta interna del panel /admin (no es una agencia real)
+  // Invitacion 'pase de abordar' animada: diseño exclusivo (lleva logo y fotos de Entre Nubes). Se activa en /admin
+  exclusiveInvitation Boolean @default(false)
+  supportAccessUntil DateTime? // la agencia autoriza a soporte de NIIX a ver su cuenta (solo lectura) hasta esta fecha
   logo      String?  // Cloud storage path
   email     String
   phone     String
@@ -119,6 +122,7 @@ model User {
 
   // Link privado del calendario (Google Calendar / iPhone) con sus salidas y cobros
   calendarToken String? @unique
+  lastLoginAt   DateTime? // para la salud de la agencia en /admin
 
   // Relations
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -333,6 +337,11 @@ model Booking {
   shareLastViewedAt DateTime?
   shareNotifiedAt   DateTime? // ultimo aviso al agente de que el cliente abrio la cotizacion
   quoteAcceptedAt   DateTime? // el cliente presiono "Quiero apartar" en su cotizacion
+  // Constancia de aceptacion (opcional): nombre, firma (PNG en data URL), IP y navegador
+  quoteAcceptedName String?
+  quoteSignature    String?   @db.Text
+  quoteAcceptedIp   String?
+  quoteAcceptedUa   String?
 
   // Quotation support
   type             String   @default("SALE") // SALE or QUOTATION
@@ -1047,6 +1056,9 @@ model SpecialEvent {
   dressCode     String?
   rsvpDeadline  DateTime? // despues de esta fecha ya no se puede confirmar
   status        String    @default("ACTIVE") // ACTIVE, CLOSED
+  // Diseño de la invitacion: AVIATION (pase de abordar de NIIX) o CUSTOM (bloques que arma la agencia)
+  design        String    @default("AVIATION")
+  customDesign  Json?
   createdBy     String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt

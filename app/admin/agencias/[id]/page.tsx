@@ -8,6 +8,8 @@ import { ALL_MODULES } from '@/lib/permissions';
 import { getPlatformSettings, isPlatformAdminEmail } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
 import { SectionCard, StatusPill, UsageBar, fmtDate, fmtDateTime, fromNow, since } from '@/components/admin/ui';
+import { ViewAsButton } from '@/components/admin/view-as-button';
+import { ExclusiveInvitationToggle } from '@/components/admin/exclusive-invitation-toggle';
 import { TenantActions, DeletePaymentButton, DeleteTenantZone, DiscountButton, ExtrasButton, InvoiceButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
 import { CFDI_USES, TAX_REGIMES, satLabel } from '@/lib/sat';
 import { discountText } from '@/lib/offer-math';
@@ -88,6 +90,8 @@ export default async function AdminTenantPage({ params }: { params: { id: string
             {lastActivity ? `${fromNow(lastActivity.createdAt)} (${lastActivity.userName})` : 'sin registro'}
           </p>
         </div>
+        <div className="flex flex-wrap items-start gap-2">
+        <ViewAsButton tenantId={tenant.id} allowedUntil={tenant.supportAccessUntil?.toISOString() ?? null} />
         <TenantActions
           tenantId={tenant.id}
           plans={plans}
@@ -108,7 +112,10 @@ export default async function AdminTenantPage({ params }: { params: { id: string
               : null
           }
         />
+        </div>
       </div>
+
+      <ExclusiveInvitationToggle tenantId={tenant.id} initial={tenant.exclusiveInvitation} />
 
       {(state.blocked || state.warning || sub?.pauseReason) && (
         <div className={cn('rounded-xl border p-3 text-sm', state.blocked ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200' : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200')}>

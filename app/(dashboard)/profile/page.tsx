@@ -19,6 +19,7 @@ import { NotificationSoundToggle } from '@/components/notification-sound-toggle'
 import { WhatsAppModeToggle } from '@/components/whatsapp-mode-toggle';
 import { TwoFactorCard } from '@/components/two-factor-card';
 import { CalendarFeedCard } from '@/components/calendar-feed-card';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Profile {
   id: string;
@@ -175,6 +176,7 @@ export default function ProfilePage() {
 
   const handleSaveInfo = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     if (!info.name.trim()) {
       toast.error('El nombre es requerido');
       return;
@@ -184,6 +186,7 @@ export default function ProfilePage() {
 
   const handleSaveEmail = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     const ok = await save(
       { type: 'email', email: emailForm.email, currentPassword: emailForm.currentPassword },
       'Correo actualizado. Úsalo la próxima vez que inicies sesión.'
@@ -193,6 +196,7 @@ export default function ProfilePage() {
 
   const handleSavePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     if (passwordForm.newPassword.length < PASSWORD_MIN_LENGTH) {
       toast.error(PASSWORD_MIN_MESSAGE);
       return;
@@ -325,7 +329,7 @@ export default function ProfilePage() {
           <UserCircle className="w-5 h-5 text-blue-500" />
           <h2 className="text-xl font-semibold">Información personal</h2>
         </div>
-        <form onSubmit={handleSaveInfo} className="space-y-4">
+        <form noValidate onSubmit={handleSaveInfo} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="name">Nombre completo *</Label>
@@ -371,7 +375,7 @@ export default function ProfilePage() {
         <p className="text-sm text-muted-foreground mb-6">
           Tu correo actual es <strong>{profile.email}</strong>. Es el que usas para iniciar sesión.
         </p>
-        <form onSubmit={handleSaveEmail} className="space-y-4">
+        <form noValidate onSubmit={handleSaveEmail} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="newEmail">Nuevo correo *</Label>
@@ -420,7 +424,7 @@ export default function ProfilePage() {
           <KeyRound className="w-5 h-5 text-blue-500" />
           <h2 className="text-xl font-semibold">Contraseña</h2>
         </div>
-        <form onSubmit={handleSavePassword} className="space-y-4">
+        <form noValidate onSubmit={handleSavePassword} className="space-y-4">
           <div className="space-y-2 sm:max-w-[calc(50%-0.5rem)]">
             <Label htmlFor="currentPassword">Contraseña actual *</Label>
             <PasswordInput

@@ -4,7 +4,10 @@ import type { Access } from '@/lib/access';
 // "Configura tu agencia": pasos para dejar lista una agencia nueva. Cada uno se
 // palomea solo segun lo que ya existe en el sistema.
 
-export type OnboardingStepId = 'agency' | 'bank' | 'catalog' | 'supplier' | 'team' | 'commissions' | 'quote' | 'website';
+export type OnboardingStepId =
+  | 'agency' | 'bank' | 'catalog' | 'supplier' | 'team' | 'commissions' | 'quote' | 'website'
+  // "Tu primera venta" (agentes)
+  | 'client' | 'quote-new' | 'quote-share' | 'sale';
 
 export interface OnboardingStep {
   id: OnboardingStepId;
@@ -98,4 +101,75 @@ export async function getOnboarding(access: Access): Promise<OnboardingStep[] | 
       done: !!tenant.customDomain || !!tenant.subdomain,
     },
   ];
+}
+
+const CELEBRATE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * "Tu primera venta": guia para quien no administra la agencia (agentes).
+ * Cuenta solo lo que creo esa persona. Si ya vendia antes de que existiera
+ * la guia no se muestra; si su primera venta es reciente, se festeja una vez.
+ */
+export async function getFirstSale(access: Access): Promise<OnboardingStep[] | null> {
+  if (access.can('configuracion', 'edit')) return null;
+  const canClients = access.can('clientes', 'create');
+  const canQuotes = access.can('cotizaciones', 'create');
+  const canSales = access.can('ventas', 'create');
+  if (!canQuotes && !canSales) return null;
+
+  const mine = { tenantId: access.tenantId, createdBy: access.userId };
+  const firstSale = await prisma.booking.findFirst({ where: { ...mine, type: 'SALE' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } });
+  if (firstSale && Date.now() - firstSale.createdAt.getTime() > CELEBRATE_MS) return null;
+
+  const [clients, quotes, shared] = await Promise.all([
+    prisma.client.count({ where: mine }),
+    prisma.booking.count({ where: { ...mine, type: 'QUOTATION' } }),
+    prisma.booking.count({ where: { ...mine, type: 'QUOTATION', shareToken: { not: null } } }),
+  ]);
+  const sold = !!firstSale;
+
+  const steps: OnboardingStep[] = [];
+  if (canClients) {
+    steps.push({
+      id: 'client',
+      title: 'Agrega a tu cliente',
+      description: 'Solo el nombre es obligatorio. También puedes crearlo con el botón + al cotizar.',
+      href: '/clients/new',
+      cta: 'Agregar cliente',
+      done: clients > 0 || sold,
+    });
+  }
+  if (canQuotes) {
+    steps.push(
+      {
+        id: 'quote-new',
+        title: 'Arma su cotización',
+        description: 'Cliente, fechas, servicios y precio. Pilo te acompaña paso a paso la primera vez.',
+        href: '/quotations/new?tour=quotations-new',
+        cta: 'Cotizar',
+        done: quotes > 0 || sold,
+      },
+      {
+        id: 'quote-share',
+        title: 'Mándale el link por WhatsApp',
+        description: 'Abre la cotización y presiona “Link para el cliente”. Te avisamos cuando la abra y si quiere apartar.',
+        href: '/quotations',
+        cta: 'Ver cotizaciones',
+        done: shared > 0 || sold,
+      }
+    );
+  }
+  if (canSales) {
+    steps.push({
+      id: 'sale',
+      title: 'Cierra tu primera venta',
+      description: canQuotes
+        ? 'Cuando acepte, usa el botón 🛒 de la cotización para convertirla en venta sin capturar de nuevo.'
+        : 'Captura la venta con su precio y forma de pago.',
+      href: canQuotes ? '/quotations' : '/sales/new?tour=sales-new',
+      cta: canQuotes ? 'Convertir en venta' : 'Nueva venta',
+      done: sold,
+    });
+  }
+  return steps.length ? steps : null;
 }

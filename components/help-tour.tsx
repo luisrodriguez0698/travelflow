@@ -28,6 +28,8 @@ import { pageHelpFor } from '@/lib/page-help';
 import { Fragment } from 'react';
 
 const seenKey = (userId: string) => `tf-tour-general-seen:${userId}`;
+/** Guias de pantalla que corren solas la primera vez (Nueva venta, Nueva cotizacion). */
+const autoSeenKey = (userId: string, tourId: string) => `tf-tour-auto-seen:${userId}:${tourId}`;
 
 function storageGet(key: string): string | null {
   try { return window.localStorage.getItem(key); } catch { return null; }
@@ -149,8 +151,24 @@ export function HelpMenu() {
     if (!id) return;
     const tour = ALL_TOURS.find((t) => t.id === id && tourRunsOn(t, pathname));
     router.replace(pathname);
-    if (tour) runWhenReady(tour, tour.id === 'general' ? markGeneralSeen : undefined);
+    if (tour) {
+      if (tour.autoStart && user?.id) storageSet(autoSeenKey(user.id, tour.id), '1');
+      runWhenReady(tour, tour.id === 'general' ? markGeneralSeen : undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, router, markGeneralSeen]);
+
+  // Guia de la pantalla la primera vez (p. ej. la primera venta): una sola vez por persona
+  useEffect(() => {
+    if (!user?.id || !pathname) return;
+    if (new URLSearchParams(window.location.search).get('tour')) return;
+    const tour = tourForPath(pathname);
+    if (!tour?.autoStart || !canSee(tour)) return;
+    const key = autoSeenKey(user.id, tour.id);
+    if (storageGet(key)) return;
+    storageSet(key, '1');
+    runWhenReady(tour);
+  }, [user?.id, pathname, canSee]);
 
   // Recorrido general automatico la primera vez que el usuario entra
   useEffect(() => {

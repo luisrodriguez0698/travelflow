@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { checkRequired } from '@/lib/required-fields';
 
 export default function EditClientPage() {
   const router = useRouter();
@@ -82,6 +83,7 @@ export default function EditClientPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     setError('');
     setSaving(true);
 
@@ -174,7 +176,7 @@ export default function EditClientPage() {
       </div>
 
       <Card className="p-6">
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form noValidate onSubmit={handleSubmit} className="space-y-6">
           {error && (
             <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg text-sm">
               {error}

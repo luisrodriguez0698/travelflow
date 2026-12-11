@@ -49,7 +49,8 @@ import { SortableHead, SortSelect, type SortState } from '@/components/list-cont
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { LogoField } from '@/components/logo-field';
-import { SupplierLogo } from '@/components/supplier-logo';
+import { SupplierLogo } from '@/components/supplier-logo';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Supplier {
   id: string;
@@ -203,6 +204,7 @@ export default function SuppliersPage() {
   };
 
   const handleCreate = async () => {
+    if (!checkRequired()) return;
     if (!formData.name || !formData.phone) {
       toast.error('Nombre y teléfono son requeridos');
       return;
@@ -230,6 +232,7 @@ export default function SuppliersPage() {
   };
 
   const handleEdit = async () => {
+    if (!checkRequired()) return;
     if (!selectedSupplier || !formData.name || !formData.phone) {
       toast.error('Nombre y teléfono son requeridos');
       return;

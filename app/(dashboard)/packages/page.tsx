@@ -46,6 +46,7 @@ import { es } from 'date-fns/locale';
 import { toast } from '@/lib/toast';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Season {
   id: string;
@@ -218,6 +219,7 @@ export default function PackagesPage() {
   };
 
   const handleCreate = async () => {
+    if (!checkRequired()) return;
     if (!formData.name) {
       toast.error('El nombre del paquete es requerido');
       return;
@@ -255,6 +257,7 @@ export default function PackagesPage() {
   };
 
   const handleEdit = async () => {
+    if (!checkRequired()) return;
     if (!selectedPackage || !formData.name) {
       toast.error('El nombre del paquete es requerido');
       return;
@@ -345,6 +348,7 @@ export default function PackagesPage() {
   };
 
   const saveDeparture = () => {
+    if (!checkRequired()) return;
     // Validations
     if (!departureForm.departureDate) {
       toast.error('Selecciona la fecha de salida');

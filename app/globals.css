@@ -259,3 +259,34 @@ label {
 @media (prefers-reduced-motion: reduce) {
   .casino-bulb { animation: none; opacity: 0.7; }
 }
+
+/* Campos obligatorios sin llenar (lib/required-fields.ts) */
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"],
+button[aria-invalid="true"],
+[data-required-control][aria-invalid="true"] {
+  border-color: hsl(var(--destructive)) !important;
+  background-color: hsl(var(--destructive) / 0.06) !important;
+  box-shadow: 0 0 0 3px hsl(var(--destructive) / 0.18);
+}
+[data-field-invalid] > label[data-required] {
+  color: hsl(var(--destructive));
+}
+[data-field-invalid]::after {
+  content: attr(data-field-invalid);
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  color: hsl(var(--destructive));
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-field-invalid] { animation: field-shake 0.35s ease-in-out; }
+}
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}

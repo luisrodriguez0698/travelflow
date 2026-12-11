@@ -12,6 +12,8 @@ const ACTIONS: Record<string, string> = {
   'offer.enable': 'Reactivó un enlace',
   'offer.delete': 'Eliminó un enlace',
   'tenant.delete': 'Eliminó una agencia',
+  'tenant.exclusive-invitation': 'Cambió la invitación pase de abordar',
+  'tenant.view-as': 'Entró a ver una agencia (solo lectura)',
   'tenant.auto-delete': 'Se borró una agencia cancelada (90 días)',
   'plan.update': 'Editó un plan',
   'plan.delete': 'Eliminó un plan',

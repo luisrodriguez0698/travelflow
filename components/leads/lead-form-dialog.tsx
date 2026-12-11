@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { LEAD_SOURCES, type LeadListItem, type LeadSource } from '@/lib/lead-rules';
 import { addDaysKey, dateToKey, dayKey, keyToDate, type LeadAgent } from './shared';
+import { checkRequired } from '@/lib/required-fields';
 
 interface FormState {
   fullName: string;
@@ -96,6 +97,7 @@ export function LeadFormDialog({
   }, [open, lead, me]);
 
   const save = async () => {
+    if (!checkRequired()) return;
     if (form.fullName.trim().length < 2) {
       toast.error('Escribe el nombre');
       return;

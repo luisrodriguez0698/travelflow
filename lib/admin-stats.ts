@@ -53,6 +53,8 @@ const ADMIN_ACTIONS: Record<string, string> = {
   'offer.enable': 'Reactivaste un enlace',
   'offer.delete': 'Eliminaste un enlace',
   'tenant.delete': 'Eliminaste una agencia',
+  'tenant.exclusive-invitation': 'Cambiaste la invitación pase de abordar',
+  'tenant.view-as': 'Entraste a ver una agencia (solo lectura)',
   'tenant.auto-delete': 'Se borró una agencia cancelada (90 días)',
   'plan.update': 'Editaste un plan',
   'plan.delete': 'Eliminaste un plan',

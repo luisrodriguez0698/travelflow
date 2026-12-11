@@ -13,6 +13,7 @@ import { toast } from '@/lib/toast';
 import { asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
 import { PlanBadge } from '@/components/billing/plan-badge';
 import { cn } from '@/lib/utils';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Plan {
   id: string;
@@ -149,6 +150,7 @@ export function PlansEditor() {
   };
 
   const save = async () => {
+    if (!checkRequired()) return;
     if (!editing) return;
     setSaving(true);
     const isNew = editing === 'new';

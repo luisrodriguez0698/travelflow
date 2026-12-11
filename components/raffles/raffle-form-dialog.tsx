@@ -16,6 +16,7 @@ import { format } from 'date-fns';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DEFAULT_TERMS } from '@/lib/raffle-rules';
 import { STYLE_INFO, MODE_INFO } from './raffle-ui';
+import { checkRequired } from '@/lib/required-fields';
 
 export interface RaffleFormValue {
   id?: string;
@@ -97,6 +98,7 @@ export function RaffleFormDialog({
     setForm((f) => ({ ...f, prizes: f.prizes.map((p, idx) => (idx === i ? value : p)) }));
 
   const save = async () => {
+    if (!checkRequired()) return;
     const prizes = form.prizes.map((p) => p.trim()).filter(Boolean);
     if (!form.name.trim()) return toast.error('El nombre es requerido');
     if (!prizes.length) return toast.error('Agrega al menos un premio');

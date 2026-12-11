@@ -73,6 +73,7 @@ import {
   monthlyEquivalent,
   type ExpenseCategory,
 } from '@/lib/fixed-expense-rules';
+import { checkRequired } from '@/lib/required-fields';
 
 const CATEGORY_ICONS: Record<ExpenseCategory, LucideIcon> = {
   LUZ: Zap,
@@ -254,6 +255,7 @@ export default function FixedExpensesPage() {
   };
 
   const saveForm = async () => {
+    if (!checkRequired()) return;
     if (!form.name.trim()) return toast.error('El nombre es requerido');
     if (!(parseFloat(form.amount) > 0)) return toast.error('El monto debe ser mayor a 0');
     if (!form.nextDueDate) return toast.error('Indica cuándo vence');

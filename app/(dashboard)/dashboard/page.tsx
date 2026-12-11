@@ -17,7 +17,7 @@ import { MonthCashFlowCard, MonthPace, RecontactCard } from '@/components/dashbo
 import { DashboardSections, type DashboardSection } from '@/components/dashboard/dashboard-sections';
 import { TodayTasks } from '@/components/dashboard/today-tasks';
 import { OnboardingChecklist } from '@/components/dashboard/onboarding-checklist';
-import { getOnboarding } from '@/lib/onboarding';
+import { getFirstSale, getOnboarding } from '@/lib/onboarding';
 import { NetProfitCard } from '@/components/dashboard/net-profit';
 import { AgentRanking, CollectionForecast, PaymentMixCard, QuoteFunnelCard, TopDestinations } from '@/components/dashboard/insights';
 
@@ -204,7 +204,7 @@ export default async function DashboardPage() {
     templates: await getTemplateBodies(access.tenantId),
   };
 
-  const [goals, dueThisMonth, insights, today, netProfit, recontacts, cashFlow, onboarding] = await Promise.all([
+  const [goals, dueThisMonth, insights, today, netProfit, recontacts, cashFlow, onboarding, firstSale] = await Promise.all([
     prisma.salesGoal.findMany({
       // Con "solo lo mio" se compara contra la meta propia; si no, la del equipo
       where: { tenantId: access.tenantId, month: cm, year: cy, ...(access.ownOnly && { userId: access.userId }) },
@@ -220,6 +220,7 @@ export default async function DashboardPage() {
     getRecontacts(access, messageCtx, now),
     getMonthCashFlow(access, monthStart),
     getOnboarding(access),
+    getFirstSale(access),
   ]);
   const goalAmount = goals.reduce((sum, g) => sum + g.goalAmount, 0);
   const due = dueThisMonth.reduce((sum, p) => sum + p.amount, 0);
@@ -291,6 +292,16 @@ export default async function DashboardPage() {
 
       {/* Agencia nueva: pasos para dejarla lista (solo administradores) */}
       {onboarding && <OnboardingChecklist steps={onboarding} tenantId={access.tenantId} />}
+
+      {/* Agente nuevo: los pasos para su primera venta */}
+      {firstSale && (
+        <OnboardingChecklist
+          steps={firstSale}
+          tenantId={access.tenantId}
+          storageId={`sale:${access.userId}`}
+          texts={{ title: 'Tu primera venta', doneTitle: '¡Felicidades por tu primera venta! 🎉', doneText: 'Ya sabes el camino: cliente, cotización, link y venta. ¡A por la siguiente! ✈️' }}
+        />
+      )}
 
       {/* Lista de trabajo del dia: cobrar, pagar, dar seguimiento */}
       <div data-tour="dash-today">

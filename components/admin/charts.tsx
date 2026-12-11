@@ -6,7 +6,7 @@ import { animate, motion } from 'framer-motion';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipProps } from 'recharts';
-import { Activity, AlertTriangle, Building2, CheckCircle2, Clock, Coins, CreditCard, ShieldCheck, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, Building2, CheckCircle2, Clock, Coins, CreditCard, ShieldCheck, Wallet, HeartPulse, UserMinus } from 'lucide-react';
 import type { FeedItem, MonthPoint, PlanStat, Slice } from '@/lib/admin-stats';
 import { cn } from '@/lib/utils';
 
@@ -223,7 +223,7 @@ export function ActivityFeed({ items }: { items: FeedItem[] }) {
 }
 
 // Iconos por nombre: desde una pagina del servidor no se pueden pasar componentes a uno del navegador
-const STAT_ICONS = { building: Building2, check: CheckCircle2, clock: Clock, alert: AlertTriangle, coins: Coins, wallet: Wallet } as const;
+const STAT_ICONS = { building: Building2, check: CheckCircle2, clock: Clock, alert: AlertTriangle, coins: Coins, wallet: Wallet, heart: HeartPulse, leave: UserMinus } as const;
 export type StatIcon = keyof typeof STAT_ICONS;
 
 /** Tarjeta de indicador con icono, numero animado y acento de color. */

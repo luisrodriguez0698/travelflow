@@ -4,7 +4,7 @@ interface AuditParams {
   tenantId: string;
   userId: string;
   userName: string;
-  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'EXPORT';
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'EXPORT' | 'VIEW';
   entity: string;
   entityId: string;
   changes: Record<string, any>;

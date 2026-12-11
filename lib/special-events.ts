@@ -132,7 +132,9 @@ const publicEventSelect = {
   dressCode: true,
   rsvpDeadline: true,
   status: true,
-  tenant: { select: { name: true, logo: true, phone: true, customDomain: true } },
+  design: true,
+  customDesign: true,
+  tenant: { select: { name: true, logo: true, phone: true, customDomain: true, exclusiveInvitation: true } },
 } as const;
 
 /** Evento por dominio de la agencia + direccion (viajaentrenubes.com/<slug>). */

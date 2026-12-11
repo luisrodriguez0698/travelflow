@@ -7,7 +7,8 @@ import { loadTenantRows, type TenantRow } from '@/lib/admin-data';
 import { loadAdminStats } from '@/lib/admin-stats';
 import { formatMoney } from '@/lib/plans';
 import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
-import { StatusPill, fmtDate, fromNow } from '@/components/admin/ui';
+import { HealthPill, StatusPill, fmtDate, fromNow } from '@/components/admin/ui';
+import { Mail, MessageCircle } from 'lucide-react';
 import { ActivityFeed, ChartCard, PlanBreakdown, RevenueChart, SignupsChart, StatCard, StatusDonut } from '@/components/admin/charts';
 import { cn } from '@/lib/utils';
 
@@ -30,6 +31,48 @@ function MiniList({ rows, empty, right }: { rows: TenantRow[]; empty: string; ri
           </Link>
         </li>
       ))}
+    </ul>
+  );
+}
+
+/** WhatsApp de la agencia (10 digitos = Mexico). */
+function waLink(phone: string, agency: string): string | null {
+  let digits = phone.replace(/\D/g, '');
+  if (digits.length === 10) digits = `52${digits}`;
+  if (digits.length < 11) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(`Hola, te escribo de NIIX. ¿Cómo les va con el sistema en ${agency}? ¿Te puedo ayudar en algo?`)}`;
+}
+
+function RiskList({ rows }: { rows: TenantRow[] }) {
+  if (rows.length === 0) return <p className="py-4 text-center text-sm text-muted-foreground">Ninguna agencia en riesgo. 🎉</p>;
+  return (
+    <ul className="-my-1 divide-y">
+      {rows.slice(0, 8).map((r) => {
+        const wa = waLink(r.phone, r.name);
+        return (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+            <Link href={`/admin/agencias/${r.id}`} className="min-w-0 flex-1 rounded-lg px-1 hover:bg-muted/50">
+              <span className="flex items-center gap-2">
+                <span className="truncate text-sm font-medium">{r.name}</span>
+                <HealthPill health={r.health} />
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">{r.health.reasons.join(' · ')}</span>
+            </Link>
+            <span className="flex shrink-0 gap-1.5">
+              {wa && (
+                <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300">
+                  <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                </a>
+              )}
+              {r.email && (
+                <a href={`mailto:${r.email}`} className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-300">
+                  <Mail className="h-3.5 w-3.5" /> Correo
+                </a>
+              )}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -69,6 +112,12 @@ export default async function AdminHome() {
   const trialsEnding = trials.filter((r) => soon(r.trialEndsAt)).sort((a, b) => +a.trialEndsAt! - +b.trialEndsAt!);
   const overLimits = rows.filter((r) => r.overUsers || r.overStorage);
   const firstName = admin.name.split(' ')[0];
+  // Salud: en riesgo (peor primero) y las que se fueron en 30 dias
+  const atRisk = rows.filter((r) => r.health.level === 'risk').sort((a, b) => a.health.score - b.health.score);
+  const watch = rows.filter((r) => r.health.level === 'watch');
+  const left30 = rows.filter((r) => r.status === 'CANCELED' && r.canceledAt && now - r.canceledAt.getTime() <= 30 * DAY);
+  const base30 = paying.length + left30.length;
+  const churn = base30 > 0 ? Math.round((left30.length / base30) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -99,13 +148,15 @@ export default async function AdminHome() {
       </section>
 
       {/* Indicadores */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Agencias" value={rows.length} icon="building" accent="bg-indigo-500" href="/admin/agencias" />
         <StatCard label="Pagando" value={paying.length} icon="check" accent="bg-emerald-500" href="/admin/agencias?estado=ACTIVE" delay={0.05} />
         <StatCard label="En prueba" value={trials.length} icon="clock" accent="bg-sky-500" href="/admin/agencias?estado=TRIAL" delay={0.1} />
         <StatCard label="Con problema" value={problems.length} hint="Bloqueadas o pago vencido" icon="alert" accent="bg-red-500" href="/admin/agencias?estado=PROBLEM" delay={0.15} />
         <StatCard label="Ingreso mensual" value={mrr} currency hint="Anuales ÷ 12" icon="coins" accent="bg-violet-500" delay={0.2} />
         <StatCard label="Cobrado este mes" value={paidThisMonth._sum.amount ?? 0} currency hint={`${paidThisMonth._count} pago(s)`} icon="wallet" accent="bg-amber-500" delay={0.25} />
+        <StatCard label="En riesgo de irse" value={atRisk.length} hint={`${watch.length} para vigilar`} icon="heart" accent="bg-rose-500" href="/admin/agencias?estado=RISK" delay={0.3} />
+        <StatCard label="Se fueron (30 días)" value={left30.length} hint={`Cancelación ${churn}%`} icon="leave" accent="bg-slate-500" href="/admin/agencias?estado=CANCELED" delay={0.35} />
       </div>
 
       {legacy.length > 0 && (
@@ -118,6 +169,11 @@ export default async function AdminHome() {
           </Link>
         </div>
       )}
+
+      {/* Salud: a quien escribirle antes de que se vaya */}
+      <ChartCard title="Agencias en riesgo de irse" subtitle="No entran, no venden o tienen el pago atrasado. Escríbeles antes de que cancelen." delay={0.05}>
+        <RiskList rows={atRisk} />
+      </ChartCard>
 
       {/* Graficas */}
       <div className="grid gap-4 lg:grid-cols-3">

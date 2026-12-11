@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { platformAdminOr404 } from '@/lib/platform';
 import { loadTenantRows } from '@/lib/admin-data';
 import { BILLING_MODE_LABELS, STATUS_LABELS, SUBSCRIPTION_STATUSES, formatBytes, formatMoney, type BillingMode } from '@/lib/plans';
-import { StatusPill, UsageBar, fmtDate, fromNow, since } from '@/components/admin/ui';
+import { HealthPill, StatusPill, UsageBar, fmtDate, fromNow, since } from '@/components/admin/ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +13,8 @@ const FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'Todas' },
   ...SUBSCRIPTION_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] })),
   { value: 'PROBLEM', label: 'Con problema' },
+  { value: 'RISK', label: 'En riesgo de irse' },
+  { value: 'WATCH', label: 'Vigilar' },
   { value: 'NONE', label: 'Sin plan' },
 ];
 
@@ -28,6 +30,8 @@ export default async function AdminTenantsPage({ searchParams }: { searchParams:
     if (planFilter && r.planId !== planFilter) return false;
     if (estado === 'NONE') return !r.status;
     if (estado === 'PROBLEM') return Boolean(r.blocked || r.status === 'PAST_DUE' || r.warning);
+    if (estado === 'RISK') return r.health.level === 'risk';
+    if (estado === 'WATCH') return r.health.level === 'watch';
     if (estado) return r.status === estado;
     return true;
   });
@@ -53,6 +57,7 @@ export default async function AdminTenantsPage({ searchParams }: { searchParams:
               <th className="px-4 py-3 font-medium">Agencia</th>
               <th className="px-3 py-3 font-medium">Plan</th>
               <th className="px-3 py-3 font-medium">Estado</th>
+              <th className="px-3 py-3 font-medium">Salud</th>
               <th className="px-3 py-3 font-medium">Cobro</th>
               <th className="px-3 py-3 font-medium">Próximo cobro / prueba</th>
               <th className="px-3 py-3 font-medium">Usuarios</th>
@@ -63,7 +68,7 @@ export default async function AdminTenantsPage({ searchParams }: { searchParams:
           <tbody className="divide-y">
             {rows.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
+                <td colSpan={9} className="px-4 py-10 text-center text-muted-foreground">
                   Ninguna agencia coincide con el filtro.
                 </td>
               </tr>
@@ -79,6 +84,10 @@ export default async function AdminTenantsPage({ searchParams }: { searchParams:
                 <td className="px-3 py-3">{r.planName ?? <span className="text-muted-foreground">Todo incluido</span>}</td>
                 <td className="px-3 py-3">
                   <StatusPill status={r.status} blocked={r.blocked} />
+                </td>
+                <td className="px-3 py-3">
+                  <HealthPill health={r.health} />
+                  {r.health.reasons[0] && <p className="mt-0.5 max-w-[11rem] truncate text-[11px] text-muted-foreground">{r.health.reasons[0]}</p>}
                 </td>
                 <td className="px-3 py-3">
                   {r.billingMode ? (

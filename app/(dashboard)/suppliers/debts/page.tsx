@@ -74,7 +74,8 @@ import { useCrumbLabel } from '@/components/nav-trail';
 import { openSalePeek } from '@/components/sale-peek';
 import { EntityLink } from '@/components/entity-link';
 import { InfoHint } from '@/components/info-hint';
-import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
+import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
+import { checkRequired } from '@/lib/required-fields';
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -323,6 +324,7 @@ function SupplierDebtsContent() {
   };
 
   const handleRegisterPayment = async () => {
+    if (!checkRequired()) return;
     if (!selectedSupplier || !paymentBookingId || !paymentBankAccountId) return;
 
     const amount = parseFloat(paymentAmount);

@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Label } from '@/components/ui/label';
+import { checkRequired } from '@/lib/required-fields';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -159,6 +160,7 @@ export default function NewSalePage() {
   const profitPercent = netCost > 0 ? ((profit / netCost) * 100) : 0;
 
   const handleSave = async (confirmed = false) => {
+    if (!checkRequired()) return;
     if (!formData.clientId) {
       toast({ title: 'Error', description: 'Selecciona un cliente', variant: 'destructive' });
       return;
@@ -245,6 +247,7 @@ export default function NewSalePage() {
   };
 
   const handleSaveClient = async () => {
+    if (!checkRequired()) return;
     if (!newClient.fullName.trim()) {
       toast({ title: 'Error', description: 'El nombre es requerido', variant: 'destructive' });
       return;
@@ -320,7 +323,7 @@ export default function NewSalePage() {
               <div className="flex gap-2">
                 <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" role="combobox" className="flex-1 justify-between font-normal">
+                    <Button variant="outline" role="combobox" data-empty={!formData.clientId} className="flex-1 justify-between font-normal">
                       {formData.clientId ? clients.find(c => c.id === formData.clientId)?.fullName || 'Selecciona un cliente' : 'Selecciona un cliente'}
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>

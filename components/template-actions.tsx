@@ -18,6 +18,7 @@ import { toast } from '@/lib/toast';
 import type { BookingItemData } from '@/components/booking-items-form';
 import { templateItemsToFormItems, type PackageTemplateSummary, type TemplateItem } from '@/lib/package-template';
 import { RowsSkeleton } from '@/components/skeletons';
+import { checkRequired } from '@/lib/required-fields';
 
 export interface AppliedTemplate {
   items: BookingItemData[];
@@ -107,6 +108,7 @@ export function TemplateActions({
   };
 
   const handleSave = async () => {
+    if (!checkRequired()) return;
     if (!saveForm.name.trim()) {
       toast.error('Ponle un nombre a la plantilla');
       return;

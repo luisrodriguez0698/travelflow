@@ -116,6 +116,18 @@ async function sessionUserFor(user: Prisma.UserGetPayload<{ include: { tenant: t
   };
 }
 
+const VIEW_AS_MAX_MS = 2 * 60 * 60 * 1000;
+
+/** Termina "ver como la agencia" y regresa el nombre de la agencia propia. */
+function endViewAs(token: Record<string, unknown>) {
+  if (token.viewAs && token.homeTenantName !== undefined) token.tenantName = token.homeTenantName;
+  delete token.viewAs;
+  delete token.viewAsName;
+  delete token.viewAsSince;
+  delete token.viewAsRequest;
+  delete token.homeTenantName;
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -177,6 +189,9 @@ export const authOptions: NextAuthOptions = {
           }
         }
 
+        // Ultimo inicio de sesion (salud de la agencia en /admin); no detiene el login si falla
+        void prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }).catch(() => undefined);
+
         // Alguien entro con una cuenta del panel de la plataforma: aviso por correo
         if (isPlatformAdminEmail(user.email)) {
           const headers = (req?.headers ?? {}) as Record<string, string | undefined>;
@@ -203,7 +218,16 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
+      // "Ver como la agencia" (soporte): se pide con update({ viewAs }) y se valida abajo
+      if (trigger === 'update' && session && typeof session === 'object' && 'viewAs' in session) {
+        const wanted = (session as { viewAs?: unknown }).viewAs;
+        if (typeof wanted === 'string' && wanted.length <= 40) {
+          token.viewAsRequest = wanted;
+        } else {
+          endViewAs(token);
+        }
+      }
       if (user) {
         token.id = user.id;
         token.tenantId = (user as any).tenantId;
@@ -249,6 +273,34 @@ export const authOptions: NextAuthOptions = {
           token.plan = gate.plan;
           token.platformAdmin = isPlatformAdminEmail(dbUser.email);
           token.ownDataOnly = dbUser.roleRef?.ownDataOnly ?? false;
+
+          // Soporte viendo una agencia: solo admin de la plataforma con 2FA, con permiso
+          // vigente de la agencia y maximo 2 horas por sesion. Todo en solo lectura (middleware).
+          const wanted = (token.viewAsRequest ?? token.viewAs) as string | undefined;
+          delete token.viewAsRequest;
+          if (wanted) {
+            const fresh = token.viewAs !== wanted;
+            const since = fresh ? Date.now() : ((token.viewAsSince as number | undefined) ?? 0);
+            const allowed = token.platformAdmin === true && Boolean(dbUser.totpEnabledAt) && wanted !== dbUser.tenantId && Date.now() - since < VIEW_AS_MAX_MS;
+            const target = allowed
+              ? await prisma.tenant.findFirst({ where: { id: wanted, isPlatform: false, supportAccessUntil: { gt: new Date() } }, select: { id: true, name: true } })
+              : null;
+            if (target) {
+              if (fresh) token.homeTenantName = token.homeTenantName ?? token.tenantName;
+              token.viewAs = target.id;
+              token.viewAsName = target.name;
+              token.viewAsSince = since;
+              token.tenantId = target.id;
+              token.tenantName = target.name;
+              const viewGate = await planGate(target.id, resolvePermissionList([...ALL_MODULES]));
+              token.permissions = viewGate.permissions;
+              token.accountBlocked = viewGate.accountBlocked;
+              token.plan = viewGate.plan;
+              token.ownDataOnly = false;
+            } else {
+              endViewAs(token);
+            }
+          }
         }
       }
       return token;
@@ -269,6 +321,8 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).demo = token.demo === true;
         (session.user as any).platformOnly = token.platformOnly === true;
         (session.user as any).revoked = token.revoked === true;
+        (session.user as any).viewAs = (token.viewAs as string | undefined) ?? null;
+        (session.user as any).viewAsName = (token.viewAsName as string | undefined) ?? null;
       }
       return session;
     },

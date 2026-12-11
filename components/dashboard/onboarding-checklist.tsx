@@ -56,12 +56,38 @@ function Ring({ pct }: { pct: number }) {
   );
 }
 
-export function OnboardingChecklist({ steps, tenantId }: { steps: OnboardingStep[]; tenantId: string }) {
+interface Texts {
+  title: string;
+  doneTitle: string;
+  doneText: string;
+}
+
+const AGENCY_TEXTS: Texts = {
+  title: 'Configura tu agencia',
+  doneTitle: '¡Tu agencia está lista!',
+  doneText: 'Completaste todos los pasos. Ahora a vender ✈️',
+};
+
+/**
+ * storageId separa lo que se recuerda en el navegador (oculto, contraido, festejado):
+ * la agencia usa su id; "Tu primera venta" usa `sale:<usuario>`.
+ */
+export function OnboardingChecklist({
+  steps,
+  tenantId,
+  storageId = tenantId,
+  texts = AGENCY_TEXTS,
+}: {
+  steps: OnboardingStep[];
+  tenantId: string;
+  storageId?: string;
+  texts?: Texts;
+}) {
   // null = aun no se lee el navegador (evita parpadeo al hidratar)
   const [state, setState] = useState<'hidden' | 'open' | 'collapsed' | 'celebrate' | null>(null);
   const done = steps.filter((s) => s.done).length;
   const allDone = done === steps.length;
-  const key = (k: string) => `${k}:${tenantId}`;
+  const key = (k: string) => `${k}:${storageId}`;
 
   useEffect(() => {
     if (store.get(key(HIDDEN_KEY)) === '1') return setState('hidden');
@@ -76,7 +102,7 @@ export function OnboardingChecklist({ steps, tenantId }: { steps: OnboardingStep
     }
     setState(store.get(key(COLLAPSED_KEY)) === '1' ? 'collapsed' : 'open');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allDone, tenantId]);
+  }, [allDone, storageId]);
 
   if (state === null || state === 'hidden') return null;
 
@@ -95,8 +121,8 @@ export function OnboardingChecklist({ steps, tenantId }: { steps: OnboardingStep
       <Card className="flex items-center gap-4 border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 to-transparent p-4">
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-2xl">🎉</span>
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">¡Tu agencia está lista!</p>
-          <p className="text-sm text-muted-foreground">Completaste todos los pasos. Ahora a vender ✈️</p>
+          <p className="font-semibold">{texts.doneTitle}</p>
+          <p className="text-sm text-muted-foreground">{texts.doneText}</p>
         </div>
         <Button size="sm" variant="ghost" onClick={hide}>
           Cerrar
@@ -117,7 +143,7 @@ export function OnboardingChecklist({ steps, tenantId }: { steps: OnboardingStep
         </div>
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 font-semibold">
-            <Rocket className="h-4 w-4 text-primary" /> Configura tu agencia
+            <Rocket className="h-4 w-4 text-primary" /> {texts.title}
           </p>
           <p className="truncate text-sm text-muted-foreground">{next ? `Sigue: ${next.title}` : 'Todo listo'}</p>
         </div>

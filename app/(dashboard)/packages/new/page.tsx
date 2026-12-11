@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card } from '@/components/ui/card';
 import { ArrowLeft, Save, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import { checkRequired } from '@/lib/required-fields';
 
 export default function NewPackagePage() {
   const router = useRouter();
@@ -22,6 +23,7 @@ export default function NewPackagePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     setLoading(true);
 
     try {
@@ -63,7 +65,7 @@ export default function NewPackagePage() {
       </div>
 
       <Card className="p-6">
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form noValidate onSubmit={handleSubmit} className="space-y-6">
           <div>
             <Label htmlFor="name">Nombre del Destino *</Label>
             <Input

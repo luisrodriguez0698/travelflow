@@ -24,7 +24,19 @@ export async function POST(request: NextRequest, { params }: { params: { token: 
       return NextResponse.json({ error: 'Esta cotización ya venció. Pide una actualizada a tu agente.' }, { status: 410 });
     }
 
-    await acceptQuote(quote.id);
+    // Constancia opcional: nombre y firma dibujada (PNG pequeno)
+    const body = (await request.json().catch(() => null)) as { name?: unknown; signature?: unknown } | null;
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 120) : '';
+    const rawSig = typeof body?.signature === 'string' ? body.signature : '';
+    if (rawSig && (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(rawSig) || rawSig.length > 300_000)) {
+      return NextResponse.json({ error: 'La firma no es válida, intenta de nuevo' }, { status: 400 });
+    }
+    await acceptQuote(quote.id, {
+      name: name || null,
+      signature: rawSig || null,
+      ip: ip === 'local' ? null : ip.slice(0, 64),
+      userAgent: (request.headers.get('user-agent') || '').slice(0, 300) || null,
+    });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('Quote accept error:', error);

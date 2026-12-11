@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { ArrowLeft, Save, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import { checkRequired } from '@/lib/required-fields';
 
 export default function NewClientPage() {
   const router = useRouter();
@@ -33,6 +34,7 @@ export default function NewClientPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     setError('');
     setLoading(true);
 
@@ -76,7 +78,7 @@ export default function NewClientPage() {
       </div>
 
       <Card className="p-6">
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form noValidate onSubmit={handleSubmit} className="space-y-6">
           {error && (
             <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg text-sm">
               {error}

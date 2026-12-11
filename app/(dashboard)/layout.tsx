@@ -23,6 +23,7 @@ import { getAnnouncement } from '@/lib/announcement';
 import { AnnouncementBanner } from '@/components/announcement-banner';
 import { DemoBar } from '@/components/demo-bar';
 import { EmailVerifyBanner } from '@/components/email-verify-banner';
+import { ViewAsBanner } from '@/components/view-as-banner';
 import { prisma } from '@/lib/prisma';
 
 export default async function DashboardLayout({
@@ -47,7 +48,7 @@ export default async function DashboardLayout({
   }
 
   // Cuenta solo del panel de la plataforma: no tiene agencia, va directo a /admin
-  if ((session.user as any)?.platformOnly) {
+  if ((session.user as any)?.platformOnly && !(session.user as any)?.viewAs) {
     redirect('/admin');
   }
 
@@ -78,10 +79,11 @@ export default async function DashboardLayout({
           <main className="px-3 py-4 sm:p-4 lg:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6">
             {/* Camino real que siguio la persona (Deudas › Bedsonline › Venta) */}
             <Breadcrumbs />
+            {(session.user as any)?.viewAs && <ViewAsBanner tenantId={(session.user as any).viewAs} name={(session.user as any).viewAsName ?? 'la agencia'} />}
             {/* Aviso de la plataforma (mantenimiento, novedades) */}
             <AnnouncementBanner announcement={announcement} />
             {(session.user as any)?.demo && <DemoBar />}
-            {pendingEmail && <EmailVerifyBanner email={pendingEmail.email} />}
+            {pendingEmail && !(session.user as any)?.viewAs && <EmailVerifyBanner email={pendingEmail.email} />}
             {/* Prueba por terminar o pago vencido */}
             {planAccess.warning && <PlanWarning text={planAccess.warning} />}
             {/* Pestañas de la seccion (Ventas · Torre de control · Metas...) */}

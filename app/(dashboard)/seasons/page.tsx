@@ -38,6 +38,7 @@ import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Season {
   id: string;
@@ -135,6 +136,7 @@ export default function SeasonsPage() {
   };
 
   const handleCreate = async () => {
+    if (!checkRequired()) return;
     if (!formData.name) {
       toast.error('El nombre de la temporada es requerido');
       return;
@@ -162,6 +164,7 @@ export default function SeasonsPage() {
   };
 
   const handleEdit = async () => {
+    if (!checkRequired()) return;
     if (!selectedSeason || !formData.name) {
       toast.error('El nombre de la temporada es requerido');
       return;

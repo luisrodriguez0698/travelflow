@@ -41,6 +41,7 @@ import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';
 import { SortableHead, SortSelect, type SortState } from '@/components/list-controls';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Destination {
   id: string;
@@ -296,6 +297,7 @@ export default function HotelsPage() {
   };
 
   const handleSave = async () => {
+    if (!checkRequired()) return;
     if (!formData.name.trim()) {
       toast.error('El nombre es requerido');
       return;

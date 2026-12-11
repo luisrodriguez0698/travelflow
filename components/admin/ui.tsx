@@ -4,8 +4,29 @@ import { es } from 'date-fns/locale';
 import { AlertTriangle } from 'lucide-react';
 import { BLOCK_MESSAGES, STATUS_COLORS, STATUS_LABELS, type BlockReason, type SubscriptionStatus } from '@/lib/plans';
 import { cn } from '@/lib/utils';
+import { HEALTH_LABELS, type Health } from '@/lib/tenant-health';
 
 // Piezas visuales de /admin (sirven en servidor y cliente)
+
+const HEALTH_COLORS = {
+  ok: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  watch: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  risk: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+  gone: 'bg-muted text-muted-foreground',
+} as const;
+
+/** Salud de la agencia: color + puntaje; los motivos van en el tooltip. */
+export function HealthPill({ health }: { health: Health }) {
+  return (
+    <span
+      title={health.reasons.join(' · ') || 'Todo bien'}
+      className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums', HEALTH_COLORS[health.level])}
+    >
+      {health.level !== 'gone' && <span className="font-semibold">{health.score}</span>}
+      {HEALTH_LABELS[health.level]}
+    </span>
+  );
+}
 
 export function StatusPill({ status, blocked }: { status: string | null; blocked?: BlockReason | null }) {
   if (!status) {

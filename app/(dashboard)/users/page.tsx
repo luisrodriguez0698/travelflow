@@ -79,6 +79,7 @@ import {
 } from '@/lib/permissions';
 import type { ModulePermission, PermissionAction } from '@/lib/permissions';
 import { RowsSkeleton } from '@/components/skeletons';
+import { checkRequired } from '@/lib/required-fields';
 
 const MATRIX_ACTIONS: PermissionAction[] = ['view', 'create', 'edit', 'delete', 'payments', 'assign'];
 
@@ -264,6 +265,7 @@ export default function UsersPage() {
 
   // Send invite
   const handleSendInvite = async () => {
+    if (!checkRequired()) return;
     if (!inviteEmail || !inviteRoleId) {
       toast.error('Email y rol son requeridos');
       return;
@@ -409,6 +411,7 @@ export default function UsersPage() {
 
   // Update user (name, phone, role)
   const handleUpdateUser = async () => {
+    if (!checkRequired()) return;
     if (!selectedUser) return;
     if (!editUserForm.name.trim() || !editUserForm.roleId) {
       toast.error('Nombre y rol son requeridos');
@@ -546,6 +549,7 @@ export default function UsersPage() {
 
   // Create/Edit role
   const handleSaveRole = async () => {
+    if (!checkRequired()) return;
     if (!roleFormData.name || roleFormData.permissions.length === 0) {
       toast.error('Nombre y al menos un permiso requeridos');
       return;

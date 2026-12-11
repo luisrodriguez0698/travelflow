@@ -2,6 +2,7 @@
 
 export const AUDIT_ENTITIES: Record<string, { label: string; singular: string; gender: 'm' | 'f' }> = {
   sales: { label: 'Ventas', singular: 'venta', gender: 'f' },
+  support_access: { label: 'Soporte de NIIX', singular: 'permiso de soporte', gender: 'm' },
   quotations: { label: 'Cotizaciones', singular: 'cotización', gender: 'f' },
   clients: { label: 'Clientes', singular: 'cliente', gender: 'm' },
   leads: { label: 'Prospectos', singular: 'prospecto', gender: 'm' },
@@ -66,6 +67,7 @@ export function actionTitle(action: string, entity: string): string {
   if (action === 'CREATE') return `Creó ${noun}`;
   if (action === 'DELETE') return `Eliminó ${noun}`;
   if (action === 'EXPORT') return `Descargó los datos de ${noun}`;
+  if (action === 'VIEW') return 'Soporte de NIIX entró a ver la cuenta (solo lectura)';
   return `Modificó ${noun}`;
 }
 

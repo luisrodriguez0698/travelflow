@@ -2,6 +2,7 @@ import { prisma } from './prisma';
 import { accessState, effectivePrice, MB, monthlyValue, type BlockReason } from './plans';
 import { getPlatformSettings } from './platform-core';
 import { LEGACY_MAX_USERS } from './plan-limits';
+import { tenantHealth, type Health } from './tenant-health';
 
 // Datos de /admin: una fila por agencia con su plan, estado y uso.
 
@@ -31,10 +32,17 @@ export interface TenantRow {
   overStorage: boolean;
   sales: number;
   lastActivity: Date | null;
+  lastLogin: Date | null;
+  sales30: number;
+  canceledAt: Date | null;
+  health: Health;
 }
 
+const latest = (a: Date | null | undefined, b: Date | null | undefined): Date | null => (a && b ? (a > b ? a : b) : (a ?? b ?? null));
+
 export async function loadTenantRows(): Promise<TenantRow[]> {
-  const [tenants, settings, activity] = await Promise.all([
+  const since30 = new Date(Date.now() - 30 * 86_400_000);
+  const [tenants, settings, activity, logins, recentSales] = await Promise.all([
     prisma.tenant.findMany({
       where: { isDemo: false, isPlatform: false },
       orderBy: { createdAt: 'desc' },
@@ -51,8 +59,13 @@ export async function loadTenantRows(): Promise<TenantRow[]> {
     }),
     getPlatformSettings(),
     prisma.auditLog.groupBy({ by: ['tenantId'], _max: { createdAt: true } }),
+    prisma.user.groupBy({ by: ['tenantId'], where: { deletedAt: null }, _max: { lastLoginAt: true } }),
+    prisma.booking.groupBy({ by: ['tenantId'], where: { type: 'SALE', status: { not: 'CANCELLED' }, createdAt: { gte: since30 } }, _count: true }),
   ]);
   const lastByTenant = new Map(activity.map((a) => [a.tenantId, a._max.createdAt]));
+  const loginByTenant = new Map(logins.map((l) => [l.tenantId, l._max.lastLoginAt]));
+  const sales30ByTenant = new Map(recentSales.map((s) => [s.tenantId, s._count]));
+  const now = new Date();
 
   return tenants.map((t) => {
     const sub = t.subscription;
@@ -86,6 +99,20 @@ export async function loadTenantRows(): Promise<TenantRow[]> {
       overStorage: maxStorageBytes != null && t.storageBytes > maxStorageBytes,
       sales: t._count.bookings,
       lastActivity: lastByTenant.get(t.id) ?? null,
+      lastLogin: loginByTenant.get(t.id) ?? null,
+      sales30: sales30ByTenant.get(t.id) ?? 0,
+      canceledAt: sub?.canceledAt ?? null,
+      health: tenantHealth({
+        now,
+        createdAt: t.createdAt,
+        // Antes de guardar inicios de sesion se usa el ultimo movimiento registrado
+        lastSeen: latest(loginByTenant.get(t.id), lastByTenant.get(t.id)),
+        sales30: sales30ByTenant.get(t.id) ?? 0,
+        status: sub?.status ?? null,
+        blocked: state.blocked,
+        warning: state.warning,
+        trialEndsAt: sub?.trialEndsAt ?? null,
+      }),
     };
   });
 }

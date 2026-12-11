@@ -54,6 +54,7 @@ import { DEFAULT_PAYMENT_METHOD } from '@/lib/payment-methods';
 import { SupplierAllocation, useSupplierDebts, type AllocationValue } from '@/components/supplier-allocation';
 import { BackButton, useCrumbLabel } from '@/components/nav-trail';
 import { EntityIcon } from '@/components/entity-link';
+import { QuoteAcceptanceCard, type QuoteAcceptanceInfo } from '@/components/quote-acceptance-card';
 
 interface PaymentPlan {
   id: string;
@@ -114,7 +115,7 @@ interface BookingItem {
   returnFlightNumber?: string;
 }
 
-interface Quotation {
+interface Quotation extends QuoteAcceptanceInfo {
   id: string;
   totalPrice: number;
   netCost: number;
@@ -370,6 +371,9 @@ export default function QuotationDetailPage() {
           </Button>)}
         </div>
       </div>
+
+      {/* Constancia: el cliente acepto (y firmo) desde su link */}
+      <QuoteAcceptanceCard info={quotation} />
 
       {/* Client & Trip Info */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

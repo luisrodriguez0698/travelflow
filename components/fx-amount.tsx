@@ -19,6 +19,21 @@ export interface FxValue {
 }
 
 const RATE_KEY = (c: FxCurrency) => `tf-fx-rate:${c}`;
+
+type Official = Partial<Record<FxCurrency, { rate: number; date: string }>>;
+let officialPromise: Promise<Official> | null = null;
+/** Tipo de cambio de Banxico (una sola peticion por pagina). */
+function loadOfficial(): Promise<Official> {
+  officialPromise ??= fetch('/api/fx-rate')
+    .then((r) => (r.ok ? r.json() : { rates: {} }))
+    .then((d) => (d.rates ?? {}) as Official)
+    .catch(() => ({}));
+  return officialPromise;
+}
+const shortDate = (iso: string) => {
+  const [y, m, d] = iso.split('-');
+  return d && m && y ? `${d}/${m}/${y}` : iso;
+};
 const SYMBOL: Record<FxCurrency, string> = { USD: 'US$', EUR: '€' };
 
 export const fxText = (fx: { fxCurrency?: string | null; fxAmount?: number | null; fxRate?: number | null }) =>
@@ -34,18 +49,35 @@ export function FxAmount({ value, onChange, onPesos }: { value: FxValue | null; 
   const [amount, setAmount] = useState(value ? String(value.amount) : '');
   const [rate, setRate] = useState(value ? String(value.rate) : '');
   const [currency, setCurrency] = useState<FxCurrency>(value?.currency ?? 'USD');
+  const [official, setOfficial] = useState<Official>({});
   const on = value !== null;
 
-  // Recuerda el ultimo tipo de cambio usado
+  // Tipo de cambio de Banxico del dia
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    loadOfficial().then((o) => alive && setOfficial(o));
+    return () => {
+      alive = false;
+    };
+  }, [on]);
+
+  // Sin dato capturado: el de Banxico o, si no hay, el ultimo que usaste
   useEffect(() => {
     if (!on || rate) return;
+    const o = official[currency];
+    if (o) {
+      setRate(String(o.rate));
+      return;
+    }
     try {
       const saved = window.localStorage.getItem(RATE_KEY(currency));
       if (saved) setRate(saved);
     } catch {
       /* modo privado */
     }
-  }, [on, currency, rate]);
+  }, [on, currency, rate, official]);
+  const bx = official[currency];
 
   useEffect(() => {
     if (!on) return;
@@ -106,6 +138,17 @@ export function FxAmount({ value, onChange, onPesos }: { value: FxValue | null; 
             <Label className="text-xs">Tipo de cambio</Label>
             <Input type="number" min="0" step="0.0001" value={rate} onChange={(e) => setRate(e.target.value)} className="h-9" placeholder="17.50" />
           </div>
+          {bx && (
+            <p className="col-span-3 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              Banxico del {shortDate(bx.date)}: <b>${bx.rate.toLocaleString('es-MX', { maximumFractionDigits: 4 })}</b>
+              {parseFloat(rate) !== bx.rate && (
+                <button type="button" className="font-medium text-blue-600 hover:underline" onClick={() => setRate(String(bx.rate))}>
+                  Usar este
+                </button>
+              )}
+              <span>· Si tu banco te cobró otro, escríbelo.</span>
+            </p>
+          )}
           <p className="col-span-3 text-xs text-muted-foreground">
             El monto en pesos se calcula solo. Si el tipo de cambio subió y ya no alcanza el costo de la venta, primero ajusta el costo neto de la venta.
           </p>

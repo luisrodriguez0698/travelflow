@@ -143,8 +143,13 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     return NextResponse.redirect(url);
   }
 
+  // ── 4a. Soporte viendo una agencia: solo lectura (APIs y server actions)
+  if (sessionToken?.viewAs && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !pathname.startsWith('/api/auth/') && !pathname.startsWith('/api/admin/')) {
+    return NextResponse.json({ error: 'Estás viendo la cuenta de una agencia en modo solo lectura: no se puede guardar nada.' }, { status: 403 });
+  }
+
   // ── 4b. Agencia de demostracion: se ve todo, pero no se guarda nada
-  if (sessionToken?.demo === true && pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !pathname.startsWith('/api/help-events')) {
+  if (sessionToken?.demo === true && (pathname.startsWith('/api/') || req.headers.has('next-action')) && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !pathname.startsWith('/api/help-events')) {
     return NextResponse.json(
       { error: 'Estás en la demostración: puedes ver todo, pero los cambios no se guardan. Registra tu agencia para empezar.' },
       { status: 403 }

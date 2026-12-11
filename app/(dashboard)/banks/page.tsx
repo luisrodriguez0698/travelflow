@@ -77,7 +77,8 @@ import { UsersRound, CreditCard as CreditCardIcon, Copy as CopyIcon, ArrowLeftRi
 import { toast as sonnerToast } from '@/lib/toast';
 import { PageSkeleton, RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
-import { EXPENSE_CATEGORIES, categoryInfo, type ExpenseCategory } from '@/lib/bank-categories';
+import { EXPENSE_CATEGORIES, categoryInfo, type ExpenseCategory } from '@/lib/bank-categories';
+import { checkRequired } from '@/lib/required-fields';
 
 // Egresos que vienen de otro apartado (no llevan categoria propia)
 const AUTO_EXPENSE_REFS = ['Gasto fijo', 'Comisiones y sueldos', 'Pago a proveedor desde cobro'];
@@ -333,6 +334,7 @@ export default function BanksPage() {
   };
 
   const handleSaveAccount = async () => {
+    if (!checkRequired()) return;
     const cardDigits = accountForm.cardNumber.replace(/\D/g, '');
     const clabeDigits = accountForm.clabe.replace(/\D/g, '');
     if (cardDigits && (cardDigits.length < 15 || cardDigits.length > 19)) {
@@ -486,6 +488,7 @@ export default function BanksPage() {
   };
 
   const handleCreateTransaction = async () => {
+    if (!checkRequired()) return;
     if (!selectedAccount || !txModalType) return;
 
     const amount = parseFloat(txAmount);
@@ -538,6 +541,7 @@ export default function BanksPage() {
   };
 
   const handleMoveTransaction = async () => {
+    if (!checkRequired()) return;
     if (!movingTx || !selectedAccount || !moveTargetId) return;
     setSaving(true);
     try {

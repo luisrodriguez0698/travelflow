@@ -20,7 +20,7 @@ const COMPRESS_QUALITY = 0.82;
 const MAX_FILE_SIZE_MB = 5;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
-function compressImage(file: File): Promise<{ blob: Blob; contentType: string }> {
+export function compressImage(file: File): Promise<{ blob: Blob; contentType: string }> {
   return new Promise((resolve, reject) => {
     if (file.type === 'image/gif') {
       resolve({ blob: file, contentType: file.type });

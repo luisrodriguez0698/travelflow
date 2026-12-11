@@ -73,7 +73,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         break;
       case 'regenerate':
         // El link anterior deja de funcionar de inmediato
-        data = { shareEnabled: true, shareToken: newShareToken(), shareViews: 0, shareLastViewedAt: null, shareNotifiedAt: null, quoteAcceptedAt: null };
+        data = { shareEnabled: true, shareToken: newShareToken(), shareViews: 0, shareLastViewedAt: null, shareNotifiedAt: null, quoteAcceptedAt: null, quoteAcceptedName: null, quoteSignature: null, quoteAcceptedIp: null, quoteAcceptedUa: null };
         break;
       default:
         return NextResponse.json({ error: 'Acción no válida' }, { status: 400 });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, Copy, Edit, ExternalLink, MapPin, PartyPopper, Plus, Trash2, Users } from 'lucide-react';
+import { CalendarDays, Copy, Edit, ExternalLink, MapPin, Palette, PartyPopper, Plus, Trash2, Users } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -173,6 +173,11 @@ export default function EventsPage() {
                     <Users className="mr-1.5 h-4 w-4" />
                     Invitados
                   </Button>
+                  {can('eventos', 'edit') && (
+                    <Button size="sm" variant="outline" onClick={() => router.push(`/events/${e.id}/diseno`)} aria-label="Diseño de la invitación" title="Diseño de la invitación">
+                      <Palette className="h-4 w-4" />
+                    </Button>
+                  )}
                   {can('eventos', 'edit') && (
                     <Button
                       size="sm"

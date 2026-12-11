@@ -14,7 +14,8 @@ import { AuthShell, AuthFields, AuthItem, AuthError } from '@/components/auth/au
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { PlanPicker } from '@/components/auth/plan-picker';
 import type { PublicPlan } from '@/lib/public-plans';
-import { discounted, discountText, type DiscountType } from '@/lib/offer-math';
+import { discounted, discountText, type DiscountType } from '@/lib/offer-math';
+import { checkRequired } from '@/lib/required-fields';
 
 interface OfferInfo {
   discountType: DiscountType;
@@ -115,6 +116,7 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     setError('');
 
     if (formData.password !== formData.confirmPassword) {
@@ -179,7 +181,7 @@ export default function RegisterPage() {
 
   return (
     <AuthShell mode="register" title="Registra tu agencia" subtitle="Comienza a gestionar tus ventas">
-      <form onSubmit={handleSubmit}>
+      <form noValidate onSubmit={handleSubmit}>
         <AuthFields className="space-y-4">
           <AuthError message={error} />
 

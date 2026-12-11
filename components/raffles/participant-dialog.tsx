@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Loader2, Search, UserCheck, X, Minus, Plus } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import { checkRequired } from '@/lib/required-fields';
 
 export interface ParticipantValue {
   id?: string;
@@ -88,6 +89,7 @@ export function ParticipantDialog({
   };
 
   const save = async () => {
+    if (!checkRequired()) return;
     if (!form.name.trim()) return toast.error('El nombre es requerido');
     if (form.tickets < 1) return toast.error('Mínimo 1 boleto');
     const payment = !editing && raffle.sellTickets && charge && amount > 0 ? { amount, bankAccountId: bankId } : null;

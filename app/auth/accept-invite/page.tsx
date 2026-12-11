@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Plane, Loader2, CheckCircle, XCircle, Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
+import { checkRequired } from '@/lib/required-fields';
 
 // Esta pantalla es siempre oscura (no sigue el tema), asi que se fijan los
 // colores de foco y autocompletado para que no hereden bg-background (blanco en tema claro).
@@ -86,6 +87,7 @@ function AcceptInviteContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     setFormError('');
 
     if (formData.password !== formData.confirmPassword) {
@@ -196,7 +198,7 @@ function AcceptInviteContent() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             {formError && (
               <div className="bg-red-900/30 text-red-400 px-4 py-3 rounded-lg text-sm">
                 {formError}

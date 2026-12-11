@@ -46,6 +46,7 @@ import { EmptyState } from '@/components/empty-state';
 import { useLiveList } from '@/hooks/use-live-list';
 import { EntityLink } from '@/components/entity-link';
 import { ImportClientsDialog } from '@/components/clients/import-clients-dialog';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Client {
   id: string;
@@ -240,6 +241,7 @@ export default function ClientsPage() {
   };
 
   const handleCreate = async () => {
+    if (!checkRequired()) return;
     if (!formData.fullName) {
       toast.error('El nombre es requerido');
       return;
@@ -271,6 +273,7 @@ export default function ClientsPage() {
   };
 
   const handleEdit = async () => {
+    if (!checkRequired()) return;
     if (!selectedClient || !formData.fullName) {
       toast.error('El nombre es requerido');
       return;

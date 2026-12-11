@@ -22,6 +22,8 @@ export interface TourDef {
   listed?: boolean;
   /** Permiso necesario para ver la pagina (sin permiso, no se ofrece). */
   module?: string;
+  /** Corre sola la primera vez que la persona entra a la pagina. */
+  autoStart?: boolean;
   steps: TourStep[];
 }
 
@@ -226,8 +228,11 @@ export const SECTION_TOURS: TourDef[] = [
     title: 'Crear una venta',
     path: '/sales/new',
     module: 'ventas',
+    autoStart: true,
     steps: [
-      { element: 'form-client', title: '1. Cliente y fechas', description: 'Elige al cliente (o créalo con <b>+</b>) y las fechas de salida y regreso.' },
+      { title: 'Vamos a capturar una venta ✈️', description: 'Soy Pilo y te acompaño. Son <b>4 pasos</b>; puedes cerrar la guía cuando quieras y volver a abrirla desde mí (el avioncito de arriba).' },
+      { title: 'Lo obligatorio lleva *', description: 'Los campos con <b style="color:#ef4444">*</b> rojo son obligatorios. Si falta alguno al guardar, se marca en rojo y te llevo directo a él.' },
+      { element: 'form-client', title: '1. Cliente y fechas', description: 'Elige al cliente. ¿Es nuevo? Créalo ahí mismo con <b>+</b> sin salir de la venta. Luego las fechas de salida y regreso.' },
       {
         element: 'form-services',
         title: '2. Servicios del paquete',
@@ -272,11 +277,14 @@ export const SECTION_TOURS: TourDef[] = [
     title: 'Crear una cotización',
     path: '/quotations/new',
     module: 'cotizaciones',
+    autoStart: true,
     steps: [
-      { element: 'form-client', title: '1. Cliente y fechas', description: 'Elige al cliente y las fechas tentativas del viaje.' },
-      { element: 'form-services', title: '2. Servicios', description: 'Agrega lo que incluye el paquete; puedes tomarlo del catálogo.' },
-      { element: 'form-pricing', title: '3. Precio', description: 'Precio que le ofreces al cliente y tu ganancia estimada.' },
-      { element: 'form-actions', title: '4. Plantillas y guardar', description: 'Carga o guarda plantillas y crea la cotización. Abajo puedes poner su <b>fecha de vigencia</b>.' },
+      { title: 'Tu cotización en 4 pasos ✈️', description: 'Soy Pilo y te acompaño. Así se empieza casi toda venta: <b>cotizas</b>, le mandas el <b>link</b> al cliente y cuando acepta la <b>conviertes en venta</b>.' },
+      { title: 'Lo obligatorio lleva *', description: 'Los campos con <b style="color:#ef4444">*</b> rojo son obligatorios. Si falta alguno al guardar, se marca en rojo y te llevo directo a él.' },
+      { element: 'form-client', title: '1. Cliente y fechas', description: 'Elige al cliente. ¿Es nuevo? Créalo ahí mismo con <b>+</b>. Las fechas pueden ser tentativas.' },
+      { element: 'form-services', title: '2. Servicios', description: 'Agrega lo que incluye el paquete: habitaciones, vuelos, tours, transporte. Puedes tomarlo del catálogo para no capturar todo.' },
+      { element: 'form-pricing', title: '3. Precio', description: 'El precio que le ofreces al cliente. Verás tu ganancia estimada (el cliente nunca ve tus costos).' },
+      { element: 'form-actions', title: '4. Guardar', description: 'Crea la cotización. Después, dentro de ella, presiona <b>Link para el cliente</b> y mándasela por WhatsApp. Abajo puedes poner su <b>fecha de vigencia</b>.' },
     ],
   },
   {

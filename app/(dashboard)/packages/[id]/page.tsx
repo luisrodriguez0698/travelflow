@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/card';
 import { ArrowLeft, Save, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { PageSkeleton } from '@/components/skeletons';
+import { checkRequired } from '@/lib/required-fields';
 
 export default function EditPackagePage() {
   const router = useRouter();
@@ -33,6 +34,7 @@ export default function EditPackagePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkRequired(e.currentTarget as HTMLFormElement)) return;
     setLoading(true);
     try {
       await fetch(`/api/packages/${params?.id}`, {
@@ -62,7 +64,7 @@ export default function EditPackagePage() {
         <h1 className="text-3xl font-bold">Editar Paquete</h1>
       </div>
       <Card className="p-6">
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form noValidate onSubmit={handleSubmit} className="space-y-6">
           <div><Label>Nombre *</Label><Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required /></div>
           <div><Label>Descripción *</Label><Textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} rows={4} required /></div>
           <div><Label>Servicios Incluidos</Label><Textarea value={formData.servicesIncluded} onChange={(e) => setFormData({ ...formData, servicesIncluded: e.target.value })} rows={6} /></div>

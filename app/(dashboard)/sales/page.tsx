@@ -46,6 +46,7 @@ import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useLiveList } from '@/hooks/use-live-list';
 import { EntityLink } from '@/components/entity-link';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Client {
   id: string;
@@ -498,6 +499,7 @@ export default function SalesPage() {
   };
 
   const handleSave = async () => {
+    if (!checkRequired()) return;
     if (!formData.clientId || !formData.destinationId) {
       toast({ title: 'Error', description: 'Selecciona un cliente y un destino', variant: 'destructive' });
       return;
@@ -580,6 +582,7 @@ export default function SalesPage() {
 
   // Inline client creation/edit
   const handleSaveClient = async () => {
+    if (!checkRequired()) return;
     if (!newClient.fullName.trim()) {
       toast({ title: 'Error', description: 'El nombre es requerido', variant: 'destructive' });
       return;
@@ -628,6 +631,7 @@ export default function SalesPage() {
 
   // Inline destination creation/edit
   const handleSaveDestination = async () => {
+    if (!checkRequired()) return;
     if (!newDestination.name.trim()) {
       toast({ title: 'Error', description: 'El nombre del destino es requerido', variant: 'destructive' });
       return;
@@ -680,6 +684,7 @@ export default function SalesPage() {
 
   // Inline supplier creation/edit
   const handleSaveSupplier = async () => {
+    if (!checkRequired()) return;
     if (!newSupplier.name.trim() || !newSupplier.phone.trim()) {
       toast({ title: 'Error', description: 'Nombre y teléfono son requeridos', variant: 'destructive' });
       return;

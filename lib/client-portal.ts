@@ -365,6 +365,8 @@ export async function loadQuoteData(bookingId: string) {
     expirationDate: b.expirationDate?.toISOString() ?? null,
     notes: b.notes?.trim() || null,
     acceptedAt: b.quoteAcceptedAt?.toISOString() ?? null,
+    acceptedName: b.quoteAcceptedName ?? null,
+    signed: Boolean(b.quoteSignature),
     ...services,
     accounts: await depositAccounts(b.tenantId),
   };

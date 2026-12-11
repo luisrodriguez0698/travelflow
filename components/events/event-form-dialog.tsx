@@ -18,7 +18,8 @@ import {
   ResponsiveDialogHeader as DialogHeader,
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
-import type { SpecialEventRow } from './event-types';
+import type { SpecialEventRow } from './event-types';
+import { checkRequired } from '@/lib/required-fields';
 
 // Horas cada 30 min (7:00 a 23:30)
 const TIMES = Array.from({ length: 34 }, (_, i) => {
@@ -117,6 +118,7 @@ export function EventFormDialog({ open, onOpenChange, event, domainHint, onSaved
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const save = async () => {
+    if (!checkRequired()) return;
     if (!form.name.trim()) return toast.error('Escribe el nombre del evento');
     if (!form.date) return toast.error('Elige la fecha del evento');
     const [h, m] = form.time.split(':').map(Number);

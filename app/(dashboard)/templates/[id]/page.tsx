@@ -14,6 +14,7 @@ import { BookingItemsForm, BookingItemData } from '@/components/booking-items-fo
 import { saleTotalFromItems } from '@/lib/booking-pricing';
 import { templateItemsToFormItems } from '@/lib/package-template';
 import { PageSkeleton } from '@/components/skeletons';
+import { checkRequired } from '@/lib/required-fields';
 
 interface Season { id: string; name: string; color: string; }
 interface Destination { id: string; name: string; description: string; season?: Season | null; }
@@ -67,6 +68,7 @@ export default function TemplateEditorPage({ params }: { params: { id: string } 
   const profit = form.totalPrice - netCost;
 
   const handleSave = async () => {
+    if (!checkRequired()) return;
     if (!form.name.trim()) {
       toast.error('El nombre es requerido');
       return;
