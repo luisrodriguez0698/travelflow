@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { PlaneMascot } from '@/components/plane-mascot';
 import { FAQ_GROUPS, type Faq } from '@/lib/help-faq';
 import { allPageHelp } from '@/lib/page-help';
-import { openHelpFeedback } from '@/lib/help-track';
+import { openChat } from '@/components/chat/chat-app';
 import { cn } from '@/lib/utils';
 
 // Centro de ayuda: preguntas frecuentes y que hace cada pantalla, con buscador.
@@ -99,8 +99,8 @@ export default function HelpCenterPage() {
         <Card className="p-6 text-center">
           <p className="font-semibold">No encontramos «{query}»</p>
           <p className="mt-1 text-sm text-muted-foreground">Escríbenos tu duda y te respondemos.</p>
-          <Button className="mt-4" onClick={() => openHelpFeedback({ key: `Centro de ayuda: ${query.slice(0, 80)}` })}>
-            <MessageCircleQuestion className="mr-2 h-4 w-4" /> Escribir mi duda
+          <Button className="mt-4" onClick={() => openChat({ kind: 'SUPPORT' })}>
+            <MessageCircleQuestion className="mr-2 h-4 w-4" /> Escribir al chat de soporte
           </Button>
         </Card>
       )}
@@ -141,7 +141,7 @@ export default function HelpCenterPage() {
       <Card className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
           <p className="font-semibold">¿No encontraste lo que buscabas?</p>
-          <p className="text-sm text-muted-foreground">Escríbenos desde aquí o al correo {SUPPORT_EMAIL}.</p>
+          <p className="text-sm text-muted-foreground">Escríbenos por el chat (te respondemos aquí mismo) o al correo {SUPPORT_EMAIL}.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
@@ -149,8 +149,8 @@ export default function HelpCenterPage() {
               <Mail className="mr-2 h-4 w-4" /> Correo
             </a>
           </Button>
-          <Button onClick={() => openHelpFeedback({ key: 'Centro de ayuda' })}>
-            <MessageCircleQuestion className="mr-2 h-4 w-4" /> Escribir mi duda
+          <Button onClick={() => openChat({ kind: 'SUPPORT' })}>
+            <MessageCircleQuestion className="mr-2 h-4 w-4" /> Chat con soporte
           </Button>
         </div>
       </Card>

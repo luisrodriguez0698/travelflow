@@ -68,7 +68,7 @@ export function SupportAccessCard() {
         </h2>
         <p className="text-sm text-muted-foreground">
           Si necesitas ayuda, da permiso para que soporte vea tu cuenta tal como tú la ves, <b>solo para mirar</b>: no puede guardar, borrar ni
-          cambiar nada, y nunca le das tu contraseña. Cada visita queda registrada aquí y en tu bitácora.
+          cambiar nada, y nunca le das tu contraseña. Mientras te ve, verás su cursor en morado y en qué pantalla está, y soporte verá el tuyo: así te puede señalar justo dónde hacer clic. Cada visita queda registrada aquí y en tu bitácora.
         </p>
       </div>
 

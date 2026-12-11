@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, Mail, Send } from 'lucide-react';
+import { CalendarClock, Clock, Loader2, Mail, Send } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -9,9 +9,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { DIGEST_SECTIONS, type DigestAudience } from '@/lib/digest-sections';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DIGEST_SECTIONS, WEEK_DAYS, formatHour, nextDigestSend, type DigestAudience, type DigestSchedule } from '@/lib/digest-sections';
 
-interface Setting {
+interface Setting extends DigestSchedule {
   enabled: boolean;
   weekly: boolean;
   monthly: boolean;
@@ -33,7 +34,14 @@ const AUDIENCES: { value: DigestAudience; label: string; hint: string }[] = [
   { value: 'CUSTOM', label: 'Elegir personas', hint: 'Tú decides quién lo recibe' },
 ];
 
-/** Resumen por correo: activar, cada cuanto, que incluye y a quien le llega. */
+// Lunes primero, como en el calendario de Mexico
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+const nextLabel = (d: Date, hour: number) =>
+  `${new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' }).format(d)}, ${formatHour(hour)}`;
+
+/** Resumen por correo: activar, cuando sale, que incluye y a quien le llega. */
 export function DigestSettingsCard() {
   const [s, setS] = useState<Setting | null>(null);
   const [team, setTeam] = useState<Member[]>([]);
@@ -98,16 +106,96 @@ export function DigestSettingsCard() {
       </div>
 
       <div className={cn('space-y-5', !s.enabled && 'pointer-events-none opacity-50')}>
-        <div className="space-y-2">
-          <Label>¿Cada cuánto?</Label>
-          <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={s.weekly} onCheckedChange={(v) => setS({ ...s, weekly: v === true })} /> Cada lunes (semana anterior)
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={s.monthly} onCheckedChange={(v) => setS({ ...s, monthly: v === true })} /> El día 1 (mes anterior)
-            </label>
+        <div className="space-y-3">
+          <Label>¿Cuándo sale?</Label>
+          <div className="grid gap-3 md:grid-cols-2">
+            {/* Semanal: que dia de la semana */}
+            <div className={cn('space-y-3 rounded-xl border p-3', s.weekly && 'border-blue-500/50 bg-blue-500/5')}>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Checkbox checked={s.weekly} onCheckedChange={(v) => setS({ ...s, weekly: v === true })} /> Cada semana
+              </label>
+              <div className={cn('flex flex-wrap gap-1.5', !s.weekly && 'pointer-events-none opacity-40')}>
+                {WEEK_ORDER.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    title={WEEK_DAYS[d]}
+                    onClick={() => setS({ ...s, weekDay: d })}
+                    className={cn(
+                      'h-9 w-11 rounded-lg border text-xs font-semibold transition',
+                      s.weekDay === d ? 'border-blue-500 bg-blue-500 text-white shadow' : 'hover:bg-muted'
+                    )}
+                  >
+                    {WEEK_DAYS[d].slice(0, 3)}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">Incluye los 7 días anteriores al envío.</p>
+            </div>
+
+            {/* Mensual: que dia del mes (calendario) */}
+            <div className={cn('space-y-3 rounded-xl border p-3', s.monthly && 'border-blue-500/50 bg-blue-500/5')}>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Checkbox checked={s.monthly} onCheckedChange={(v) => setS({ ...s, monthly: v === true })} /> Cada mes
+              </label>
+              <div className={cn('grid grid-cols-7 gap-1', !s.monthly && 'pointer-events-none opacity-40')}>
+                {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setS({ ...s, monthDay: d })}
+                    className={cn(
+                      'h-8 rounded-md text-xs font-medium tabular-nums transition',
+                      s.monthDay === d ? 'bg-blue-500 font-bold text-white shadow' : 'hover:bg-muted'
+                    )}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">Incluye el mes anterior completo. Hasta el día 28 para que salga todos los meses.</p>
+            </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex items-center gap-1.5 text-sm">
+              <Clock className="h-4 w-4 text-muted-foreground" /> Hora de envío
+            </span>
+            <Select value={String(s.sendHour)} onValueChange={(v) => setS({ ...s, sendHour: Number(v) })}>
+              <SelectTrigger className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                {HOURS.map((h) => (
+                  <SelectItem key={h} value={String(h)}>
+                    {formatHour(h)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-xs text-muted-foreground">Hora del centro de México</span>
+          </div>
+
+          {s.enabled && (s.weekly || s.monthly) && (
+            <div className="space-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+              {s.weekly && (
+                <p className="flex items-center gap-2">
+                  <CalendarClock className="h-4 w-4 shrink-0 text-blue-500" />
+                  <span>
+                    Próximo semanal: <b className="capitalize">{nextLabel(nextDigestSend('weekly', s), s.sendHour)}</b>
+                  </span>
+                </p>
+              )}
+              {s.monthly && (
+                <p className="flex items-center gap-2">
+                  <CalendarClock className="h-4 w-4 shrink-0 text-blue-500" />
+                  <span>
+                    Próximo mensual: <b className="capitalize">{nextLabel(nextDigestSend('monthly', s), s.sendHour)}</b>
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="space-y-2">

@@ -10,14 +10,13 @@ import { sendBillingEmail } from './emails/billing-email';
 
 export { DIGEST_SECTIONS, DIGEST_SECTION_KEYS, DEFAULT_DIGEST_SECTIONS, DIGEST_AUDIENCES } from './digest-sections';
 export type { DigestSectionKey, DigestAudience } from './digest-sections';
-import { DIGEST_SECTIONS } from './digest-sections';
+import { DIGEST_SECTIONS, DIGEST_TZ_OFFSET, digestDue, type DigestSchedule } from './digest-sections';
 
 type Kind = 'weekly' | 'monthly';
 
 const DAY = 86_400_000;
 // Mexico centro no tiene horario de verano desde 2022: UTC-6 fijo
-const TZ_OFFSET = 6 * 60 * 60 * 1000;
-const SEND_HOUR = 8;
+const TZ_OFFSET = DIGEST_TZ_OFFSET;
 
 const shortDate = (d: Date) => new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'America/Mexico_City' }).format(d);
 const monthName = (d: Date) => new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric', timeZone: 'America/Mexico_City' }).format(d);
@@ -27,9 +26,8 @@ export function digestPeriod(kind: Kind, now = new Date()): { from: Date; to: Da
   const local = new Date(now.getTime() - TZ_OFFSET);
   const todayStart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + TZ_OFFSET);
   if (kind === 'weekly') {
-    // Semana anterior completa (lunes a domingo)
-    const sinceMonday = (local.getUTCDay() + 6) % 7;
-    const to = new Date(todayStart.getTime() - sinceMonday * DAY);
+    // Los 7 dias completos antes del dia de envio (en lunes: de lunes a domingo)
+    const to = todayStart;
     const from = new Date(to.getTime() - 7 * DAY);
     return { from, to, key: to.toISOString().slice(0, 10), title: `Semana del ${shortDate(from)} al ${shortDate(new Date(to.getTime() - DAY))}` };
   }
@@ -38,12 +36,6 @@ export function digestPeriod(kind: Kind, now = new Date()): { from: Date; to: Da
   return { from, to, key: to.toISOString().slice(0, 7), title: `Mes de ${monthName(new Date(from.getTime() + DAY))}` };
 }
 
-/** ¿Toca enviar hoy? Semanal: lunes desde las 8 a.m.; mensual: dia 1 desde las 8 a.m. */
-function isDue(kind: Kind, now: Date): boolean {
-  const local = new Date(now.getTime() - TZ_OFFSET);
-  if (local.getUTCHours() < SEND_HOUR) return false;
-  return kind === 'weekly' ? local.getUTCDay() === 1 : local.getUTCDate() === 1;
-}
 
 interface Recipient {
   id: string;
@@ -176,18 +168,30 @@ async function sendOne(tenantId: string, agencyName: string, r: Recipient, kind:
 
 /** Lo corre el programador cada hora. Cada resumen sale una sola vez por persona y periodo. */
 export async function runDigests(now = new Date()): Promise<void> {
-  const kinds = (['weekly', 'monthly'] as Kind[]).filter((k) => isDue(k, now));
-  if (kinds.length === 0) return;
   const settings = await prisma.digestSetting.findMany({
     where: {
       enabled: true,
       tenant: { isDemo: false, isPlatform: false, OR: [{ subscription: null }, { subscription: { status: { not: 'CANCELED' } } }] },
     },
-    select: { tenantId: true, weekly: true, monthly: true, sections: true, audience: true, recipientIds: true, tenant: { select: { name: true } } },
+    select: {
+      tenantId: true,
+      weekly: true,
+      monthly: true,
+      weekDay: true,
+      monthDay: true,
+      sendHour: true,
+      sections: true,
+      audience: true,
+      recipientIds: true,
+      tenant: { select: { name: true } },
+    },
   });
   for (const s of settings) {
-    for (const kind of kinds) {
+    // Cada agencia elige su dia y su hora
+    const schedule: DigestSchedule = { weekDay: s.weekDay, monthDay: s.monthDay, sendHour: s.sendHour };
+    for (const kind of ['weekly', 'monthly'] as Kind[]) {
       if (kind === 'weekly' ? !s.weekly : !s.monthly) continue;
+      if (!digestDue(kind, schedule, now)) continue;
       const period = digestPeriod(kind, now);
       const recipients = await recipientsFor(s.tenantId, s.audience, s.recipientIds);
       for (const r of recipients) {

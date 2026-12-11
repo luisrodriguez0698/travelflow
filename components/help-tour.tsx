@@ -23,6 +23,7 @@ import { groupLabelFor, menuGroups } from '@/lib/navigation';
 import { openCommandPalette } from './command-palette';
 import { showPageHelp } from './page-intro';
 import { openHelpFeedback, trackHelp } from '@/lib/help-track';
+import { openChat } from './chat/chat-app';
 import { toast } from '@/lib/toast';
 import { pageHelpFor } from '@/lib/page-help';
 import { Fragment } from 'react';
@@ -289,9 +290,9 @@ export function HelpMenu() {
           <Sparkles className="mr-2 h-4 w-4 text-indigo-500" />
           <span>Novedades</span>
         </DropdownMenuItem>
-        <DropdownMenuItem className="cursor-pointer" onClick={() => setTimeout(() => openHelpFeedback({ key: 'Duda general' }), 100)}>
+        <DropdownMenuItem className="cursor-pointer" onClick={() => setTimeout(() => openChat({ kind: 'SUPPORT' }), 100)}>
           <MessageCircleQuestion className="mr-2 h-4 w-4 text-rose-500" />
-          <span>Escríbenos una duda</span>
+          <span>Chat con soporte NIIX</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground flex items-center gap-1.5">

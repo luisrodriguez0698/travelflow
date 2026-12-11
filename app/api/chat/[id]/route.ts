@@ -1,0 +1,42 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { chatErrorResponse, chatUser, loadConversation, markRead, messagesOf } from '@/lib/chat';
+
+export const dynamic = 'force-dynamic';
+
+/** Mensajes de una conversacion (50 por pagina; ?before=<fecha> para los anteriores). Marca como leido. */
+export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const user = await chatUser();
+    const conv = await loadConversation(params.id, user);
+    const beforeRaw = new URL(request.url).searchParams.get('before');
+    const before = beforeRaw ? new Date(beforeRaw) : null;
+    const page = await messagesOf(conv.id, before && !Number.isNaN(before.getTime()) ? before : null);
+    if (!before) await markRead(conv, user);
+    const peerRead =
+      conv.kind === 'DIRECT'
+        ? conv.members.find((m) => m.userId !== user.id)?.lastReadAt?.toISOString() ?? null
+        : conv.kind === 'SUPPORT'
+          ? conv.staffReadAt?.toISOString() ?? null
+          : null;
+    return NextResponse.json({ ...page, peerReadAt: peerRead, resolved: !!conv.resolvedAt });
+  } catch (error) {
+    const chatError = chatErrorResponse(error);
+    if (chatError) return chatError;
+    console.error('Chat messages error:', error);
+    return NextResponse.json({ error: 'No se pudo cargar la conversación' }, { status: 500 });
+  }
+}
+
+/** Marcar como leido (la conversacion esta abierta y llego un mensaje). */
+export async function POST(_request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const user = await chatUser();
+    const conv = await loadConversation(params.id, user);
+    await markRead(conv, user);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    const chatError = chatErrorResponse(error);
+    if (chatError) return chatError;
+    return NextResponse.json({ error: 'No se pudo marcar como leído' }, { status: 500 });
+  }
+}

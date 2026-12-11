@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && npm test && next build",
-    "test": "tsx --test tests/money.test.ts tests/security.test.ts tests/ical.test.ts tests/health.test.ts tests/event-design.test.ts",
+    "test": "tsx --test tests/money.test.ts tests/security.test.ts tests/ical.test.ts tests/health.test.ts tests/event-design.test.ts tests/digest-schedule.test.ts tests/chat.test.ts",
     "start": "next start",
     "lint": "next lint"
   },

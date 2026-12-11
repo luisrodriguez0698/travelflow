@@ -92,9 +92,9 @@ export function HelpFeedbackHost() {
           <div className="flex items-center gap-3">
             <PlaneMascot size={40} mood="wave" />
             <div className="text-left">
-              <DialogTitle>{negative ? '¿Qué no quedó claro?' : 'Escríbenos tu duda'}</DialogTitle>
+              <DialogTitle>{negative ? '¿Qué no quedó claro?' : 'Cuéntale a tu equipo'}</DialogTitle>
               <DialogDescription>
-                {negative ? 'Cuéntanos qué te faltó para mejorar esta ayuda.' : 'Una duda, algo que no encuentras o una idea para mejorar.'}
+                {negative ? 'Cuéntanos qué te faltó. Le llega a quien administra tu equipo.' : 'Le llega a quien administra tu equipo. Para hablar con NIIX usa el chat de soporte.'}
               </DialogDescription>
             </div>
           </div>

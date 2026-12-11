@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { rateLimit } from '@/lib/rate-limit';
 import { DEFAULT_DIGEST_SECTIONS, DIGEST_AUDIENCES, DIGEST_SECTION_KEYS, sendDigestPreview } from '@/lib/digest';
+import { DEFAULT_DIGEST_SCHEDULE } from '@/lib/digest-sections';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,8 +22,18 @@ export async function GET() {
     ]);
     return NextResponse.json({
       setting: setting
-        ? { enabled: setting.enabled, weekly: setting.weekly, monthly: setting.monthly, sections: setting.sections, audience: setting.audience, recipientIds: setting.recipientIds }
-        : { enabled: false, weekly: true, monthly: false, sections: DEFAULT_DIGEST_SECTIONS, audience: 'ADMINS', recipientIds: [] },
+        ? {
+            enabled: setting.enabled,
+            weekly: setting.weekly,
+            monthly: setting.monthly,
+            weekDay: setting.weekDay,
+            monthDay: setting.monthDay,
+            sendHour: setting.sendHour,
+            sections: setting.sections,
+            audience: setting.audience,
+            recipientIds: setting.recipientIds,
+          }
+        : { enabled: false, weekly: true, monthly: false, ...DEFAULT_DIGEST_SCHEDULE, sections: DEFAULT_DIGEST_SECTIONS, audience: 'ADMINS', recipientIds: [] },
       team: team.map((u) => ({ id: u.id, name: u.name || u.email, email: u.email, roleName: u.roleRef?.name ?? (u.role === 'ADMIN' ? 'Admin' : u.role) })),
     });
   } catch (error) {
@@ -37,6 +48,9 @@ const schema = z.object({
   enabled: z.boolean(),
   weekly: z.boolean(),
   monthly: z.boolean(),
+  weekDay: z.number().int().min(0).max(6),
+  monthDay: z.number().int().min(1).max(28),
+  sendHour: z.number().int().min(0).max(23),
   sections: z.array(z.enum(DIGEST_SECTION_KEYS as [string, ...string[]])).max(20),
   audience: z.enum(DIGEST_AUDIENCES),
   recipientIds: z.array(z.string().max(60)).max(500),
@@ -58,7 +72,14 @@ export async function PUT(request: NextRequest) {
     if (d.enabled && d.audience === 'CUSTOM' && recipientIds.length === 0) {
       return NextResponse.json({ error: 'Elige al menos una persona que lo reciba' }, { status: 400 });
     }
-    const data = { enabled: d.enabled, weekly: d.weekly, monthly: d.monthly, sections: [...new Set(d.sections)], audience: d.audience, recipientIds };
+    const data = {
+      enabled: d.enabled,
+      weekly: d.weekly,
+      monthly: d.monthly,
+      weekDay: d.weekDay,
+      monthDay: d.monthDay,
+      sendHour: d.sendHour,
+      sections: [...new Set(d.sections)], audience: d.audience, recipientIds };
     await prisma.digestSetting.upsert({ where: { tenantId: access.tenantId }, create: { tenantId: access.tenantId, ...data }, update: data });
     return NextResponse.json({ ok: true });
   } catch (error) {

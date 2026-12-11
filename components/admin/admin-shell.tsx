@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowLeft, LogOut, UserCog, Building2, LayoutDashboard, Link2, Menu, Receipt, Package, ScrollText, Settings, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LogOut, UserCog, Building2, LayoutDashboard, Link2, Menu, MessagesSquare, Receipt, Package, ScrollText, Settings, ShieldCheck } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { signOut } from 'next-auth/react';
@@ -14,6 +14,7 @@ import { signOut } from 'next-auth/react';
 const LINKS = [
   { href: '/admin', label: 'Resumen', icon: LayoutDashboard, exact: true },
   { href: '/admin/agencias', label: 'Agencias', icon: Building2 },
+  { href: '/admin/chats', label: 'Chats', icon: MessagesSquare },
   { href: '/admin/planes', label: 'Planes', icon: Package },
   { href: '/admin/enlaces', label: 'Enlaces', icon: Link2 },
   { href: '/admin/facturas', label: 'Facturas', icon: Receipt },
@@ -76,8 +77,31 @@ function Brand() {
   );
 }
 
+/** Dudas sin leer del chat de soporte (cada 30 s, solo con la pestaña visible). */
+function useSupportUnread() {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    const load = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetch('/api/admin/chats?count=1', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setUnread(d.unread ?? 0))
+        .catch(() => undefined);
+    };
+    load();
+    const t = setInterval(load, 30_000);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, []);
+  return unread;
+}
+
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const unread = useSupportUnread();
   return (
     <nav className="space-y-1">
       {LINKS.map(({ href, label, icon: Icon, exact }) => {
@@ -98,6 +122,9 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
             )}
             <Icon className={cn('relative h-[18px] w-[18px]', active && 'text-indigo-300')} />
             <span className="relative">{label}</span>
+            {href === '/admin/chats' && unread > 0 && (
+              <span className="relative ml-auto rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>
+            )}
           </Link>
         );
       })}

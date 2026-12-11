@@ -24,6 +24,8 @@ import { AnnouncementBanner } from '@/components/announcement-banner';
 import { DemoBar } from '@/components/demo-bar';
 import { EmailVerifyBanner } from '@/components/email-verify-banner';
 import { ViewAsBanner } from '@/components/view-as-banner';
+import { Cobrowse } from '@/components/cobrowse';
+import { ChatWidget } from '@/components/chat/chat-widget';
 import { prisma } from '@/lib/prisma';
 
 export default async function DashboardLayout({
@@ -80,6 +82,14 @@ export default async function DashboardLayout({
             {/* Camino real que siguio la persona (Deudas › Bedsonline › Venta) */}
             <Breadcrumbs />
             {(session.user as any)?.viewAs && <ViewAsBanner tenantId={(session.user as any).viewAs} name={(session.user as any).viewAsName ?? 'la agencia'} />}
+            {/* Vista compartida con soporte: cursores y pantalla de cada quien (solo mientras soporte ve) */}
+            {(session.user as any)?.viewAs ? (
+              <Cobrowse mode="support" tenantId={(session.user as any).viewAs} />
+            ) : (
+              tenantId && !(session.user as any)?.demo && <Cobrowse mode="agency" tenantId={tenantId} />
+            )}
+            {/* Chat: equipo (segun el plan) y Soporte NIIX. Soporte viendo la agencia no lo ve */}
+            {tenantId && !(session.user as any)?.viewAs && !(session.user as any)?.demo && <ChatWidget />}
             {/* Aviso de la plataforma (mantenimiento, novedades) */}
             <AnnouncementBanner announcement={announcement} />
             {(session.user as any)?.demo && <DemoBar />}

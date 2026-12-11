@@ -19,6 +19,8 @@ model Tenant {
   isPlatform Boolean @default(false) // cuenta interna del panel /admin (no es una agencia real)
   // Invitacion 'pase de abordar' animada: diseño exclusivo (lleva logo y fotos de Entre Nubes). Se activa en /admin
   exclusiveInvitation Boolean @default(false)
+  // Chat del equipo: dias que se guardan los mensajes (7, 30 o 90). Soporte NIIX siempre 7 dias
+  chatRetentionDays Int @default(30)
   supportAccessUntil DateTime? // la agencia autoriza a soporte de NIIX a ver su cuenta (solo lectura) hasta esta fecha
   logo      String?  // Cloud storage path
   email     String
@@ -79,6 +81,7 @@ model Tenant {
   subscriptionPayments    SubscriptionPayment[]
   fiscalProfile           FiscalProfile?
   digestSetting           DigestSetting?
+  chatConversations       ChatConversation[]
 
   @@map("tenants")
 }
@@ -1432,6 +1435,10 @@ model DigestSetting {
   enabled      Boolean  @default(false)
   weekly       Boolean  @default(true)
   monthly      Boolean  @default(false)
+  // Cuando sale (hora de Mexico centro): semanal el weekDay (0 domingo .. 6 sabado), mensual el monthDay (1..28)
+  weekDay      Int      @default(1)
+  monthDay     Int      @default(1)
+  sendHour     Int      @default(8)
   sections     String[] @default([])
   audience     String   @default("ADMINS") // ADMINS, ALL, CUSTOM
   recipientIds String[] @default([])
@@ -1493,4 +1500,76 @@ model FiscalProfile {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@map("fiscal_profiles")
+}
+
+// ─── Chat: "Toda la agencia", directos entre dos personas y Soporte NIIX ─────
+// key: 'team' | 'dm:<idA>:<idB>' (ids ordenados) | 'support:<userId>'
+model ChatConversation {
+  id            String    @id @default(cuid())
+  tenantId      String
+  kind          String // TEAM, DIRECT, SUPPORT
+  key           String
+  ownerId       String? // SUPPORT: quien pregunta (solo esa persona y soporte NIIX lo ven)
+  lastMessageAt DateTime  @default(now())
+  staffReadAt   DateTime? // SUPPORT: hasta donde leyo soporte NIIX
+  resolvedAt    DateTime? // SUPPORT: soporte lo marco como resuelto
+  createdAt     DateTime  @default(now())
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@unique([tenantId, key])
+  @@index([kind, lastMessageAt])
+  @@map("chat_conversations")
+}
+
+model ChatMember {
+  conversationId String
+  userId         String
+  lastReadAt     DateTime?
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("chat_members")
+}
+
+model ChatMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  authorId       String?
+  authorName     String
+  fromSupport    Boolean  @default(false)
+  body           String   @db.Text
+  path           String? // pantalla donde estaba quien escribio
+  replyToId      String? // respuesta a otro mensaje
+  mentions       String[] @default([]) // @menciones (ids de usuario): les llega aviso
+  // Archivo adjunto (privado: se abre por /api/chat/file/<id>, que revisa el acceso)
+  fileKey        String?
+  fileName       String?
+  fileType       String?
+  fileSize       Int?
+  createdAt      DateTime @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  replyTo      ChatMessage?     @relation("ChatReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      ChatMessage[]    @relation("ChatReply")
+  reactions    ChatReaction[]
+
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
+}
+
+model ChatReaction {
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, emoji])
+  @@map("chat_reactions")
 }

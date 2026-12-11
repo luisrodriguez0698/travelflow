@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { getSessionUser } from '@/lib/get-tenant';
 import { logAudit } from '@/lib/audit';
+import { endCobrowse } from '@/lib/cobrowse';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,6 +67,7 @@ export async function DELETE() {
   try {
     const access = await requireAccess('configuracion', 'edit');
     await prisma.tenant.update({ where: { id: access.tenantId }, data: { supportAccessUntil: null } });
+    endCobrowse(access.tenantId);
     const user = await getSessionUser();
     if (user) {
       await logAudit({

@@ -143,8 +143,15 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     return NextResponse.redirect(url);
   }
 
-  // ── 4a. Soporte viendo una agencia: solo lectura (APIs y server actions)
-  if (sessionToken?.viewAs && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !pathname.startsWith('/api/auth/') && !pathname.startsWith('/api/admin/')) {
+  // ── 4a. Soporte viendo una agencia: solo lectura (APIs y server actions).
+  //        /api/cobrowse solo pasa la posicion del cursor (no guarda nada).
+  if (
+    sessionToken?.viewAs &&
+    !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+    !pathname.startsWith('/api/auth/') &&
+    !pathname.startsWith('/api/admin/') &&
+    pathname !== '/api/cobrowse'
+  ) {
     return NextResponse.json({ error: 'Estás viendo la cuenta de una agencia en modo solo lectura: no se puede guardar nada.' }, { status: 403 });
   }
 

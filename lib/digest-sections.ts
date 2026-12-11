@@ -16,3 +16,44 @@ export const DIGEST_SECTION_KEYS = DIGEST_SECTIONS.map((s) => s.key) as DigestSe
 export const DEFAULT_DIGEST_SECTIONS: DigestSectionKey[] = ['ventas', 'cobros', 'por_cobrar', 'salidas', 'proveedores'];
 export const DIGEST_AUDIENCES = ['ADMINS', 'ALL', 'CUSTOM'] as const;
 export type DigestAudience = (typeof DIGEST_AUDIENCES)[number];
+
+// ─── Cuando sale (hora de Mexico centro, UTC-6 fijo) ─────────────────────────
+
+export const DIGEST_TZ_OFFSET = 6 * 60 * 60 * 1000;
+export const WEEK_DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as const;
+
+export interface DigestSchedule {
+  /** 0 domingo .. 6 sabado */
+  weekDay: number;
+  /** 1..28 (todos los meses lo tienen) */
+  monthDay: number;
+  /** 0..23 */
+  sendHour: number;
+}
+
+export const DEFAULT_DIGEST_SCHEDULE: DigestSchedule = { weekDay: 1, monthDay: 1, sendHour: 8 };
+
+/** "8:00 a.m.", "12:00 p.m.", "6:00 p.m." */
+export function formatHour(h: number): string {
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00 ${h < 12 ? 'a.m.' : 'p.m.'}`;
+}
+
+/** ¿Hoy toca este resumen y ya es la hora? (lo usa el programador cada hora) */
+export function digestDue(kind: 'weekly' | 'monthly', s: DigestSchedule, now = new Date()): boolean {
+  const local = new Date(now.getTime() - DIGEST_TZ_OFFSET);
+  if (local.getUTCHours() < s.sendHour) return false;
+  return kind === 'weekly' ? local.getUTCDay() === s.weekDay : local.getUTCDate() === s.monthDay;
+}
+
+/** Proximo envio programado (para mostrarlo en pantalla). */
+export function nextDigestSend(kind: 'weekly' | 'monthly', s: DigestSchedule, now = new Date()): Date {
+  const local = new Date(now.getTime() - DIGEST_TZ_OFFSET);
+  for (let i = 0; i <= 62; i++) {
+    const day = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + i, s.sendHour));
+    const match = kind === 'weekly' ? day.getUTCDay() === s.weekDay : day.getUTCDate() === s.monthDay;
+    if (!match || (i === 0 && local.getUTCHours() >= s.sendHour)) continue;
+    return new Date(day.getTime() + DIGEST_TZ_OFFSET);
+  }
+  return now;
+}

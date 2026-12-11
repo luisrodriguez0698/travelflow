@@ -6,6 +6,7 @@ import { runDiscountEndings, runOnboardingNudges } from './account-jobs';
 import { refreshDemoIfStale } from './demo-jobs';
 import { runDigests } from './digest';
 import { runRetention } from './retention';
+import { runChatRetention } from './chat';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -61,6 +62,12 @@ async function tick() {
     await runRetention();
   } catch (error) {
     console.error('Scheduler: retention failed', error);
+  }
+  try {
+    // Chat: soporte a los 7 dias sin mensajes; equipo segun lo que eligio cada agencia
+    await runChatRetention();
+  } catch (error) {
+    console.error('Scheduler: chat retention failed', error);
   }
   try {
     // Espacio usado por cada agencia (una vez al dia por agencia)

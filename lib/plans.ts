@@ -10,10 +10,11 @@ export const OPTIONAL_MODULES = ALL_MODULES.filter((m) => !CORE_MODULES.includes
 export { MODULE_LABELS };
 
 /** Funciones del plan que no son un modulo del menu. */
-export const PLAN_FEATURES = ['web'] as const;
+export const PLAN_FEATURES = ['web', 'chat'] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 export const FEATURE_LABELS: Record<PlanFeature, string> = {
   web: 'Página web de la agencia',
+  chat: 'Chat del equipo',
 };
 /** Todo lo que se puede prender o apagar en un plan (modulos + funciones). */
 export const PLAN_ITEMS: string[] = [...OPTIONAL_MODULES, ...PLAN_FEATURES];
