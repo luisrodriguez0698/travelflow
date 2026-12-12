@@ -34,7 +34,6 @@ import {
   CHAT_MAX_LENGTH,
   SUPPORT_HOURS_LABEL,
   SUPPORT_RETENTION_DAYS,
-  TEAM_RETENTION_OPTIONS,
   chatTime,
   supportOpenNow,
   type ChatConversationDTO,
@@ -180,7 +179,10 @@ function ConvIcon({ kind, className }: { kind: 'SUPPORT' | 'TEAM'; className?: s
 const dayLabel = (iso: string) => {
   const t = chatTime(iso);
   if (t === 'ayer') return 'Ayer';
-  return t.includes(':') ? 'Hoy' : new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' }).format(new Date(iso));
+  if (t.includes(':')) return 'Hoy';
+  // "Jueves, 10 de diciembre" (solo la primera letra en mayuscula)
+  const s = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' }).format(new Date(iso));
+  return s.charAt(0).toUpperCase() + s.slice(1);
 };
 const dayOf = (iso: string) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeZone: 'America/Mexico_City' }).format(new Date(iso));
 const hourOf = (iso: string) => new Intl.DateTimeFormat('es-MX', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' }).format(new Date(iso));
@@ -378,7 +380,6 @@ function FileBlock({
 export function ChatApp({ compact = false, initial, onClose }: { compact?: boolean; initial?: ChatSelection | null; onClose?: () => void }) {
   const { data: session } = useSession();
   const permissions = (session?.user as { permissions?: string[] } | undefined)?.permissions;
-  const canConfig = can(permissions, 'configuracion', 'edit');
   const { isOnline } = usePresence();
   const { lockedBy } = usePlan();
   const pathname = usePathname() || '/';
@@ -447,6 +448,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const stickBottom = useRef(true);
   // Boton "bajar al ultimo" (con cuantos mensajes nuevos llegaron mientras leias arriba)
   const [showJump, setShowJump] = useState(false);
+  // Fecha flotante (una sola, como WhatsApp): el dia que estas viendo; se oculta al dejar de mover
+  const [floatDay, setFloatDay] = useState<string | null>(null);
+  const floatTimer = useRef<ReturnType<typeof setTimeout>>();
   const [unseen, setUnseen] = useState(0);
   // Deslizar un mensaje a la derecha para responder (celular)
   const swipe = useRef<{ x: number; y: number; el: HTMLElement; dx: number; lock: 'h' | 'v' | null; fired: boolean } | null>(null);
@@ -1237,12 +1241,6 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     }
   };
 
-  const saveRetention = async (days: number) => {
-    const res = await fetch('/api/settings/chat', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retentionDays: days }) });
-    if (!res.ok) return toast.error('No se pudo guardar');
-    setList((l) => l && { ...l, retentionDays: days });
-    toast.success(`Los mensajes del equipo se guardarán ${days} días`);
-  };
 
   // ─── Vista: lista ───
   const existingDm = new Set(list?.conversations.filter((c) => c.kind === 'DIRECT').map((c) => c.peer?.id));
@@ -1409,24 +1407,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         )}
       </div>
       {list?.teamEnabled && (
-        <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Clock className="h-3 w-3" /> El chat del equipo guarda {list.retentionDays} días
-          </span>
-          {canConfig && (
-            <select
-              aria-label="Días que se guardan los mensajes del equipo"
-              value={list.retentionDays}
-              onChange={(e) => void saveRetention(Number(e.target.value))}
-              className="rounded-md border bg-background px-1.5 py-0.5 text-[11px]"
-            >
-              {TEAM_RETENTION_OPTIONS.map((d) => (
-                <option key={d} value={d}>
-                  {d} días
-                </option>
-              ))}
-            </select>
-          )}
+        // Solo aviso: los mensajes del equipo se guardan {retentionDays} dias (30 por defecto)
+        <div className="flex items-center gap-1.5 border-t px-3 py-2.5 text-[11px] text-muted-foreground">
+          <Clock className="h-3.5 w-3.5 shrink-0" />
+          <span>Los mensajes del equipo se guardan {list.retentionDays} días y después se borran solos.</span>
         </div>
       )}
     </div>
@@ -1696,6 +1680,16 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
           stickBottom.current = fromBottom < 80;
           setShowJump(fromBottom > 320);
+          // El ultimo separador de dia que ya paso por arriba = el dia que se ve
+          let day: string | null = null;
+          const top = el.getBoundingClientRect().top;
+          for (const d of el.querySelectorAll<HTMLElement>('[data-day]')) {
+            if (d.getBoundingClientRect().top - top <= 8) day = d.dataset.day ?? null;
+            else break;
+          }
+          setFloatDay(day);
+          clearTimeout(floatTimer.current);
+          floatTimer.current = setTimeout(() => setFloatDay(null), 1200);
           if (fromBottom < 80) setUnseen(0);
           // Como WhatsApp: al subir hasta arriba se cargan los anteriores
           if (el.scrollTop < 150 && hasMore && !loadingOlder && !loadingThread) void loadOlder();
@@ -1707,6 +1701,17 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         }}
         className="tf-chat-wallpaper relative min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-3"
       >
+        {/* Fecha flotante: un solo elemento pegado arriba (alto 0: no mueve nada) */}
+        <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-center">
+          <span
+            className={cn(
+              'mt-1 rounded-lg bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-md backdrop-blur transition-opacity duration-300 md:text-[11px]',
+              floatDay ? 'opacity-100' : 'opacity-0'
+            )}
+          >
+            {floatDay ?? ''}
+          </span>
+        </div>
         {hasMore && (
           <div className="flex justify-center pb-2">
             <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="rounded-full border bg-card px-3 py-1 text-xs font-medium hover:bg-muted">
@@ -1779,9 +1784,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           return (
             <Fragment key={m.id}>
               {newDay && (
-                // Fecha flotante como WhatsApp: se queda arriba mientras recorres ese dia
-                <div className="pointer-events-none sticky top-1 z-10 flex justify-center py-2">
-                  <span className="rounded-lg bg-card/95 px-3 py-1 text-xs font-medium capitalize text-muted-foreground shadow-sm backdrop-blur md:text-[10px]">{dayLabel(m.createdAt)}</span>
+                <div data-day={dayLabel(m.createdAt)} className="flex justify-center py-2">
+                  <span className="rounded-lg bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm md:text-[11px]">{dayLabel(m.createdAt)}</span>
                 </div>
               )}
               <div
