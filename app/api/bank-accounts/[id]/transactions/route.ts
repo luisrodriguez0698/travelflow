@@ -7,6 +7,7 @@ import { INITIAL_PAYMENT_REFS } from '@/lib/initial-payment';
 import { notifyActivity, formatMoney } from '@/lib/activity';
 import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
+import { voidCollection } from '@/lib/sale-collections';
 
 export const dynamic = 'force-dynamic';
 
@@ -339,6 +340,22 @@ export async function PATCH(
       return NextResponse.json({ error: 'Esta transacción ya está cancelada' }, { status: 400 });
     }
 
+    // Cobro de una venta (anticipo, contado o abono): se anula exactamente igual que
+    // desde "Cobros registrados": plan de pagos, pagos a proveedores que salieron de
+    // el y saldos de las cuentas, todo en un paso.
+    if (transaction.type === 'INCOME' && transaction.bookingId) {
+      const actor = await getSessionUser();
+      const result = await voidCollection({
+        access,
+        bookingId: transaction.bookingId,
+        incomeId: transaction.id,
+        user: actor ? { id: actor.id, name: actor.name } : null,
+      });
+      if (result.ok) return NextResponse.json({ success: true, message: result.message });
+      // 404 = no aparece como cobro de la venta: se cancela como movimiento normal (abajo)
+      if (result.status !== 404) return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+
     const operations: any[] = [
       // Mark transaction as cancelled
       prisma.bankTransaction.update({
@@ -373,20 +390,20 @@ export async function PATCH(
           if ((payment.paidAmount || 0) <= 0) continue;
 
           const reverseAmount = Math.min(amountToReverse, payment.paidAmount || 0);
-          const newPaidAmount = (payment.paidAmount || 0) - reverseAmount;
+          const newPaidAmount = Math.round(((payment.paidAmount || 0) - reverseAmount) * 100) / 100;
 
           operations.push(
             prisma.paymentPlan.update({
               where: { id: payment.id },
               data: {
                 paidAmount: newPaidAmount,
-                status: newPaidAmount >= payment.amount ? 'PAID' : 'PENDING',
-                paidDate: newPaidAmount >= payment.amount ? payment.paidDate : null,
+                status: newPaidAmount >= payment.amount - 0.01 ? 'PAID' : 'PENDING',
+                paidDate: newPaidAmount >= payment.amount - 0.01 ? payment.paidDate : null,
               },
             })
           );
 
-          amountToReverse -= reverseAmount;
+          amountToReverse = Math.round((amountToReverse - reverseAmount) * 100) / 100;
         }
 
         // If booking was COMPLETED, revert to ACTIVE

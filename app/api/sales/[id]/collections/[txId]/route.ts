@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { getSessionUser } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
-import { correctCollection, voidCollection } from '@/lib/sale-collections';
+import { changeCollectionAmount, correctCollection, voidCollection } from '@/lib/sale-collections';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +11,7 @@ type Params = { params: { id: string; txId: string } };
 /**
  * Corrige o anula un cobro en un solo paso.
  * body: { action: 'correct', bankAccountId, supplierAllocations, date?, note? } | { action: 'void' }
+ *     | { action: 'amount', amount } (solo abonos: cambia el monto y reacomoda el plan)
  */
 export async function POST(request: NextRequest, { params }: Params) {
   try {
@@ -25,6 +26,8 @@ export async function POST(request: NextRequest, { params }: Params) {
     const result =
       body.action === 'void'
         ? await voidCollection({ access, bookingId: id, incomeId: txId, user })
+        : body.action === 'amount'
+        ? await changeCollectionAmount({ access, bookingId: id, incomeId: txId, amount: body.amount, user })
         : await correctCollection({
             access,
             bookingId: id,

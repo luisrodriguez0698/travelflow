@@ -30,9 +30,15 @@ export async function POST(
       return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 });
     }
 
-    const { paymentId, amount, notes, bankAccountId } = body;
+    if (booking.status === 'CANCELLED') {
+      return NextResponse.json({ error: 'La venta está cancelada: no se pueden registrar abonos' }, { status: 400 });
+    }
 
-    if (!paymentId || !amount || amount <= 0) {
+    const { paymentId, notes, bankAccountId } = body;
+    // Monto en centavos exactos (llega como numero o texto desde el formulario)
+    const amount = Math.round(Number(body.amount) * 100) / 100;
+
+    if (!paymentId || !Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json(
         { error: 'Se requiere un pago válido y un monto mayor a 0' },
         { status: 400 }
@@ -96,78 +102,81 @@ export async function POST(
       return NextResponse.json({ error: 'Pago no encontrado' }, { status: 404 });
     }
     // El dinero siempre cubre primero la cuota mas antigua con saldo: asi el plan
-    // nunca deja huecos (ej. abonar en la #5 con la #3 aun pendiente)
-    const firstPendingIndex = allPayments.findIndex((p: any) => p.amount - (p.paidAmount || 0) > 0.01);
-    const startingPaymentIndex = firstPendingIndex !== -1 && firstPendingIndex < selectedIndex ? firstPendingIndex : selectedIndex;
+    // nunca deja huecos (ej. abonar en la #5 con la #3 aun pendiente). Ver la transaccion abajo.
 
-    // Apply the payment amount starting from the selected payment
-    let remainingAmount = amount;
-    const updatedPayments = [];
-
-    for (let i = startingPaymentIndex; i < allPayments.length && remainingAmount > 0; i++) {
-      const payment = allPayments[i];
-      const pendingForThisPayment = payment.amount - (payment.paidAmount || 0);
-
-      if (pendingForThisPayment <= 0) continue; // Skip already paid payments
-
-      const amountToApply = Math.min(remainingAmount, pendingForThisPayment);
-      const newPaidAmount = (payment.paidAmount || 0) + amountToApply;
-      const isPaid = newPaidAmount >= payment.amount;
-
-      const updated = await prisma.paymentPlan.update({
-        where: { id: payment.id },
-        data: {
-          paidAmount: newPaidAmount,
-          paidDate: isPaid ? paidAt : payment.paidDate,
-          status: isPaid ? 'PAID' : 'PENDING',
-          notes: i === startingPaymentIndex ? (notes || payment.notes) : payment.notes,
-        },
-      });
-
-      updatedPayments.push(updated);
-      remainingAmount -= amountToApply;
-    }
-
-    // Check if all payments are completed
-    const refreshedPayments = await prisma.paymentPlan.findMany({
-      where: { bookingId },
-    });
-
-    const allPaid = refreshedPayments.every((p: any) => p.status === 'PAID');
-
-    if (allPaid) {
-      await prisma.booking.update({
-        where: { id: bookingId },
-        data: { status: 'COMPLETED' },
-      });
-    }
-
-    // Register bank transaction for the payment
     const bookingWithClient = await prisma.booking.findFirst({
       where: { id: bookingId },
       include: { client: true, destination: true },
     });
 
-    const [incomeTx] = await prisma.$transaction([
-      prisma.bankTransaction.create({
-        data: {
-          tenantId,
-          bankAccountId,
-          type: 'INCOME',
-          amount,
-          description: `Abono venta - ${bookingWithClient?.client?.fullName || ''} - ${bookingWithClient?.destination?.name || ''}`,
-          reference: notes || null,
-          bookingId,
-          date: paidAt,
-          createdBy: access.userId,
-          paymentMethod: cleanPaymentMethod(body.paymentMethod),
-        },
-      }),
-      prisma.bankAccount.update({
-        where: { id: bankAccountId },
-        data: { currentBalance: { increment: amount } },
-      }),
-    ]);
+    // Plan + movimiento bancario + saldo: todo o nada. Se relee el plan dentro de la
+    // transaccion para que dos abonos al mismo tiempo no paguen dos veces la misma cuota.
+    let incomeTx: { id: string };
+    const updatedPayments: unknown[] = [];
+    try {
+      incomeTx = await prisma.$transaction(async (tx) => {
+        const fresh = await tx.paymentPlan.findMany({ where: { bookingId }, orderBy: { paymentNumber: 'asc' } });
+        const freshPending = fresh.reduce((s, p) => s + Math.max(0, p.amount - (p.paidAmount || 0)), 0);
+        if (amount > freshPending + 0.01) throw new Error('PLAN_CHANGED');
+        const start = fresh.findIndex((p) => p.amount - (p.paidAmount || 0) > 0.01);
+
+        let remainingAmount = amount;
+        for (let i = Math.max(0, start); i < fresh.length && remainingAmount > 0.001; i++) {
+          const payment = fresh[i];
+          const pendingForThisPayment = payment.amount - (payment.paidAmount || 0);
+          if (pendingForThisPayment <= 0.001) continue; // ya pagada
+
+          const amountToApply = Math.min(remainingAmount, pendingForThisPayment);
+          const newPaidAmount = Math.round(((payment.paidAmount || 0) + amountToApply) * 100) / 100;
+          const isPaid = newPaidAmount >= payment.amount - 0.01;
+
+          updatedPayments.push(
+            await tx.paymentPlan.update({
+              where: { id: payment.id },
+              data: {
+                paidAmount: newPaidAmount,
+                paidDate: isPaid ? paidAt : payment.paidDate,
+                status: isPaid ? 'PAID' : 'PENDING',
+                notes: i === start ? (notes || payment.notes) : payment.notes,
+              },
+            })
+          );
+          remainingAmount -= amountToApply;
+        }
+
+        // Liquidada cuando todas las cuotas quedan pagadas
+        const left = await tx.paymentPlan.count({ where: { bookingId, status: { not: 'PAID' } } });
+        if (left === 0) await tx.booking.update({ where: { id: bookingId }, data: { status: 'COMPLETED' } });
+
+        const created = await tx.bankTransaction.create({
+          data: {
+            tenantId,
+            bankAccountId,
+            type: 'INCOME',
+            amount,
+            description: `Abono venta - ${bookingWithClient?.client?.fullName || ''} - ${bookingWithClient?.destination?.name || ''}`,
+            reference: notes || null,
+            bookingId,
+            date: paidAt,
+            createdBy: access.userId,
+            paymentMethod: cleanPaymentMethod(body.paymentMethod),
+          },
+        });
+        await tx.bankAccount.update({
+          where: { id: bankAccountId },
+          data: { currentBalance: { increment: amount } },
+        });
+        return created;
+      });
+    } catch (e) {
+      if (e instanceof Error && e.message === 'PLAN_CHANGED') {
+        return NextResponse.json(
+          { error: 'El saldo de la venta cambió (quizá se registró otro abono). Recarga la página e inténtalo de nuevo.' },
+          { status: 409 }
+        );
+      }
+      throw e;
+    }
 
     const actor = await getSessionUser();
     await paySuppliersFromIncome({

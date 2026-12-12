@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { saleTotalFromItems, salePriceToStore } from '@/lib/booking-pricing';
-import { parsePaymentAmounts, planUpdateError, resolvePlanDates } from '@/lib/payment-plan';
+import { parsePaymentAmounts, planChangeError, planStartFromFirstDue, planUpdateError, reapplyPaid, resolvePlanDates } from '@/lib/payment-plan';
 import { resolveAgent } from '@/lib/booking-agent';
-import { findInitialPayment, initialPaymentAmount } from '@/lib/initial-payment';
+import { findInitialPayment, initialPaymentAmount, INITIAL_PAYMENT_REFS } from '@/lib/initial-payment';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -113,12 +113,21 @@ export async function PUT(
       : { amounts: [] as number[] };
     if ('error' in plan) return NextResponse.json({ error: plan.error }, { status: 400 });
 
-    // Fechas de los pagos: personalizadas (si vienen) o por frecuencia
+    // Plan actual (con lo ya abonado): se respeta al editar
+    const oldPlans = await prisma.paymentPlan.findMany({ where: { bookingId: id }, orderBy: { paymentNumber: 'asc' } });
+    const paidSum = Math.round(oldPlans.reduce((s, p) => s + (p.paidAmount || 0), 0) * 100) / 100;
+
+    // Fechas de los pagos: personalizadas (si vienen) o por frecuencia. Sin fecha de
+    // inicio, se conserva el calendario actual (no se recorre a hoy).
     const frequency0 = body.paymentFrequency || existing.paymentFrequency || 'QUINCENAL';
     const planDates = body.paymentType === 'CREDIT' && body.numberOfPayments > 0
       ? resolvePlanDates({
           frequency: frequency0,
-          start: body.paymentStartDate ? new Date(body.paymentStartDate) : new Date(),
+          start: body.paymentStartDate
+            ? new Date(body.paymentStartDate)
+            : oldPlans.length
+              ? planStartFromFirstDue(oldPlans[0].dueDate, frequency0)
+              : new Date(),
           count: body.numberOfPayments,
           customDates: body.paymentDates,
         })
@@ -134,23 +143,91 @@ export async function PUT(
       existing.downPayment === body.downPayment &&
       existing.totalPrice === body.totalPrice;
     const savedPlans = keepsPlan && (body.paymentAmounts != null || customDatesSent) && plan.amounts.length
-      ? await prisma.paymentPlan.findMany({ where: { bookingId: id }, orderBy: { paymentNumber: 'asc' } })
+      ? oldPlans
       : [];
     if (savedPlans.length && body.paymentAmounts != null) {
       const updateError = planUpdateError(savedPlans, plan.amounts);
       if (updateError) return NextResponse.json({ error: updateError }, { status: 400 });
     }
 
-    // Delete old payment plans if payment type or number changed
-    if (
-      existing.paymentType !== body.paymentType ||
-      existing.numberOfPayments !== body.numberOfPayments ||
-      existing.downPayment !== body.downPayment ||
-      existing.totalPrice !== body.totalPrice
-    ) {
-      await prisma.paymentPlan.deleteMany({
-        where: { bookingId: id },
+    // Plan nuevo: cambio de tipo, numero de pagos, anticipo o total (o venta a credito sin plan)
+    const newCredit = body.paymentType === 'CREDIT' && body.numberOfPayments > 0;
+    const regenerate = !keepsPlan || (newCredit && oldPlans.length === 0);
+    if (regenerate) {
+      // Lo ya abonado tiene que caber en el plan nuevo
+      const changeError = planChangeError({
+        paid: paidSum,
+        paymentType: body.paymentType,
+        financed: body.totalPrice - (body.downPayment || 0),
       });
+      if (changeError) return NextResponse.json({ error: changeError }, { status: 400 });
+
+      // Fechas reales de los abonos: dicen cuando quedo pagada cada cuota del plan nuevo
+      const abonos = paidSum > 0
+        ? await prisma.bankTransaction.findMany({
+            where: {
+              bookingId: id,
+              type: 'INCOME',
+              status: 'ACTIVE',
+              OR: [{ reference: null }, { reference: { notIn: Object.values(INITIAL_PAYMENT_REFS) } }],
+            },
+            select: { date: true, amount: true },
+            orderBy: { date: 'asc' },
+          })
+        : [];
+      const lastPaidDate = oldPlans.reduce<Date | null>(
+        (d, p) => (p.paidDate && (!d || p.paidDate > d) ? p.paidDate : d),
+        null
+      );
+      const applied = newCredit ? reapplyPaid(plan.amounts, paidSum, abonos, lastPaidDate ?? new Date()) : [];
+      const rows = applied.map((a, i) => ({
+        bookingId: id,
+        paymentNumber: i + 1,
+        dueDate: planDates.dates[i],
+        amount: plan.amounts[i],
+        paidAmount: a.paidAmount,
+        status: a.status,
+        paidDate: a.paidDate,
+      }));
+      // Liquidada si todo quedo pagado; si estaba liquidada y ahora debe, vuelve a activa
+      const allPaid = rows.length > 0 && rows.every((r) => r.status === 'PAID');
+      const nextStatus =
+        existing.status === 'CANCELLED' || !newCredit ? existing.status
+          : allPaid ? 'COMPLETED'
+          : existing.status === 'COMPLETED' ? 'ACTIVE'
+          : existing.status;
+
+      // Todo o nada: si entro un abono mientras tanto, no se toca nada
+      try {
+        await prisma.$transaction(async (tx) => {
+          const current = await tx.paymentPlan.findMany({ where: { bookingId: id }, select: { paidAmount: true } });
+          const paidNow = current.reduce((s, p) => s + (p.paidAmount || 0), 0);
+          if (Math.abs(paidNow - paidSum) > 0.01) throw new Error('PLAN_CHANGED');
+          await tx.paymentPlan.deleteMany({ where: { bookingId: id } });
+          if (rows.length) await tx.paymentPlan.createMany({ data: rows });
+          await tx.booking.update({
+            where: { id },
+            data: {
+              totalPrice: body.totalPrice,
+              paymentType: body.paymentType,
+              downPayment: body.downPayment || 0,
+              numberOfPayments: body.numberOfPayments || 1,
+              paymentFrequency: body.paymentFrequency || existing.paymentFrequency,
+              status: nextStatus,
+            },
+          });
+        });
+      } catch (e) {
+        if (e instanceof Error && e.message === 'PLAN_CHANGED') {
+          return NextResponse.json(
+            { error: 'Se registró un abono mientras editabas. Recarga la página y vuelve a guardar.' },
+            { status: 409 }
+          );
+        }
+        throw e;
+      }
+      // El estado lo decide el plan, no el formulario
+      body.status = nextStatus;
     }
 
     const booking = await prisma.booking.update({
@@ -263,30 +340,6 @@ export async function PUT(
           }
         }
       }
-    }
-
-    // Create new payment plan if credit and payments were deleted
-    const existingPayments = await prisma.paymentPlan.count({
-      where: { bookingId: id },
-    });
-
-    if (body.paymentType === 'CREDIT' && body.numberOfPayments > 0 && existingPayments === 0) {
-      const remaining = body.totalPrice - (body.downPayment || 0);
-      const payments = [];
-
-
-      for (let i = 0; i < body.numberOfPayments; i++) {
-        const dueDate = planDates.dates[i];
-        payments.push({
-          bookingId: booking.id,
-          paymentNumber: i + 1,
-          dueDate,
-          amount: plan.amounts[i],
-          status: 'PENDING',
-        });
-      }
-
-      await prisma.paymentPlan.createMany({ data: payments });
     }
 
     // Personalizado: las fechas pactadas se guardan sobre el plan existente

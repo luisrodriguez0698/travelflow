@@ -401,3 +401,117 @@ export async function voidCollection(params: {
   }
   return { ok: true, message: isAbono ? 'Abono anulado' : 'Anticipo anulado: vuelve a registrarlo con la cuenta correcta' };
 }
+
+/**
+ * Cambia el monto de un abono (se registro una cantidad equivocada). En un solo
+ * paso: ajusta el ingreso, el saldo de la cuenta y el plan de pagos. La fecha,
+ * la cuenta, la referencia y los pagos a proveedores se conservan.
+ * El anticipo y el pago de contado no: dependen de la venta (anular y editarla).
+ */
+export async function changeCollectionAmount(params: {
+  access: Access;
+  bookingId: string;
+  incomeId: string;
+  amount: unknown;
+  user: { id: string; name: string } | null;
+}): Promise<Result> {
+  const { access, bookingId, incomeId, user } = params;
+  const found = await findCollection(bookingId, access.tenantId, incomeId);
+  if (!found) return { ok: false, error: 'Cobro no encontrado', status: 404 };
+  const { income, linked } = found;
+  if (kindOf(income.reference) !== 'abono') {
+    return {
+      ok: false,
+      error: 'El monto del anticipo o del pago de contado depende de la venta: anúlalo, edita la venta y vuelve a registrarlo.',
+      status: 400,
+    };
+  }
+  const booking = await prisma.booking.findFirst({ where: { id: bookingId, tenantId: access.tenantId }, select: { status: true } });
+  if (!booking) return { ok: false, error: 'Venta no encontrada', status: 404 };
+  if (booking.status === 'CANCELLED') return { ok: false, error: 'La venta está cancelada: no se pueden cambiar sus abonos', status: 400 };
+
+  const newAmount = round2(Number(params.amount));
+  if (!Number.isFinite(newAmount) || newAmount <= 0) return { ok: false, error: 'Escribe un monto mayor a $0', status: 400 };
+  const oldAmount = round2(income.amount);
+  const delta = round2(newAmount - oldAmount);
+  if (Math.abs(delta) < 0.01) return { ok: true, message: 'No hubo cambios' };
+
+  // Lo que ya salio de este abono hacia proveedores tiene que seguir cubierto
+  const toSuppliers = round2(linked.reduce((sum, e) => sum + e.amount, 0));
+  if (newAmount < toSuppliers - 0.01) {
+    return {
+      ok: false,
+      error: `De este abono se pagaron $${toSuppliers.toLocaleString('es-MX')} a proveedores: el monto no puede ser menor. Ajusta primero ese reparto en "Corregir".`,
+      status: 400,
+    };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const plans = await tx.paymentPlan.findMany({ where: { bookingId }, orderBy: { paymentNumber: 'asc' } });
+      if (delta > 0) {
+        // Mas dinero: cubre las cuotas pendientes en orden, como un abono normal
+        const pending = round2(plans.reduce((sum, p) => sum + Math.max(0, p.amount - (p.paidAmount || 0)), 0));
+        if (delta > pending + 0.01) throw new AmountError(`El nuevo monto supera el saldo del plan. Máximo: $${round2(oldAmount + pending).toLocaleString('es-MX')}`);
+        let left = delta;
+        for (const p of plans) {
+          if (left <= 0.001) break;
+          const room = round2(p.amount - (p.paidAmount || 0));
+          if (room <= 0.001) continue;
+          const take = Math.min(left, room);
+          const paid = round2((p.paidAmount || 0) + take);
+          const isPaid = paid >= p.amount - 0.01;
+          await tx.paymentPlan.update({
+            where: { id: p.id },
+            data: { paidAmount: paid, status: isPaid ? 'PAID' : 'PENDING', paidDate: isPaid ? income.date : p.paidDate },
+          });
+          left = round2(left - take);
+        }
+      } else {
+        // Menos dinero: se quita del plan empezando por el ultimo pago abonado
+        let left = -delta;
+        for (const p of [...plans].reverse()) {
+          if (left <= 0.001) break;
+          if ((p.paidAmount || 0) <= 0) continue;
+          const take = Math.min(left, p.paidAmount || 0);
+          const paid = round2((p.paidAmount || 0) - take);
+          const isPaid = paid >= p.amount - 0.01;
+          await tx.paymentPlan.update({
+            where: { id: p.id },
+            data: { paidAmount: paid, status: isPaid ? 'PAID' : 'PENDING', paidDate: isPaid ? p.paidDate : null },
+          });
+          left = round2(left - take);
+        }
+      }
+
+      await tx.bankTransaction.update({ where: { id: income.id }, data: { amount: newAmount } });
+      await tx.bankAccount.update({ where: { id: income.bankAccountId }, data: { currentBalance: { increment: delta } } });
+
+      // Liquidada si todo quedo pagado; si estaba liquidada y ahora debe, vuelve a activa
+      const left = await tx.paymentPlan.count({ where: { bookingId, status: { not: 'PAID' } } });
+      if (left === 0) await tx.booking.updateMany({ where: { id: bookingId, status: { not: 'CANCELLED' } }, data: { status: 'COMPLETED' } });
+      else await tx.booking.updateMany({ where: { id: bookingId, status: 'COMPLETED' }, data: { status: 'ACTIVE' } });
+    });
+  } catch (e) {
+    if (e instanceof AmountError) return { ok: false, error: e.message, status: 400 };
+    throw e;
+  }
+
+  if (user) {
+    await logAudit({
+      tenantId: access.tenantId,
+      userId: user.id,
+      userName: user.name,
+      action: 'UPDATE',
+      entity: 'sales',
+      entityId: bookingId,
+      changes: {
+        _context: `Monto de abono cambiado: ${income.description}`,
+        monto: { old: `$${oldAmount.toLocaleString('es-MX')}`, new: `$${newAmount.toLocaleString('es-MX')}` },
+      },
+    });
+  }
+  return { ok: true, message: `Monto cambiado a $${newAmount.toLocaleString('es-MX')}` };
+}
+
+class AmountError extends Error {}

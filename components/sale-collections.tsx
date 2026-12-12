@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileCheck2, Landmark, Loader2, Lock, Pencil, Receipt, Send, Truck, Undo2, UserRound } from 'lucide-react';
+import { CircleDollarSign, FileCheck2, Landmark, Loader2, Lock, Pencil, Receipt, Send, Truck, Undo2, UserRound } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -103,6 +103,9 @@ export function SaleCollections({
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Collection | null>(null);
   const [voiding, setVoiding] = useState<Collection | null>(null);
+  // Cambiar monto (abono registrado con una cantidad equivocada)
+  const [amending, setAmending] = useState<Collection | null>(null);
+  const [newAmount, setNewAmount] = useState('');
   const [accountId, setAccountId] = useState('');
   const [allocations, setAllocations] = useState<AllocationValue[]>([]);
   const [date, setDate] = useState<Date>(new Date());
@@ -164,6 +167,42 @@ export function SaleCollections({
     const merged = new Map<string, number>();
     for (const s of c.suppliers) merged.set(s.supplierId, (merged.get(s.supplierId) ?? 0) + s.amount);
     setAllocations([...merged.entries()].map(([supplierId, amount]) => ({ supplierId, amount })));
+  };
+
+  const openAmend = (c: Collection) => {
+    setAmending(c);
+    setNewAmount(String(c.amount));
+  };
+
+  const submitAmount = async (c: Collection) => {
+    const value = Math.round(Number(newAmount) * 100) / 100;
+    const toSuppliers = c.suppliers.reduce((t, sp) => t + sp.amount, 0);
+    if (!Number.isFinite(value) || value <= 0) {
+      toast({ title: 'Monto', description: 'Escribe un monto mayor a $0', variant: 'destructive' });
+      return;
+    }
+    if (value < toSuppliers - 0.01) {
+      toast({ title: 'Monto', description: `De este abono se pagaron ${money(toSuppliers)} a proveedores: no puede ser menor.`, variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/sales/${saleId}/collections/${c.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'amount', amount: value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error);
+      toast({ title: 'Monto actualizado', description: data.message });
+      setAmending(null);
+      load();
+      onChanged();
+    } catch (err) {
+      toast({ title: 'Error', description: (err as Error).message || 'No se pudo cambiar el monto', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const submit = async (action: 'correct' | 'void', c: Collection) => {
@@ -308,6 +347,7 @@ export function SaleCollections({
                         actions={[
                           { label: 'Comprobante', icon: FileCheck2, hidden: !receiptSale, onSelect: () => setReceipt({ type: 'single', collection: c }) },
                           { label: 'Corregir', icon: Pencil, hidden: !canFix, separator: true, onSelect: () => openEdit(c) },
+                          { label: 'Cambiar monto', icon: CircleDollarSign, hidden: !canFix || c.kind !== 'abono', onSelect: () => openAmend(c) },
                           { label: 'Anular', icon: Undo2, hidden: !canFix, destructive: true, separator: true, onSelect: () => setVoiding(c) },
                         ]}
                       />
@@ -357,6 +397,12 @@ export function SaleCollections({
                   <Pencil className="w-3.5 h-3.5 mr-1.5" />
                   Corregir
                 </Button>
+                {c.kind === 'abono' && (
+                  <Button size="sm" variant="outline" onClick={() => openAmend(c)}>
+                    <CircleDollarSign className="w-3.5 h-3.5 mr-1.5" />
+                    Monto
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={() => setVoiding(c)}>
                   <Undo2 className="w-3.5 h-3.5 mr-1.5" />
                   Anular
@@ -453,6 +499,77 @@ export function SaleCollections({
         </DialogContent>
       </Dialog>
 
+      {/* Cambiar monto: ajusta el abono, el saldo de la cuenta y el plan en un paso */}
+      <Dialog open={!!amending} onOpenChange={(open) => !open && !saving && setAmending(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cambiar monto del abono</DialogTitle>
+            <DialogDescription>
+              Para cuando se registró una cantidad equivocada. Se conservan la fecha, la cuenta, la referencia y el comprobante.
+            </DialogDescription>
+          </DialogHeader>
+          {amending && (() => {
+            const value = Math.round(Number(newAmount) * 100) / 100;
+            const diff = Number.isFinite(value) ? Math.round((value - amending.amount) * 100) / 100 : 0;
+            return (
+              <div className="space-y-4 py-2">
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="rounded-lg border bg-muted/40 p-3">
+                    <p className="text-xs text-muted-foreground">Registrado</p>
+                    <p className="font-semibold tabular-nums">{money(amending.amount)}</p>
+                    <p className="text-[11px] text-muted-foreground">{fmtDate(amending.date)} · {amending.account.name}</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-amount">Monto correcto</Label>
+                    <Input
+                      id="new-amount"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="0.01"
+                      value={newAmount}
+                      onChange={(e) => setNewAmount(e.target.value)}
+                      autoFocus
+                    />
+                  </div>
+                </div>
+                {Math.abs(diff) >= 0.01 && value > 0 && (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
+                    <p className="font-semibold">Al guardar:</p>
+                    {diff > 0 ? (
+                      <>
+                        <p>• Entran {money(diff)} más a {amending.account.name}.</p>
+                        <p>• Esos {money(diff)} se aplican a las cuotas pendientes, en orden.</p>
+                      </>
+                    ) : (
+                      <>
+                        <p>• Se quitan {money(-diff)} del saldo de {amending.account.name}.</p>
+                        <p>• Se quitan {money(-diff)} del plan, empezando por el último pago abonado (puede volver a quedar pendiente).</p>
+                      </>
+                    )}
+                    <p>• El cambio queda registrado en el historial de la venta.</p>
+                  </div>
+                )}
+                {amending.suppliers.length > 0 && (
+                  <p className="text-xs text-orange-600 dark:text-orange-400">
+                    De este abono se pagaron {money(amending.suppliers.reduce((t, sp) => t + sp.amount, 0))} a proveedores: el monto no puede ser menor.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAmending(null)} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button onClick={() => amending && submitAmount(amending)} disabled={saving || !amending || Math.abs(Number(newAmount) - amending.amount) < 0.01}>
+              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Guardar monto
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Anular: cobro + pagos a proveedores que salieron de el */}
       <AlertDialog open={!!voiding} onOpenChange={(open) => !open && setVoiding(null)}>
         <AlertDialogContent>
@@ -471,7 +588,11 @@ export function SaleCollections({
                         ? 'El abono se quita del plan de pagos del cliente.'
                         : 'La venta volverá a mostrar el aviso de "sin banco" para registrarlo de nuevo con los datos correctos.'}
                     </p>
-                    <p className="text-muted-foreground">Usa esto si el monto estaba mal. Si solo fue la cuenta o el proveedor, mejor usa Corregir.</p>
+                    <p className="text-muted-foreground">
+                      {voiding.kind === 'abono'
+                        ? 'Si solo la cantidad estaba mal, mejor usa "Cambiar monto". Si fue la cuenta, la fecha o el proveedor, usa Corregir.'
+                        : 'Usa esto si el monto estaba mal: anúlalo, ajusta el anticipo en Editar venta y vuelve a registrarlo. Si solo fue la cuenta o el proveedor, mejor usa Corregir.'}
+                    </p>
                   </>
                 )}
               </div>

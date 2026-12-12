@@ -159,3 +159,64 @@ export function resolvePlanDates(params: {
   }
   return { dates: planDueDates(params.start, params.count, params.frequency) };
 }
+
+// ── Cambios de plan con abonos ya registrados ───────────────────────────────
+// Al cambiar numero de pagos, anticipo, total o tipo de pago, el plan se vuelve
+// a generar. Lo ya abonado no se pierde: se reacomoda en orden en el plan nuevo.
+
+const money = (n: number) => `$${n.toLocaleString('es-MX', { maximumFractionDigits: 2 })}`;
+
+/** Error si el plan nuevo no puede recibir lo ya abonado, o null si se puede. */
+export function planChangeError(params: { paid: number; paymentType: string; financed: number }): string | null {
+  const paid = round2(params.paid);
+  if (paid <= 0.01) return null;
+  if (params.paymentType !== 'CREDIT') {
+    return `Esta venta ya tiene ${money(paid)} en abonos. Para pasarla a contado, primero cancela esos abonos en "Cobros registrados".`;
+  }
+  if (round2(params.financed) < paid - 0.01) {
+    return `Esta venta ya tiene ${money(paid)} abonados al plan. El saldo a pagos (total - anticipo) no puede quedar en ${money(round2(params.financed))}: debe ser de al menos ${money(paid)}.`;
+  }
+  return null;
+}
+
+/**
+ * Reparte lo ya abonado (`paid`) sobre los montos del plan nuevo, de la primera
+ * cuota a la ultima. `receipts` son los abonos (fecha y monto) en orden: dan la
+ * fecha en que se completo cada cuota. Sin abonos que alcancen, usa `fallbackDate`.
+ */
+export function reapplyPaid(
+  amounts: number[],
+  paid: number,
+  receipts: { date: Date; amount: number }[],
+  fallbackDate: Date
+): { paidAmount: number; status: 'PAID' | 'PENDING'; paidDate: Date | null }[] {
+  let left = round2(paid);
+  // Acumulado de abonos: la cuota queda pagada el dia en que el acumulado la alcanza
+  const sorted = [...receipts].sort((a, b) => a.date.getTime() - b.date.getTime());
+  const dateWhenReached = (target: number) => {
+    let acc = 0;
+    for (const r of sorted) {
+      acc += r.amount;
+      if (acc >= target - 0.01) return r.date;
+    }
+    return fallbackDate;
+  };
+  let cumulative = 0;
+  return amounts.map((amount) => {
+    const take = round2(Math.min(left, amount));
+    left = round2(left - take);
+    cumulative = round2(cumulative + take);
+    const isPaid = take >= amount - 0.01;
+    return { paidAmount: take, status: isPaid ? 'PAID' : 'PENDING', paidDate: isPaid ? dateWhenReached(cumulative) : null };
+  });
+}
+
+/**
+ * Fecha de inicio que vuelve a generar el mismo calendario a partir de la
+ * primera cuota actual (asi cambiar el numero de pagos no recorre las fechas a hoy).
+ */
+export function planStartFromFirstDue(firstDue: Date, frequency: string): Date {
+  const start = new Date(firstDue);
+  if (frequency === 'QUINCENAL') start.setDate(start.getDate() - 1);
+  return start;
+}

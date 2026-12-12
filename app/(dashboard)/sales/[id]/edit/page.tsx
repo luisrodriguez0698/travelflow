@@ -32,7 +32,7 @@ import { useToast } from '@/hooks/use-toast';
 import { PageSkeleton } from '@/components/skeletons';
 import { AgentSelect } from '@/components/agent-select';
 import { PaymentPlanEditor } from '@/components/payment-plan-editor';
-import { planError } from '@/lib/payment-plan';
+import { planChangeError, planError, planStartFromFirstDue } from '@/lib/payment-plan';
 import { saleTotalFromItems } from '@/lib/booking-pricing';
 import { EditingPresence } from '@/components/editing-presence';
 import { CommissionCostNote } from '@/components/commission-cost-note';
@@ -72,6 +72,10 @@ export default function EditSalePage() {
   const [paymentAmounts, setPaymentAmounts] = useState<number[] | null>(null);
   // Plan personalizado: fecha pactada de cada pago
   const [paymentDates, setPaymentDates] = useState<Date[] | null>(null);
+  // Como estaba el plan al abrir: si ya hay abonos, se avisa antes de rehacerlo
+  const [original, setOriginal] = useState<{
+    paymentType: string; numberOfPayments: number; downPayment: number; totalPrice: number; paid: number; firstDue: Date | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<Client[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
@@ -111,6 +115,17 @@ export default function EditSalePage() {
         const savedAmounts = [...(sale.payments || [])]
           .sort((a: { paymentNumber: number }, b: { paymentNumber: number }) => a.paymentNumber - b.paymentNumber)
           .map((p: { amount: number }) => p.amount);
+        const sortedPlans = [...(sale.payments || [])].sort(
+          (a: { paymentNumber: number }, b: { paymentNumber: number }) => a.paymentNumber - b.paymentNumber
+        );
+        setOriginal({
+          paymentType: sale.paymentType || 'CASH',
+          numberOfPayments: sale.numberOfPayments || 1,
+          downPayment: sale.downPayment || 0,
+          totalPrice: sale.totalPrice || 0,
+          paid: Math.round(sortedPlans.reduce((s: number, p: { paidAmount?: number }) => s + (p.paidAmount || 0), 0) * 100) / 100,
+          firstDue: sortedPlans.length ? new Date(sortedPlans[0].dueDate) : null,
+        });
         setPaymentAmounts(
           savedAmounts.length === sale.numberOfPayments && !planError(savedAmounts, sale.totalPrice - (sale.downPayment || 0))
             ? savedAmounts
@@ -153,6 +168,19 @@ export default function EditSalePage() {
     if (servicesTotal !== null) setFormData((p) => (p.totalPrice === servicesTotal ? p : { ...p, totalPrice: servicesTotal }));
   }, [servicesTotal]);
   const profit = formData.totalPrice - netCost;
+  // ¿Se rehace el plan? (mismo criterio que la API) y lo ya abonado al plan
+  const paidSoFar = original?.paid ?? 0;
+  const planRebuilds = !!original && (
+    original.paymentType !== formData.paymentType ||
+    original.numberOfPayments !== formData.numberOfPayments ||
+    original.downPayment !== (formData.downPayment || 0) ||
+    original.totalPrice !== formData.totalPrice
+  );
+  const planChangeIssue = planRebuilds
+    ? planChangeError({ paid: paidSoFar, paymentType: formData.paymentType, financed: formData.totalPrice - (formData.downPayment || 0) })
+    : null;
+  // Sin fecha de inicio elegida, el plan nuevo sigue el calendario actual (igual que la API)
+  const planAnchor = original?.firstDue ? planStartFromFirstDue(original.firstDue, formData.paymentFrequency) : null;
   const profitPercent = netCost > 0 ? ((profit / netCost) * 100) : 0;
 
   const handleSave = async () => {
@@ -167,6 +195,10 @@ export default function EditSalePage() {
     }
     if (formData.paymentType === 'CREDIT' && formData.downPayment >= formData.totalPrice) {
       toast({ title: 'Error', description: 'El anticipo debe ser menor al precio total', variant: 'destructive' });
+      return;
+    }
+    if (planChangeIssue) {
+      toast({ title: 'Plan de pagos', description: planChangeIssue, variant: 'destructive' });
       return;
     }
     if (formData.paymentType === 'CREDIT' && paymentAmounts) {
@@ -405,6 +437,23 @@ export default function EditSalePage() {
               </Select>
             </div>
 
+            {/* Ya hay abonos: el plan nuevo los reacomoda (o no se puede guardar) */}
+            {planRebuilds && paidSoFar > 0 && (
+              <div className={cn(
+                'rounded-lg border p-3 text-xs leading-relaxed',
+                planChangeIssue
+                  ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300'
+                  : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200'
+              )}>
+                {planChangeIssue ?? (
+                  <>
+                    <p className="font-semibold">Esta venta ya tiene ${paidSoFar.toLocaleString('es-MX')} abonados al plan.</p>
+                    <p>Al guardar, el plan se rehace y ese dinero se acomoda en orden desde el pago #1: no se pierde ningún abono ni cambia lo registrado en Cobros.</p>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Credit options */}
             {formData.paymentType === 'CREDIT' && (
               <div className="space-y-4">
@@ -439,7 +488,7 @@ export default function EditSalePage() {
                     remaining={formData.totalPrice - (formData.downPayment || 0)}
                     count={formData.numberOfPayments}
                     frequency={formData.paymentFrequency}
-                    startDate={formData.paymentStartDate}
+                    startDate={formData.paymentStartDate ?? planAnchor}
                     amounts={paymentAmounts}
                     onChange={setPaymentAmounts}
                     dates={paymentDates}
