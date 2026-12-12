@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { saleTotalFromItems, salePriceToStore } from '@/lib/booking-pricing';
-import { parsePaymentAmounts, planChangeError, planStartFromFirstDue, planUpdateError, reapplyPaid, resolvePlanDates } from '@/lib/payment-plan';
+import { parsePaymentAmounts, planChangeError, planStartFromFirstDue, reapplyPaid, resolvePlanDates } from '@/lib/payment-plan';
 import { resolveAgent } from '@/lib/booking-agent';
 import { findInitialPayment, initialPaymentAmount, INITIAL_PAYMENT_REFS } from '@/lib/initial-payment';
 import { prisma } from '@/lib/prisma';
@@ -145,10 +145,27 @@ export async function PUT(
     const savedPlans = keepsPlan && (body.paymentAmounts != null || customDatesSent) && plan.amounts.length
       ? oldPlans
       : [];
-    if (savedPlans.length && body.paymentAmounts != null) {
-      const updateError = planUpdateError(savedPlans, plan.amounts);
-      if (updateError) return NextResponse.json({ error: updateError }, { status: 400 });
+    if (savedPlans.length && savedPlans.length !== plan.amounts.length) {
+      return NextResponse.json({ error: 'El plan de pagos cambió; recarga la página' }, { status: 400 });
     }
+
+    // Fechas reales de los abonos: dicen cuando quedo pagada cada cuota al reacomodar
+    const abonos = paidSum > 0
+      ? await prisma.bankTransaction.findMany({
+          where: {
+            bookingId: id,
+            type: 'INCOME',
+            status: 'ACTIVE',
+            OR: [{ reference: null }, { reference: { notIn: Object.values(INITIAL_PAYMENT_REFS) } }],
+          },
+          select: { date: true, amount: true },
+          orderBy: { date: 'asc' },
+        })
+      : [];
+    const lastPaidDate = oldPlans.reduce<Date | null>(
+      (d, p) => (p.paidDate && (!d || p.paidDate > d) ? p.paidDate : d),
+      null
+    );
 
     // Plan nuevo: cambio de tipo, numero de pagos, anticipo o total (o venta a credito sin plan)
     const newCredit = body.paymentType === 'CREDIT' && body.numberOfPayments > 0;
@@ -162,23 +179,6 @@ export async function PUT(
       });
       if (changeError) return NextResponse.json({ error: changeError }, { status: 400 });
 
-      // Fechas reales de los abonos: dicen cuando quedo pagada cada cuota del plan nuevo
-      const abonos = paidSum > 0
-        ? await prisma.bankTransaction.findMany({
-            where: {
-              bookingId: id,
-              type: 'INCOME',
-              status: 'ACTIVE',
-              OR: [{ reference: null }, { reference: { notIn: Object.values(INITIAL_PAYMENT_REFS) } }],
-            },
-            select: { date: true, amount: true },
-            orderBy: { date: 'asc' },
-          })
-        : [];
-      const lastPaidDate = oldPlans.reduce<Date | null>(
-        (d, p) => (p.paidDate && (!d || p.paidDate > d) ? p.paidDate : d),
-        null
-      );
       const applied = newCredit ? reapplyPaid(plan.amounts, paidSum, abonos, lastPaidDate ?? new Date()) : [];
       const rows = applied.map((a, i) => ({
         bookingId: id,
@@ -352,24 +352,31 @@ export async function PUT(
       );
     }
 
-    // Actualizar montos del plan existente (se conservan fechas y abonos)
-    if (savedPlans.length) {
-      await prisma.$transaction(
-        savedPlans
-          .map((p, i) => ({ p, amount: body.paymentAmounts != null ? plan.amounts[i] : p.amount }))
-          .filter(({ p, amount }) => Math.abs(p.amount - amount) > 0.001)
-          .map(({ p, amount }) => {
-            const covered = p.paidAmount >= amount - 0.01;
-            return prisma.paymentPlan.update({
-              where: { id: p.id },
-              data: {
-                amount,
-                status: covered ? 'PAID' : p.status === 'PAID' ? 'PENDING' : p.status,
-                ...(covered && !p.paidDate && { paidDate: new Date() }),
-              },
-            });
+    // Montos personalizados sobre el plan existente: se conservan las fechas y lo
+    // abonado se reacomoda en orden (sin huecos: nunca una cuota pendiente antes de
+    // una abonada, y bajar una cuota ya pagada pasa el sobrante a la siguiente)
+    if (savedPlans.length && body.paymentAmounts != null) {
+      const applied = reapplyPaid(plan.amounts, paidSum, abonos, lastPaidDate ?? new Date());
+      const updates = savedPlans
+        .map((p, i) => ({ p, amount: plan.amounts[i], a: applied[i] }))
+        .filter(({ p, amount, a }) =>
+          Math.abs(p.amount - amount) > 0.001 ||
+          Math.abs((p.paidAmount || 0) - a.paidAmount) > 0.001 ||
+          p.status !== a.status
+        )
+        .map(({ p, amount, a }) =>
+          prisma.paymentPlan.update({
+            where: { id: p.id },
+            data: {
+              amount,
+              paidAmount: a.paidAmount,
+              status: a.status,
+              // Si ya estaba pagada, conserva su fecha real
+              paidDate: a.status === 'PAID' ? (p.status === 'PAID' && p.paidDate ? p.paidDate : a.paidDate) : null,
+            },
           })
-      );
+        );
+      if (updates.length) await prisma.$transaction(updates);
     }
 
     const result = await prisma.booking.findUnique({
