@@ -17,6 +17,8 @@ export interface PresenceUser {
 interface RealtimeContextValue {
   bus: EventTarget;
   online: PresenceUser[];
+  /** userId -> ultima vez en linea (solo de quien ya se desconecto) */
+  lastSeen: Record<string, string>;
   connected: boolean;
 }
 
@@ -30,6 +32,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const busRef = useRef<EventTarget>();
   busRef.current ??= new EventTarget();
   const [online, setOnline] = useState<PresenceUser[]>([]);
+  const [lastSeen, setLastSeen] = useState<Record<string, string>>({});
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
@@ -59,7 +62,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       if (navigator.onLine) window.dispatchEvent(new Event('tf-server-suspect'));
     });
 
-    const onPresence = (e: Event) => setOnline(((e as CustomEvent).detail as { online: PresenceUser[] }).online ?? []);
+    const onPresence = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { online?: PresenceUser[]; lastSeen?: Record<string, string> };
+      setOnline(detail.online ?? []);
+      if (detail.lastSeen) setLastSeen(detail.lastSeen);
+    };
     bus.addEventListener('presence', onPresence);
 
     // Sesion: el Admin desactivo al usuario o cambio sus permisos -> reaccion inmediata
@@ -84,7 +91,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <RealtimeContext.Provider value={{ bus: busRef.current, online, connected }}>{children}</RealtimeContext.Provider>
+    <RealtimeContext.Provider value={{ bus: busRef.current, online, lastSeen, connected }}>{children}</RealtimeContext.Provider>
   );
 }
 
@@ -107,7 +114,9 @@ export function usePresence() {
   const ctx = useContext(RealtimeContext);
   const online = ctx?.online ?? [];
   const isOnline = useCallback((userId: string) => online.some((u) => u.id === userId), [online]);
-  return { online, isOnline };
+  const seen = ctx?.lastSeen;
+  const lastSeenOf = useCallback((userId: string): string | null => seen?.[userId] ?? null, [seen]);
+  return { online, isOnline, lastSeenOf };
 }
 
 export function useRealtimeConnected() {

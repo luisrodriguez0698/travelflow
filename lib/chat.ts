@@ -429,7 +429,8 @@ export async function markRead(conv: Conv, user: ChatUser) {
     create: { conversationId: conv.id, userId: user.id, lastReadAt: now },
     update: { lastReadAt: now },
   });
-  if (conv.kind === 'DIRECT') publishChat(conv, 'chat-read', { conversationId: conv.id, userId: user.id, at: now.toISOString() }, user.id);
+  // Directos: palomitas azules. Grupo: "Visto por…" (cada quien sabe hasta donde leyo cada persona)
+  if (conv.kind === 'DIRECT' || conv.kind === 'TEAM') publishChat(conv, 'chat-read', { conversationId: conv.id, userId: user.id, at: now.toISOString() }, user.id);
 }
 
 /** Mensajes por tanda: al abrir solo los mas nuevos; los anteriores al subir. */

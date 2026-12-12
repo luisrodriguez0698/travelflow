@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { chatUser, loadConversation, messageFile } from '@/lib/chat';
 import { getPlatformAdmin } from '@/lib/platform';
-import { getFileUrl } from '@/lib/s3';
+import { getDownloadUrl, getFileUrl } from '@/lib/s3';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
  * conversacion y lo manda a un enlace temporal (1 hora). Soporte NIIX solo
  * abre archivos de conversaciones de soporte.
  */
-export async function GET(_request: NextRequest, { params }: { params: { messageId: string } }) {
+export async function GET(request: NextRequest, { params }: { params: { messageId: string } }) {
   const notFound = NextResponse.json({ error: 'Archivo no encontrado' }, { status: 404 });
   const msg = await messageFile(params.messageId);
   if (!msg?.fileKey) return notFound;
@@ -32,6 +32,8 @@ export async function GET(_request: NextRequest, { params }: { params: { message
   }
   if (!allowed) return notFound;
 
-  const url = await getFileUrl(msg.fileKey);
+  // ?download=1: lo descarga con su nombre (boton "Descargar" del chat)
+  const download = new URL(request.url).searchParams.get('download') === '1';
+  const url = download ? await getDownloadUrl(msg.fileKey, msg.fileName || 'archivo') : await getFileUrl(msg.fileKey);
   return NextResponse.redirect(url, { status: 302, headers: { 'Cache-Control': 'private, max-age=300' } });
 }

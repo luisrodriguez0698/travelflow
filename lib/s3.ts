@@ -66,6 +66,23 @@ export async function getFileUrl(
   return await getSignedUrl(s3Client, command, { expiresIn: 3600 });
 }
 
+/**
+ * Enlace temporal que DESCARGA el archivo (no lo abre en el navegador), con su
+ * nombre original. El nombre se limpia para que no rompa el encabezado.
+ */
+export async function getDownloadUrl(cloud_storage_path: string, fileName: string): Promise<string> {
+  if (cloud_storage_path.startsWith("http://") || cloud_storage_path.startsWith("https://")) {
+    return cloud_storage_path;
+  }
+  const ascii = fileName.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "archivo";
+  const command = new GetObjectCommand({
+    Bucket: bucketFor(cloud_storage_path),
+    Key: cloud_storage_path,
+    ResponseContentDisposition: `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName.slice(0, 120))}`,
+  });
+  return await getSignedUrl(s3Client, command, { expiresIn: 3600 });
+}
+
 // ── Eliminar archivo ──────────────────────────────────────────────────────────
 export async function deleteFile(cloud_storage_path: string): Promise<void> {
   // No hacer nada si es URL externa

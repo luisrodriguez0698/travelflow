@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { AlarmClock, ArrowLeft, ArrowUpRight, AtSign, Bell, BellOff, BellRing, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Download, ImagePlus, ArrowUpRight, AtSign, Bell, BellOff, BellRing, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { EntityLink } from '@/components/entity-link';
 import { ImageViewer } from './image-viewer';
 import { HUMAN_TOPIC, SUPPORT_TOPICS } from '@/lib/support-bot';
@@ -72,6 +72,8 @@ interface ThreadData {
   muted: boolean;
   pushAll: boolean;
   handoff: boolean;
+  /** Grupo: userId -> hasta cuando leyo */
+  readers: Record<string, string>;
 }
 const threadCache = new Map<string, ThreadData>();
 const threadInflight = new Map<string, Promise<ThreadData | null>>();
@@ -84,6 +86,7 @@ const toThread = (d: Record<string, unknown>): ThreadData => ({
   muted: !!d.muted,
   pushAll: !!d.pushAll,
   handoff: !!d.handoff,
+  readers: Object.fromEntries(((d.readers as { userId: string; at: string }[] | undefined) ?? []).map((r) => [r.userId, r.at])),
 });
 
 /** Precarga las ultimas fotos para que aparezcan sin esperar al abrir */
@@ -183,6 +186,13 @@ const dayLabel = (iso: string) => {
   // "Jueves, 10 de diciembre" (solo la primera letra en mayuscula)
   const s = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' }).format(new Date(iso));
   return s.charAt(0).toUpperCase() + s.slice(1);
+};
+/** "últ. vez hoy a las 10:32 p.m." / "ayer a las…" / "el 10 dic" */
+const lastSeenLabel = (iso: string) => {
+  const t = chatTime(iso);
+  if (t.includes(':')) return `Últ. vez hoy a las ${hourOf(iso)}`;
+  if (t === 'ayer') return `Últ. vez ayer a las ${hourOf(iso)}`;
+  return `Últ. vez el ${t}`;
 };
 const dayOf = (iso: string) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeZone: 'America/Mexico_City' }).format(new Date(iso));
 const hourOf = (iso: string) => new Intl.DateTimeFormat('es-MX', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' }).format(new Date(iso));
@@ -324,6 +334,9 @@ function ChatImage({ src, alt }: { src: string; alt: string }) {
   );
 }
 
+/** Enlace que descarga el archivo con su nombre (no lo abre) */
+const downloadUrl = (url: string) => `${url}${url.includes('?') ? '&' : '?'}download=1`;
+
 function FileBlock({
   file,
   pending,
@@ -351,10 +364,21 @@ function FileBlock({
           e.stopPropagation();
           onOpenImage({ url: file.url, name: file.name });
         }}
-        className="mb-1 block cursor-zoom-in overflow-hidden rounded-lg"
+        className="group/img relative mb-1 block cursor-zoom-in overflow-hidden rounded-lg"
         aria-label={`Ver ${file.name}`}
       >
         <ChatImage src={file.url} alt={file.name} />
+        {/* Descargar directo (en computadora aparece al pasar el mouse; en celular siempre) */}
+        <a
+          href={downloadUrl(file.url)}
+          download={file.name}
+          onClick={(e) => e.stopPropagation()}
+          aria-label={`Descargar ${file.name}`}
+          title="Descargar"
+          className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/70 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/img:opacity-100"
+        >
+          <Download className="h-4 w-4" />
+        </a>
       </button>
     );
   }
@@ -367,11 +391,25 @@ function FileBlock({
       className={cn('mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs', light ? 'bg-white/15 hover:bg-white/25' : 'bg-muted hover:bg-muted/70')}
     >
       <FileText className="h-5 w-5 shrink-0" />
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{file.name}</span>
         <span className="opacity-75">
           {CHAT_FILE_TYPES[file.type] ?? 'Archivo'} · {fileSize(file.size)}
         </span>
+      </span>
+      <span
+        role="button"
+        tabIndex={0}
+        aria-label={`Descargar ${file.name}`}
+        title="Descargar"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          window.location.href = downloadUrl(file.url);
+        }}
+        className={cn('ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full', light ? 'bg-white/20 hover:bg-white/30' : 'bg-background hover:bg-muted')}
+      >
+        <Download className="h-4 w-4" />
       </span>
     </a>
   );
@@ -380,7 +418,7 @@ function FileBlock({
 export function ChatApp({ compact = false, initial, onClose }: { compact?: boolean; initial?: ChatSelection | null; onClose?: () => void }) {
   const { data: session } = useSession();
   const permissions = (session?.user as { permissions?: string[] } | undefined)?.permissions;
-  const { isOnline } = usePresence();
+  const { isOnline, lastSeenOf } = usePresence();
   const { lockedBy } = usePlan();
   const pathname = usePathname() || '/';
 
@@ -403,7 +441,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   // Menu del mensaje (flechita) o barra de reacciones (carita), como WhatsApp
-  const [actionsFor, setActionsFor] = useState<{ id: string; mode: 'react' | 'menu' } | null>(null);
+  const [actionsFor, setActionsFor] = useState<{ id: string; mode: 'react' | 'menu' | 'who' | 'info' } | null>(null);
+  // Abrir hacia arriba solo si abajo no cabe y arriba hay mas espacio (nunca se corta)
+  const [popUp, setPopUp] = useState(false);
   const [refOpen, setRefOpen] = useState(false);
   const [refQuery, setRefQuery] = useState('');
   // Fijados, silenciar, editar, eliminar y recordatorios
@@ -413,6 +453,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [pushAll, setPushAll] = useState(false);
   // Soporte: false = contesta Pilo (asistente); true = ya lo atiende una persona
   const [handoff, setHandoff] = useState(false);
+  // Grupo: hasta donde leyo cada persona ("Visto por…")
+  const [readers, setReaders] = useState<Record<string, string>>({});
   const [notifyMenu, setNotifyMenu] = useState(false);
   const [editing, setEditing] = useState<{ id: string; tokens: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -535,6 +577,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       setMuted(t.muted);
       setPushAll(t.pushAll);
       setHandoff(t.handoff);
+      setReaders(t.readers);
     };
     // Ya la teniamos (abierta antes o precargada): se muestra al instante
     const cached = threadCache.get(currentId);
@@ -576,6 +619,19 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey, currentId]);
 
+  useLayoutEffect(() => {
+    if (!actionsFor) return;
+    const row = document.getElementById(`msg-${actionsFor.id}`);
+    const box = scrollRef.current;
+    if (!row || !box) return;
+    const r = row.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const need = actionsFor.mode === 'react' ? 64 : 300;
+    const below = b.bottom - r.bottom;
+    const above = r.top - b.top;
+    setPopUp(below < need && above > below);
+  }, [actionsFor]);
+
   // Mensajes nuevos de otros mientras lees arriba: se cuentan en el boton de bajar
   useEffect(() => {
     const added = messages.length - lastCount.current;
@@ -610,8 +666,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       muted,
       pushAll,
       handoff,
+      readers,
     });
-  }, [convId, loadingThread, messages, hasMore, peerReadAt, pins, muted, pushAll, handoff]);
+  }, [convId, loadingThread, messages, hasMore, peerReadAt, pins, muted, pushAll, handoff, readers]);
 
   // Siempre al ultimo mensaje (salvo al cargar anteriores)
   useLayoutEffect(() => {
@@ -659,8 +716,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     setMessages((prev) => prev.map((m) => (m.id === d.messageId ? { ...m, reactions: d.reactions } : m)));
   });
 
-  useRealtimeEvent<{ conversationId: string; at: string }>('chat-read', (d) => {
-    if (d?.conversationId === convIdRef.current) setPeerReadAt(d.at);
+  useRealtimeEvent<{ conversationId: string; userId?: string; at: string }>('chat-read', (d) => {
+    if (d?.conversationId !== convIdRef.current || d.userId === me) return;
+    setPeerReadAt(d.at);
+    if (d.userId) setReaders((r) => ({ ...r, [d.userId!]: d.at }));
   });
 
   useRealtimeEvent<{ message: ChatMessageDTO }>('chat-update', (d) => {
@@ -973,11 +1032,16 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     scheduleReload();
   };
 
-  const send = async (file?: { key: string; name: string; type: string; size: number }) => {
+  /** caption: texto de la vista previa de adjuntos (no toca lo escrito en la caja normal) */
+  const send = async (file?: { key: string; name: string; type: string; size: number }, caption?: string) => {
     if (editing && !file) return saveEdit();
+    const source = caption ?? text;
     // Tarjeta: primero se avisa; al confirmar se manda con solo los ultimos 4 digitos
-    if (hasCardNumber(text)) return setCardWarn(true);
-    const typed = text.trim();
+    if (hasCardNumber(source)) {
+      if (caption !== undefined) return toast.error('Por seguridad no mandes números de tarjeta por chat');
+      return setCardWarn(true);
+    }
+    const typed = source.trim();
     const tokens = refs.map((r) => refToken(r.kind, r.id, r.label)).join(' ');
     const body = [typed, tokens].filter(Boolean).join('\n');
     if ((!body && !file) || !sel) return;
@@ -1007,7 +1071,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       },
     ]);
     const saved = { text, refs, replyTo, mentioned };
-    setText('');
+    if (caption === undefined) setText('');
     setRefs([]);
     setReplyTo(null);
     setMentioned([]);
@@ -1020,7 +1084,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     const data = res ? await res.json().catch(() => null) : null;
     if (!res?.ok) {
       setMessages((p) => p.filter((m) => m.id !== tempId));
-      setText(saved.text);
+      if (caption === undefined) setText(saved.text);
       setRefs(saved.refs);
       setReplyTo(saved.replyTo);
       setMentioned(saved.mentioned);
@@ -1035,7 +1099,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   };
 
   /** Foto o documento: se sube directo a R2 (las fotos se comprimen) y se manda con el texto escrito. */
-  const attach = async (picked: File) => {
+  const attach = async (picked: File, caption?: string) => {
     if (!CHAT_FILE_TYPES[picked.type]) return toast.error('Solo imágenes, PDF, Word o Excel');
     setUploading(true);
     try {
@@ -1061,19 +1125,83 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       if (!prep.ok) return toast.error(d?.error ?? 'No se pudo subir el archivo');
       const put = await fetch(d.uploadUrl, { method: 'PUT', headers: { 'Content-Type': type }, body: blob }).catch(() => null);
       if (!put?.ok) return toast.error('No se pudo subir el archivo. Revisa tu conexión.');
-      await send({ key: d.key, name, type, size: blob.size });
+      await send({ key: d.key, name, type, size: blob.size }, caption);
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
     }
   };
 
-  /** Varios archivos (pegados o arrastrados): se mandan uno por uno, maximo 5. */
-  const attachMany = async (files: File[]) => {
-    const list = files.filter((f) => f.size > 0).slice(0, 5);
-    if (files.length > 5) toast.info('Se mandan los primeros 5 archivos');
-    for (const f of list) await attach(f);
+  // Vista previa antes de enviar (como WhatsApp): fotos/archivos elegidos, pegados o
+  // arrastrados se revisan primero y se les puede agregar un mensaje (opcional)
+  const [staged, setStaged] = useState<{ file: File; preview: string | null }[]>([]);
+  const [stagedIdx, setStagedIdx] = useState(0);
+  const [caption, setCaption] = useState('');
+  const captionRef = useRef<HTMLTextAreaElement>(null);
+  const MAX_STAGED = 5;
+  // Al cambiar de conversacion se descarta lo pendiente (y se libera la memoria de las vistas previas)
+  const stagedRef = useRef(staged);
+  stagedRef.current = staged;
+  useEffect(() => {
+    return () => {
+      stagedRef.current.forEach((s) => s.preview && URL.revokeObjectURL(s.preview));
+      setStaged([]);
+      setCaption('');
+      setStagedIdx(0);
+    };
+  }, [selectedKey]);
+
+  const stage = (files: File[]) => {
+    const valid = files.filter((f) => f.size > 0 && CHAT_FILE_TYPES[f.type]);
+    if (valid.length < files.length) toast.error('Solo imágenes, PDF, Word o Excel');
+    if (!valid.length) return;
+    const room = MAX_STAGED - staged.length;
+    if (valid.length > room) toast.info(`Máximo ${MAX_STAGED} archivos por envío`);
+    const added = valid.slice(0, Math.max(0, room)).map((file) => ({ file, preview: isImageType(file.type) ? URL.createObjectURL(file) : null }));
+    if (!added.length) return;
+    if (staged.length === 0) {
+      // Lo que ya estaba escrito pasa a ser el mensaje del adjunto
+      setCaption(editing ? '' : text);
+      if (!editing) setText('');
+      setStagedIdx(0);
+    } else {
+      setStagedIdx(staged.length);
+    }
+    setStaged([...staged, ...added]);
+    if (fileRef.current) fileRef.current.value = '';
+    setTimeout(() => captionRef.current?.focus(), 50);
   };
+
+  const clearStaged = (restoreText: boolean) => {
+    staged.forEach((s) => s.preview && URL.revokeObjectURL(s.preview));
+    if (restoreText && caption && !text) setText(caption);
+    setStaged([]);
+    setCaption('');
+    setStagedIdx(0);
+  };
+
+  const removeStaged = (i: number) => {
+    const item = staged[i];
+    if (item?.preview) URL.revokeObjectURL(item.preview);
+    const next = staged.filter((_, k) => k !== i);
+    if (!next.length) return clearStaged(true);
+    setStaged(next);
+    setStagedIdx((k) => Math.min(k, next.length - 1));
+  };
+
+  /** Se manda cada archivo; el mensaje va con el primero */
+  const sendStaged = async () => {
+    const items = staged;
+    const text0 = caption;
+    setStaged([]);
+    setCaption('');
+    setStagedIdx(0);
+    for (let i = 0; i < items.length; i++) await attach(items[i].file, i === 0 ? text0 : '');
+    items.forEach((s) => s.preview && URL.revokeObjectURL(s.preview));
+  };
+
+  /** Varios archivos (pegados o arrastrados): primero la vista previa */
+  const attachMany = async (files: File[]) => stage(files);
 
   // Arrastrar archivos encima de la conversacion
   const [dragging, setDragging] = useState(false);
@@ -1473,8 +1601,125 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       {dragging && (
         <div className="pointer-events-none absolute inset-2 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-primary/10 text-primary backdrop-blur-sm">
           <Paperclip className="h-8 w-8" />
-          <p className="text-sm font-semibold">Suelta para enviar</p>
+          <p className="text-sm font-semibold">Suelta para adjuntar</p>
           <p className="text-xs opacity-80">Fotos, PDF, Word o Excel</p>
+        </div>
+      )}
+      {/* Vista previa del adjunto antes de enviarlo (como WhatsApp) */}
+      {staged.length > 0 && (
+        <div className="absolute inset-0 z-40 flex flex-col bg-background animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <div className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
+            <button
+              type="button"
+              onClick={() => clearStaged(true)}
+              aria-label="Cancelar"
+              className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-muted"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <p className="min-w-0 flex-1 truncate text-sm font-semibold">{staged[stagedIdx]?.file.name}</p>
+            <span className="shrink-0 text-xs text-muted-foreground">{fileSize(staged[stagedIdx]?.file.size ?? 0)}</span>
+          </div>
+          <div className="tf-chat-wallpaper flex min-h-0 flex-1 items-center justify-center p-4">
+            {staged[stagedIdx]?.preview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={staged[stagedIdx].preview ?? undefined}
+                alt={staged[stagedIdx].file.name}
+                className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
+              />
+            ) : (
+              <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl border bg-card p-6 text-center shadow-xl">
+                <FileText className="h-14 w-14 text-primary" />
+                <p className="w-full truncate text-sm font-semibold">{staged[stagedIdx]?.file.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {CHAT_FILE_TYPES[staged[stagedIdx]?.file.type ?? ''] ?? 'Archivo'} · {fileSize(staged[stagedIdx]?.file.size ?? 0)}
+                </p>
+              </div>
+            )}
+          </div>
+          <div className="shrink-0 space-y-2 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {staged.map((s, i) => (
+                <div key={s.preview ?? `${s.file.name}-${i}`} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setStagedIdx(i)}
+                    className={cn(
+                      'flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border-2 bg-muted',
+                      i === stagedIdx ? 'border-primary' : 'border-transparent opacity-70',
+                    )}
+                    aria-label={`Ver ${s.file.name}`}
+                  >
+                    {s.preview ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={s.preview} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <FileText className="h-6 w-6 text-muted-foreground" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeStaged(i)}
+                    aria-label={`Quitar ${s.file.name}`}
+                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-background shadow"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+              {staged.length < MAX_STAGED && (
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  aria-label="Agregar otro archivo"
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border-2 border-dashed text-muted-foreground hover:bg-muted"
+                >
+                  <ImagePlus className="h-5 w-5" />
+                </button>
+              )}
+            </div>
+            <div className="flex items-end gap-2">
+              <textarea
+                ref={captionRef}
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                onPaste={(e) => {
+                  const files = Array.from(e.clipboardData?.files ?? []);
+                  if (!files.length) return;
+                  e.preventDefault();
+                  stage(files);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    clearStaged(true);
+                  } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void sendStaged();
+                  }
+                }}
+                rows={1}
+                maxLength={CHAT_MAX_LENGTH}
+                placeholder="Añade un mensaje (opcional)"
+                className="max-h-32 min-h-[44px] flex-1 resize-none rounded-3xl border bg-card px-4 py-2.5 text-[15px] outline-none focus:ring-2 focus:ring-primary/30"
+              />
+              <button
+                type="button"
+                onClick={() => void sendStaged()}
+                disabled={uploading}
+                aria-label="Enviar"
+                className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition active:scale-95 disabled:opacity-60"
+              >
+                <Send className="h-5 w-5 -translate-x-px translate-y-px" />
+                {staged.length > 1 && (
+                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-white">
+                    {staged.length}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {viewer && <ImageViewer src={viewer.url} name={viewer.name} onClose={() => setViewer(null)} />}
@@ -1504,6 +1749,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                 ? `${(list?.people.length ?? 0) + 1} personas`
                 : isOnline(sel.userId)
                   ? 'En línea'
+                  : lastSeenOf(sel.userId)
+                    ? lastSeenLabel(lastSeenOf(sel.userId)!)
                   : 'Desconectado'}
           </p>
         </div>
@@ -1711,7 +1958,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           <span
             className={cn(
               // Mismo estilo que los separadores del dia
-              'mt-2 shrink-0 whitespace-nowrap rounded-lg bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm transition-opacity duration-300 md:text-[11px]',
+              'tf-day-chip mt-2 shrink-0 whitespace-nowrap transition-opacity duration-300',
               floatDay ? 'opacity-100' : 'opacity-0'
             )}
           >
@@ -1768,7 +2015,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           // Entra con animacion: el mio al enviarlo (temporal) y los que llegan de otros.
           // El mio confirmado no se vuelve a animar (solo cambia de id temporal a real)
           const animateIn = pending || (!mine && !initialIds.current.has(m.id) && i >= messages.length - 3);
-          const seen = !!peerReadAt && peerReadAt >= m.createdAt;
+          // Grupo: quienes ya lo vieron (las demas personas de la agencia)
+          const seenBy = sel.kind === 'TEAM' ? (list?.people ?? []).filter((p) => (readers[p.id] ?? '') >= m.createdAt) : [];
+          const groupSize = sel.kind === 'TEAM' ? (list?.people.length ?? 0) : 0;
+          const seen = sel.kind === 'TEAM' ? groupSize > 0 && seenBy.length >= groupSize : !!peerReadAt && peerReadAt >= m.createdAt;
           const dark = mine || m.fromSupport;
           const tone = dark ? 'text-white/70' : 'text-muted-foreground';
           const canReact = !pending && !m.deleted && sel.kind !== 'SUPPORT';
@@ -1776,7 +2026,6 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           const open = actionsFor?.id === m.id ? actionsFor.mode : null;
           const author = m.authorId ? personById.get(m.authorId) : undefined;
           // Cerca del final, los menus abren hacia arriba para no salirse
-          const nearEnd = i >= messages.length - 3 && messages.length > 3;
           const total = m.reactions.reduce((n, r) => n + r.userIds.length, 0);
           const startReply = () => {
             setReplyTo({ id: m.id, authorName: mine ? 'Tú' : m.authorName, body: chatPlainText(m.body).slice(0, 120) || `📎 ${m.file?.name ?? 'Archivo'}` });
@@ -1791,7 +2040,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
             <Fragment key={m.id}>
               {newDay && (
                 <div data-day={dayLabel(m.createdAt)} className="flex justify-center py-2">
-                  <span className="rounded-lg bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm md:text-[11px]">{dayLabel(m.createdAt)}</span>
+                  <span className="tf-day-chip">{dayLabel(m.createdAt)}</span>
                 </div>
               )}
               <div
@@ -1852,8 +2101,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                       if (!pending && !m.deleted && window.matchMedia('(hover: none)').matches) setActionsFor(open ? null : { id: m.id, mode: 'menu' });
                     }}
                     className={cn(
-                      'relative min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-[15px] leading-snug shadow-sm sm:py-1.5 sm:text-sm',
-                      mine ? 'bg-primary text-primary-foreground' : m.fromSupport ? 'bg-violet-600 text-white' : 'bg-card',
+                      'relative min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-[15px] leading-snug sm:py-1.5 sm:text-sm',
+                      mine ? 'tf-bubble-mine text-white' : m.fromSupport ? 'tf-bubble-support text-white' : 'tf-bubble-other',
                       firstOfRun && (mine ? 'rounded-tr-sm' : 'rounded-tl-sm'),
                       pending && 'opacity-70'
                     )}
@@ -1869,9 +2118,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                           e.stopPropagation();
                           void jumpTo(m.replyTo!.id);
                         }}
-                        className={cn('mb-1 block w-full rounded-lg border-l-4 px-2 py-1 text-left text-xs', dark ? 'border-white/60 bg-white/15' : 'border-primary/60 bg-muted')}
+                        className={cn('mb-1.5 block w-full rounded-lg border-l-[3px] px-2.5 py-1.5 text-left text-xs transition hover:brightness-110', dark ? 'border-sky-300 bg-black/20' : 'border-primary bg-primary/[0.07]')}
                       >
-                        <span className="block font-semibold">{m.replyTo.authorName}</span>
+                        <span className={cn('block font-semibold', dark ? 'text-sky-200' : 'text-primary')}>{m.replyTo.authorName}</span>
                         <span className="line-clamp-2 opacity-90">{m.replyTo.body}</span>
                       </button>
                     )}
@@ -1885,11 +2134,14 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                       {m.editedAt && !m.deleted && <span className="italic">Editado</span>}
                       {hourOf(m.createdAt)}
                       {/* Palomitas tipo WhatsApp: reloj enviando, gris enviado, azul visto */}
-                      {mine && sel.kind !== 'TEAM' &&
+                      {/* Grupo: ✓ nadie lo ha visto, ✓✓ gris algunos, ✓✓ azul todos */}
+                      {mine &&
                         (pending ? (
                           <Clock className="h-3 w-3" aria-label="Enviando" />
                         ) : seen ? (
                           <CheckCheck className="h-3.5 w-3.5 text-sky-300" aria-label="Visto" />
+                        ) : seenBy.length > 0 ? (
+                          <CheckCheck className="h-3.5 w-3.5" aria-label={`Visto por ${seenBy.length}`} />
                         ) : (
                           <Check className="h-3.5 w-3.5" aria-label="Enviado" />
                         ))}
@@ -1906,7 +2158,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                         }}
                         className={cn(
                           'absolute right-1 top-1 hidden rounded-full p-0.5 shadow-sm sm:block',
-                          mine ? 'bg-primary text-white/80' : m.fromSupport ? 'bg-violet-600 text-white/80' : 'bg-card text-muted-foreground',
+                          mine ? 'bg-[#1d4ed8] text-white/90' : m.fromSupport ? 'bg-violet-600 text-white/80' : 'bg-card text-muted-foreground',
                           open === 'menu' ? 'opacity-100' : 'opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100'
                         )}
                       >
@@ -1938,7 +2190,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                       data-chat-pop
                       className={cn(
                         'absolute z-30 flex items-center gap-0.5 rounded-full border bg-popover px-1.5 py-1 shadow-xl animate-in fade-in zoom-in-95',
-                        i < 2 ? 'top-full mt-1' : 'bottom-full mb-1',
+                        popUp ? 'bottom-full mb-1' : 'top-full mt-1',
                         mine ? 'right-0' : 'left-0'
                       )}
                     >
@@ -1955,15 +2207,15 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                     <div
                       data-chat-pop
                       className={cn(
-                        'absolute z-30 w-56 overflow-hidden rounded-xl border bg-popover py-1 text-sm shadow-xl animate-in fade-in zoom-in-95',
-                        nearEnd ? 'bottom-full mb-1' : 'top-full mt-1',
+                        'absolute z-30 w-[17rem] overflow-hidden rounded-xl border bg-popover py-1 text-sm shadow-xl animate-in fade-in zoom-in-95',
+                        popUp ? 'bottom-full mb-1' : 'top-full mt-1',
                         mine ? 'right-0' : 'left-0'
                       )}
                     >
                       {canReact && (
-                        <div className="flex justify-between border-b px-2 pb-1.5 pt-0.5">
+                        <div className="flex justify-between gap-0.5 overflow-x-auto border-b px-1.5 pb-1.5 pt-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                           {CHAT_REACTIONS.map((e) => (
-                            <button key={e} type="button" onClick={() => void react(m.id, e)} className="rounded-full p-1 text-lg leading-none transition hover:scale-125 hover:bg-muted">
+                            <button key={e} type="button" onClick={() => void react(m.id, e)} className="shrink-0 rounded-full p-1.5 text-xl leading-none transition hover:scale-125 hover:bg-muted active:scale-110">
                               {e}
                             </button>
                           ))}
@@ -1986,6 +2238,16 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                           <MessageCircle className="h-4 w-4 text-muted-foreground" /> Enviar mensaje a {author.name.split(' ')[0]}
                         </button>
                       )}
+                      {m.file?.url && (
+                        <a
+                          href={downloadUrl(m.file.url)}
+                          download={m.file.name}
+                          onClick={() => setActionsFor(null)}
+                          className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted"
+                        >
+                          <Download className="h-4 w-4 text-muted-foreground" /> Descargar
+                        </a>
+                      )}
                       {!!m.body && (
                         <button type="button" onClick={copy} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
                           <Copy className="h-4 w-4 text-muted-foreground" /> Copiar
@@ -2000,6 +2262,14 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                       {canReact && (
                         <button type="button" onClick={() => openReminder(m)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
                           <AlarmClock className="h-4 w-4 text-muted-foreground" /> Crear recordatorio
+                        </button>
+                      )}
+                      {mine && sel.kind === 'TEAM' && (
+                        <button type="button" onClick={() => setActionsFor({ id: m.id, mode: 'info' })} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
+                          <CheckCheck className="h-4 w-4 text-muted-foreground" /> Visto por…
+                          <span className="ml-auto text-xs text-muted-foreground">
+                            {seenBy.length}/{groupSize}
+                          </span>
                         </button>
                       )}
                       {canChange && (!!m.body || !m.file) && (
@@ -2020,26 +2290,118 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                     </div>
                   )}
 
+                  {/* Grupo: quien ya vio tu mensaje y quien falta */}
+                  {open === 'info' && (
+                    <div
+                      data-chat-pop
+                      className={cn(
+                        'absolute z-30 w-64 rounded-xl border bg-popover p-2 text-sm shadow-xl animate-in fade-in zoom-in-95',
+                        popUp ? 'bottom-full mb-1' : 'top-full mt-1',
+                        'right-0'
+                      )}
+                    >
+                      <p className="flex items-center gap-1.5 px-1.5 pb-1 text-xs font-semibold text-sky-600 dark:text-sky-400">
+                        <CheckCheck className="h-3.5 w-3.5" /> Visto por {seenBy.length}
+                      </p>
+                      <div className="max-h-64 overflow-y-auto">
+                        {seenBy.length === 0 && <p className="px-1.5 py-1 text-xs text-muted-foreground">Aún nadie</p>}
+                        {seenBy.map((p) => (
+                          <div key={p.id} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
+                            <Avatar name={p.name} src={p.avatar} seed={p.id} className="h-8 w-8 text-[10px]" />
+                            <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+                            <span className="shrink-0 text-[11px] text-muted-foreground">{chatTime(readers[p.id])}</span>
+                          </div>
+                        ))}
+                        {groupSize > seenBy.length && (
+                          <>
+                            <p className="mt-1 flex items-center gap-1.5 border-t px-1.5 pb-1 pt-2 text-xs font-semibold text-muted-foreground">
+                              <Check className="h-3.5 w-3.5" /> Falta por ver
+                            </p>
+                            {(list?.people ?? [])
+                              .filter((p) => !seenBy.includes(p))
+                              .map((p) => (
+                                <div key={p.id} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 opacity-70">
+                                  <Avatar name={p.name} src={p.avatar} seed={p.id} className="h-8 w-8 text-[10px]" />
+                                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                                </div>
+                              ))}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Reacciones: una pastilla pegada a la orilla del mensaje */}
                   {m.reactions.length > 0 && (
                     <div className={cn('absolute -bottom-3 z-10', mine ? 'right-2' : 'left-2')}>
-                      <span className="flex items-center gap-0.5 rounded-full border bg-card px-1.5 py-0.5 text-xs shadow-sm">
-                        {m.reactions.map((r) => {
-                          const who = r.userIds.map((id) => (id === me ? 'Tú' : nameById.get(id) ?? 'Alguien')).join(', ');
-                          return (
-                            <button
-                              key={r.emoji}
-                              type="button"
-                              title={who}
-                              onClick={() => canReact && void react(m.id, r.emoji)}
-                              className={cn('rounded-full leading-none', r.userIds.includes(me) && 'drop-shadow-[0_0_2px_rgba(59,130,246,0.6)]')}
-                            >
-                              {r.emoji}
-                            </button>
-                          );
-                        })}
-                        {total > 1 && <span className="pl-0.5 text-[10px] font-semibold text-muted-foreground">{total}</span>}
-                      </span>
+                      {/* Como WhatsApp: tocar las reacciones muestra quien reacciono */}
+                      <button
+                        type="button"
+                        data-chat-pop
+                        onClick={() => setActionsFor(open === 'who' ? null : { id: m.id, mode: 'who' })}
+                        aria-label="Ver quién reaccionó"
+                        className="flex items-center gap-0.5 rounded-full border bg-card px-1.5 py-0.5 text-sm leading-none shadow-sm transition hover:scale-105 active:scale-95"
+                      >
+                        {m.reactions.map((r) => (
+                          <span key={r.emoji} className={cn(r.userIds.includes(me) && 'drop-shadow-[0_0_2px_rgba(59,130,246,0.6)]')}>
+                            {r.emoji}
+                          </span>
+                        ))}
+                        {total > 1 && <span className="pl-0.5 text-[11px] font-semibold text-muted-foreground">{total}</span>}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Quien reacciono (y quitar la tuya) */}
+                  {open === 'who' && (
+                    <div
+                      data-chat-pop
+                      className={cn(
+                        'absolute z-30 w-64 rounded-xl border bg-popover p-2 text-sm shadow-xl animate-in fade-in zoom-in-95',
+                        popUp ? 'bottom-full mb-1' : 'top-full mt-4',
+                        mine ? 'right-0' : 'left-0'
+                      )}
+                    >
+                      <p className="px-1.5 pb-1.5 text-xs font-semibold text-muted-foreground">
+                        {total} {total === 1 ? 'reacción' : 'reacciones'}
+                      </p>
+                      <div className="max-h-60 overflow-y-auto">
+                        {m.reactions
+                          .flatMap((r) => r.userIds.map((uid) => ({ uid, emoji: r.emoji })))
+                          .map(({ uid, emoji }) => {
+                            const self = uid === me;
+                            const person = personById.get(uid);
+                            const name = self ? 'Tú' : person?.name ?? 'Alguien';
+                            return (
+                              <button
+                                key={`${uid}-${emoji}`}
+                                type="button"
+                                disabled={!self || !canReact}
+                                onClick={() => {
+                                  void react(m.id, emoji);
+                                  setActionsFor(null);
+                                }}
+                                className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left enabled:hover:bg-muted"
+                              >
+                                <Avatar name={name} src={person?.avatar} seed={uid} className="h-8 w-8 text-[10px]" />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate font-medium">{name}</span>
+                                  {self && canReact && <span className="block text-[11px] text-muted-foreground">Toca para quitarla</span>}
+                                </span>
+                                <span className="text-xl leading-none">{emoji}</span>
+                              </button>
+                            );
+                          })}
+                      </div>
+                      {canReact && (
+                        <button
+                          type="button"
+                          onClick={() => setActionsFor({ id: m.id, mode: 'react' })}
+                          className="mt-1 flex w-full items-center gap-2 border-t px-1.5 pt-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        >
+                          <SmilePlus className="h-4 w-4" /> Agregar reacción
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2314,10 +2676,11 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           ref={fileRef}
           type="file"
           hidden
+          multiple
           accept={Object.keys(CHAT_FILE_TYPES).join(',')}
           onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void attach(f);
+            const files = Array.from(e.target.files ?? []);
+            if (files.length) stage(files);
           }}
         />
         <button

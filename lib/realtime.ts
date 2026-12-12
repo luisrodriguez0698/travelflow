@@ -29,6 +29,8 @@ interface RealtimeState {
   connections: Map<string, Connection>; // connId -> conexion
   editing: Map<string, Map<string, PresenceUser>>; // "<tenant>:<recurso>" -> usuarios
   seq: number;
+  /** "<tenant>:<usuario>" -> cuando cerro su ultima pestaña (memoria: se reinicia con cada deploy) */
+  lastSeen?: Map<string, string>;
 }
 
 const globalForRealtime = globalThis as unknown as { __travelflowRealtime?: RealtimeState };
@@ -38,6 +40,8 @@ const state: RealtimeState =
   ({ bus: new EventEmitter(), connections: new Map(), editing: new Map(), seq: 0 } as RealtimeState);
 state.bus.setMaxListeners(0); // una suscripcion por pestaña abierta
 globalForRealtime.__travelflowRealtime = state;
+state.lastSeen ??= new Map();
+const lastSeenMap = state.lastSeen;
 
 const userChannel = (userId: string) => `user:${userId}`;
 const tenantChannel = (tenantId: string) => `tenant:${tenantId}`;
@@ -89,8 +93,16 @@ function isUserConnected(userId: string): boolean {
   return false;
 }
 
+/** Ultima vez en linea de la gente de la agencia que ya se desconecto */
+export function lastSeenOf(tenantId: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const prefix = `${tenantId}:`;
+  for (const [key, at] of lastSeenMap) if (key.startsWith(prefix)) out[key.slice(prefix.length)] = at;
+  return out;
+}
+
 function broadcastPresence(tenantId: string) {
-  publishToTenant(tenantId, 'presence', { online: onlineUsers(tenantId) });
+  publishToTenant(tenantId, 'presence', { online: onlineUsers(tenantId), lastSeen: lastSeenOf(tenantId) });
 }
 
 export function registerConnection(conn: Connection): string {
@@ -107,6 +119,7 @@ export function unregisterConnection(connId: string) {
   state.connections.delete(connId);
   if (!isUserConnected(conn.id)) {
     // Ya no tiene ninguna pestaña abierta: sale de "en linea" y de lo que editaba
+    lastSeenMap.set(`${conn.tenantId}:${conn.id}`, new Date().toISOString());
     broadcastPresence(conn.tenantId);
     for (const [key, users] of state.editing) {
       if (key.startsWith(`${conn.tenantId}:`) && users.delete(conn.id)) {

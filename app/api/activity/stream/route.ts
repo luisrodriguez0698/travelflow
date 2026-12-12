@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { getSessionUser } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
-import { subscribe, registerConnection, unregisterConnection, onlineUsers } from '@/lib/realtime';
+import { subscribe, registerConnection, unregisterConnection, onlineUsers, lastSeenOf } from '@/lib/realtime';
 
 // Server-Sent Events: UNA conexion por pestaña por la que el servidor empuja
 // todo lo que pasa en tiempo real: avisos, cambios de datos, presencia, quien
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
       });
       const connId = registerConnection({ ...me, tenantId: user.tenantId });
       // Foto inicial de quien esta conectado (incluye a este usuario)
-      sendEvent('presence', { online: onlineUsers(user.tenantId) });
+      sendEvent('presence', { online: onlineUsers(user.tenantId), lastSeen: lastSeenOf(user.tenantId) });
 
       const heartbeat = setInterval(() => send(': ping\n\n'), HEARTBEAT_MS);
 
