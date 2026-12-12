@@ -164,9 +164,10 @@ export default function SalesTowerPage() {
           </Card>
 
           {/* Radar + tablero de salidas */}
-          <div className="grid gap-6 xl:grid-cols-3">
-            <Card className="p-4 sm:p-6 xl:col-span-2">
-              <div className="mb-4 flex items-center justify-between gap-2">
+          {/* grid-cols-1 + min-w-0: en celular los nombres largos se recortan y nada se sale de la pantalla */}
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <Card className="min-w-0 p-4 sm:p-6 xl:col-span-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <h2 className="flex items-center gap-2 font-semibold">
                   <Radar className="h-4 w-4 text-primary" />
                   Radar de vuelos
@@ -175,7 +176,7 @@ export default function SalesTowerPage() {
               </div>
               <FlightRadar sales={sales} />
             </Card>
-            <div>
+            <div className="min-w-0">
               <DeparturesBoard items={upcoming} />
             </div>
           </div>

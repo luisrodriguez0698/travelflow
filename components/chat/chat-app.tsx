@@ -64,6 +64,58 @@ export const OPEN_CHAT_EVENT = 'tf:open-chat';
 /** Abre la burbuja del chat (opcional: en una conversacion). */
 export const openChat = (target?: ChatSelection) => window.dispatchEvent(new CustomEvent<ChatSelection | undefined>(OPEN_CHAT_EVENT, { detail: target }));
 
+// ─── Conversaciones en memoria: abrir una ya vista (o precargada) es instantaneo ───
+interface ThreadData {
+  messages: ChatMessageDTO[];
+  hasMore: boolean;
+  peerReadAt: string | null;
+  pins: ChatPinDTO[];
+  muted: boolean;
+  pushAll: boolean;
+  handoff: boolean;
+}
+const threadCache = new Map<string, ThreadData>();
+const threadInflight = new Map<string, Promise<ThreadData | null>>();
+
+const toThread = (d: Record<string, unknown>): ThreadData => ({
+  messages: (d.messages as ChatMessageDTO[]) ?? [],
+  hasMore: !!d.hasMore,
+  peerReadAt: (d.peerReadAt as string | null) ?? null,
+  pins: (d.pins as ChatPinDTO[]) ?? [],
+  muted: !!d.muted,
+  pushAll: !!d.pushAll,
+  handoff: !!d.handoff,
+});
+
+/** Precarga las ultimas fotos para que aparezcan sin esperar al abrir */
+function warmImages(messages: ChatMessageDTO[]) {
+  messages
+    .filter((m) => m.file?.url && isImageType(m.file.type))
+    .slice(-6)
+    .forEach((m) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = m.file!.url;
+    });
+}
+
+/** Adelanta una conversacion (sin marcarla como leida). Una sola peticion a la vez por conversacion. */
+function prefetchThread(id: string) {
+  if (threadCache.has(id) || threadInflight.has(id)) return;
+  const p = fetch(`/api/chat/${id}?peek=1`, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (!d) return null;
+      const t = toThread(d);
+      if (!threadCache.has(id)) threadCache.set(id, t);
+      warmImages(t.messages);
+      return t;
+    })
+    .catch(() => null)
+    .finally(() => threadInflight.delete(id));
+  threadInflight.set(id, p);
+}
+
 const selKey = (s: ChatSelection) => (s.kind === 'DIRECT' ? `dm:${s.userId}` : s.kind);
 const convKey = (c: ChatConversationDTO) => (c.kind === 'DIRECT' ? `dm:${c.peer?.id}` : c.kind);
 
@@ -120,7 +172,7 @@ function ConvIcon({ kind, className }: { kind: 'SUPPORT' | 'TEAM'; className?: s
         className
       )}
     >
-      {kind === 'SUPPORT' ? <Headset className="h-4 w-4" /> : <Users className="h-4 w-4" />}
+      {kind === 'SUPPORT' ? <Headset className="h-[45%] w-[45%]" /> : <Users className="h-[45%] w-[45%]" />}
     </span>
   );
 }
@@ -248,6 +300,28 @@ function MessageBody({ body, mentionNames, onDark, rich = false }: { body: strin
 const fileSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Foto (se ve en el chat) o documento (para abrir/descargar). Se abre por la ruta que revisa el acceso. */
+/** Foto del chat: espacio reservado mientras carga (nada brinca) y aparece suave */
+function ChatImage({ src, alt }: { src: string; alt: string }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (ref.current?.complete && ref.current.naturalWidth > 0) setLoaded(true);
+  }, [src]);
+  return (
+    <span className={cn('relative block overflow-hidden rounded-lg', !loaded && 'min-h-[160px] min-w-[200px] animate-pulse bg-black/10 dark:bg-white/10')}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={ref}
+        src={src}
+        alt={alt}
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        className={cn('max-h-72 max-w-full rounded-lg object-cover transition-opacity duration-300 hover:brightness-95', loaded ? 'opacity-100' : 'opacity-0')}
+      />
+    </span>
+  );
+}
+
 function FileBlock({
   file,
   pending,
@@ -278,7 +352,7 @@ function FileBlock({
         className="mb-1 block cursor-zoom-in overflow-hidden rounded-lg"
         aria-label={`Ver ${file.name}`}
       >
-        <img src={file.url} alt={file.name} loading="lazy" className="max-h-60 max-w-full rounded-lg object-cover transition hover:brightness-95" />
+        <ChatImage src={file.url} alt={file.name} />
       </button>
     );
   }
@@ -371,6 +445,12 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   convIdRef.current = convId;
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickBottom = useRef(true);
+  // Boton "bajar al ultimo" (con cuantos mensajes nuevos llegaron mientras leias arriba)
+  const [showJump, setShowJump] = useState(false);
+  const [unseen, setUnseen] = useState(0);
+  // Deslizar un mensaje a la derecha para responder (celular)
+  const swipe = useRef<{ x: number; y: number; el: HTMLElement; dx: number; lock: 'h' | 'v' | null; fired: boolean } | null>(null);
+  const lastCount = useRef(0);
   const lastTypingSent = useRef(0);
   const typingTimer = useRef<ReturnType<typeof setTimeout>>();
   const reloadTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -440,22 +520,46 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     }
     if (currentId === convIdRef.current) return; // ya cargada (p. ej. tras el primer mensaje)
     let alive = true;
-    setLoadingThread(true);
-    setMessages([]);
+    const apply = (t: ThreadData) => {
+      setConvId(currentId);
+      setHasMore(t.hasMore);
+      setPeerReadAt(t.peerReadAt);
+      setPins(t.pins);
+      setMuted(t.muted);
+      setPushAll(t.pushAll);
+      setHandoff(t.handoff);
+    };
+    // Ya la teniamos (abierta antes o precargada): se muestra al instante
+    const cached = threadCache.get(currentId);
+    if (cached) {
+      initialIds.current = new Set(cached.messages.map((x) => x.id));
+      setMessages(cached.messages);
+      apply(cached);
+      stickBottom.current = true;
+      setLoadingThread(false);
+    } else {
+      setLoadingThread(true);
+      setMessages([]);
+    }
+    // Siempre se pide la version al dia (y se marca como leida)
     fetch(`/api/chat/${currentId}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!alive || !d) return;
-        setConvId(currentId);
-        initialIds.current = new Set((d.messages as { id: string }[]).map((x) => x.id));
-        setMessages(d.messages);
-        setHasMore(d.hasMore);
-        setPeerReadAt(d.peerReadAt);
-        setPins(d.pins ?? []);
-        setMuted(!!d.muted);
-        setPushAll(!!d.pushAll);
-        setHandoff(!!d.handoff);
-        stickBottom.current = true;
+        const t = toThread(d);
+        threadCache.set(currentId, t);
+        warmImages(t.messages);
+        // Los que ya se veian no se vuelven a animar
+        initialIds.current = new Set([...initialIds.current, ...t.messages.map((x) => x.id)]);
+        if (cached) {
+          // Se conservan los "enviando" que aun no llegan y los anteriores ya cargados
+          const byId = new Set(t.messages.map((m) => m.id));
+          setMessages((prev) => sortMsgs([...prev.filter((m) => !byId.has(m.id) && (m.id.startsWith('tmp-') || m.createdAt < (t.messages[0]?.createdAt ?? ''))), ...t.messages]));
+        } else {
+          setMessages(t.messages);
+          stickBottom.current = true;
+        }
+        apply(t);
         setList((l) => l && { ...l, conversations: l.conversations.map((c) => (c.id === currentId ? { ...c, unread: 0 } : c)) });
       })
       .finally(() => alive && setLoadingThread(false));
@@ -464,6 +568,43 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey, currentId]);
+
+  // Mensajes nuevos de otros mientras lees arriba: se cuentan en el boton de bajar
+  useEffect(() => {
+    const added = messages.length - lastCount.current;
+    lastCount.current = messages.length;
+    if (added <= 0 || added > 5 || stickBottom.current) return;
+    const last = messages[messages.length - 1];
+    if (last && last.authorId !== me) setUnseen((n) => n + added);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length]);
+  useEffect(() => {
+    setShowJump(false);
+    setUnseen(0);
+    lastCount.current = 0;
+  }, [selectedKey]);
+
+  // Las primeras conversaciones de la lista se precargan en un momento libre
+  const prefetchKey = list?.conversations.slice(0, 4).map((c) => c.id).join('|') ?? '';
+  useEffect(() => {
+    if (!prefetchKey) return;
+    const t = setTimeout(() => prefetchKey.split('|').filter(Boolean).forEach((id) => prefetchThread(id)), 600);
+    return () => clearTimeout(t);
+  }, [prefetchKey]);
+
+  // La memoria sigue al dia con lo que se ve (mensajes nuevos, reacciones, fijados)
+  useEffect(() => {
+    if (!convId || loadingThread) return;
+    threadCache.set(convId, {
+      messages: messages.filter((m) => !m.id.startsWith('tmp-')).slice(-80),
+      hasMore: hasMore || messages.length > 80,
+      peerReadAt,
+      pins,
+      muted,
+      pushAll,
+      handoff,
+    });
+  }, [convId, loadingThread, messages, hasMore, peerReadAt, pins, muted, pushAll, handoff]);
 
   // Siempre al ultimo mensaje (salvo al cargar anteriores)
   useLayoutEffect(() => {
@@ -1116,19 +1257,30 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         key={convKey(c)}
         type="button"
         onClick={() => setSel(target)}
-        className={cn('flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition', active ? 'bg-primary/10' : 'hover:bg-muted')}
+        // Se adelanta al pasar el mouse / poner el dedo: al soltar ya esta cargada
+        onPointerEnter={() => c.id && prefetchThread(c.id)}
+        onTouchStart={() => c.id && prefetchThread(c.id)}
+        className={cn('flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition active:scale-[0.99]', active ? 'bg-primary/10' : 'hover:bg-muted active:bg-muted')}
       >
-        {c.kind === 'DIRECT' ? <Avatar name={c.title} src={c.peer?.avatar} online={isOnline(c.peer!.id)} /> : <ConvIcon kind={c.kind as 'SUPPORT' | 'TEAM'} />}
+        {c.kind === 'DIRECT' ? (
+          <Avatar name={c.title} src={c.peer?.avatar} online={isOnline(c.peer!.id)} className="h-12 w-12 text-sm md:h-10 md:w-10 md:text-xs" />
+        ) : (
+          <ConvIcon kind={c.kind as 'SUPPORT' | 'TEAM'} className="h-12 w-12 md:h-10 md:w-10" />
+        )}
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between gap-2">
-            <span className={cn('flex min-w-0 items-center gap-1 text-sm', c.unread ? 'font-bold' : 'font-medium')}>
+            <span className={cn('flex min-w-0 items-center gap-1 text-[15px] md:text-sm', c.unread ? 'font-bold' : 'font-semibold')}>
               <span className="truncate">{c.title}</span>
               {c.muted && <BellOff className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="Silenciada" />}
             </span>
-            {c.lastMessage && <span className="shrink-0 text-[10px] text-muted-foreground">{chatTime(c.lastMessage.createdAt)}</span>}
+            {c.lastMessage && (
+              <span className={cn('shrink-0 text-xs md:text-[10px]', c.unread && !c.muted ? 'font-semibold text-primary' : 'text-muted-foreground')}>
+                {chatTime(c.lastMessage.createdAt)}
+              </span>
+            )}
           </span>
-          <span className="flex items-center justify-between gap-2">
-            <span className={cn('truncate text-xs', c.unread ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+          <span className="mt-0.5 flex items-center justify-between gap-2">
+            <span className={cn('truncate text-sm md:text-xs', c.unread ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
               {c.lastMessage
                 ? c.lastMessage.body
                 : c.kind === 'SUPPORT'
@@ -1136,7 +1288,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                   : 'Saluda a tu equipo 👋'}
             </span>
             {c.unread > 0 && (
-              <span className={cn('shrink-0 rounded-full px-1.5 text-[10px] font-bold', c.muted ? 'bg-muted-foreground/40 text-white' : 'bg-primary text-primary-foreground')}>
+              <span className={cn('flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold md:h-4 md:min-w-4 md:text-[10px]', c.muted ? 'bg-muted-foreground/40 text-white' : 'bg-primary text-primary-foreground')}>
                 {c.unread > 99 ? '99+' : c.unread}
               </span>
             )}
@@ -1149,7 +1301,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const listView = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
-        <p className="text-base font-semibold">Chat</p>
+        <p className="text-xl font-bold tracking-tight md:text-base md:font-semibold">Chat</p>
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -1343,14 +1495,18 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       <div className="flex h-14 shrink-0 items-center gap-2.5 border-b px-3">
         {/* Volver a la lista: en la burbuja siempre; en la pagina, solo en celular */}
         {(
-          <button type="button" onClick={() => setSel(null)} aria-label="Volver" className={cn('-ml-1 rounded-lg p-1.5 hover:bg-muted', !compact && 'md:hidden')}>
-            <ArrowLeft className="h-4 w-4" />
+          <button type="button" onClick={() => setSel(null)} aria-label="Volver" className={cn('-ml-1.5 rounded-full p-2 hover:bg-muted active:bg-muted', !compact && 'md:hidden')}>
+            <ArrowLeft className="h-5 w-5 md:h-4 md:w-4" />
           </button>
         )}
-        {sel.kind === 'DIRECT' ? <Avatar name={title} src={peer?.avatar} online={isOnline(sel.userId)} /> : <ConvIcon kind={sel.kind} />}
+        {sel.kind === 'DIRECT' ? (
+          <Avatar name={title} src={peer?.avatar} online={isOnline(sel.userId)} className="h-10 w-10 md:h-9 md:w-9" />
+        ) : (
+          <ConvIcon kind={sel.kind} className="h-10 w-10 md:h-9 md:w-9" />
+        )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{title}</p>
-          <p className="truncate text-[11px] text-muted-foreground">
+          <p className="truncate text-base font-semibold leading-tight md:text-sm">{title}</p>
+          <p className="truncate text-xs text-muted-foreground md:text-[11px]">
             {sel.kind === 'SUPPORT'
               ? !handoff
                 ? '🤖 Pilo te responde al instante'
@@ -1537,7 +1693,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         ref={scrollRef}
         onScroll={(e) => {
           const el = e.currentTarget;
-          stickBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+          stickBottom.current = fromBottom < 80;
+          setShowJump(fromBottom > 320);
+          if (fromBottom < 80) setUnseen(0);
           // Como WhatsApp: al subir hasta arriba se cargan los anteriores
           if (el.scrollTop < 150 && hasMore && !loadingOlder && !loadingThread) void loadOlder();
         }}
@@ -1546,7 +1705,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           const el = scrollRef.current;
           if (el && stickBottom.current) el.scrollTop = el.scrollHeight;
         }}
-        className="min-h-0 flex-1 space-y-1 overflow-y-auto bg-muted/30 px-3 py-3"
+        className="tf-chat-wallpaper relative min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-3"
       >
         {hasMore && (
           <div className="flex justify-center pb-2">
@@ -1620,11 +1779,49 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           return (
             <Fragment key={m.id}>
               {newDay && (
-                <div className="flex justify-center py-2">
-                  <span className="rounded-full bg-card px-2.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground shadow-sm">{dayLabel(m.createdAt)}</span>
+                // Fecha flotante como WhatsApp: se queda arriba mientras recorres ese dia
+                <div className="pointer-events-none sticky top-1 z-10 flex justify-center py-2">
+                  <span className="rounded-lg bg-card/95 px-3 py-1 text-xs font-medium capitalize text-muted-foreground shadow-sm backdrop-blur md:text-[10px]">{dayLabel(m.createdAt)}</span>
                 </div>
               )}
               <div
+                onTouchStart={(e) => {
+                  if (pending || m.deleted) return;
+                  const t = e.touches[0];
+                  swipe.current = { x: t.clientX, y: t.clientY, el: e.currentTarget, dx: 0, lock: null, fired: false };
+                }}
+                onTouchMove={(e) => {
+                  const g = swipe.current;
+                  if (!g) return;
+                  const t = e.touches[0];
+                  const dx = t.clientX - g.x;
+                  const dy = t.clientY - g.y;
+                  if (!g.lock && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) g.lock = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.4 ? 'h' : 'v';
+                  if (g.lock !== 'h') return;
+                  g.dx = Math.min(72, Math.max(0, dx * 0.8));
+                  g.el.style.transition = 'none';
+                  g.el.style.transform = `translateX(${g.dx}px)`;
+                  if (g.dx >= 56 && !g.fired) {
+                    g.fired = true;
+                    navigator.vibrate?.(10);
+                  }
+                }}
+                onTouchEnd={() => {
+                  const g = swipe.current;
+                  swipe.current = null;
+                  if (!g) return;
+                  g.el.style.transition = 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
+                  g.el.style.transform = '';
+                  // Despues del rebote vuelve su transicion normal (resaltado al saltar a un mensaje)
+                  const row = g.el;
+                  setTimeout(() => (row.style.transition = ''), 320);
+                  if (g.lock === 'h' && g.dx >= 56) startReply();
+                }}
+                onTouchCancel={() => {
+                  const g = swipe.current;
+                  swipe.current = null;
+                  if (g) g.el.style.transform = '';
+                }}
                 id={`msg-${m.id}`}
                 className={cn('group flex items-start gap-1.5 rounded-xl transition-colors duration-700', animateIn && 'tf-msg-in', flashId === m.id && 'bg-amber-300/30', mine ? 'justify-end' : 'justify-start', firstOfRun && !newDay && i > 0 && 'pt-1.5', m.reactions.length > 0 && 'pb-3')}
               >
@@ -1634,14 +1831,14 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                   ) : (
                     <span className="w-7 shrink-0" />
                   ))}
-                <div className="relative min-w-0 max-w-[80%]">
+                <div className="relative min-w-0 max-w-[85%] sm:max-w-[75%]">
                   <div
                     onClick={() => {
                       // En celular (sin mouse) tocar el mensaje abre el menu
                       if (!pending && !m.deleted && window.matchMedia('(hover: none)').matches) setActionsFor(open ? null : { id: m.id, mode: 'menu' });
                     }}
                     className={cn(
-                      'relative min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-sm shadow-sm',
+                      'relative min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-[15px] leading-snug shadow-sm sm:py-1.5 sm:text-sm',
                       mine ? 'bg-primary text-primary-foreground' : m.fromSupport ? 'bg-violet-600 text-white' : 'bg-card',
                       firstOfRun && (mine ? 'rounded-tr-sm' : 'rounded-tl-sm'),
                       pending && 'opacity-70'
@@ -1669,7 +1866,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                     {sel.kind === 'SUPPORT' && isAccessRequest(m) && (
                       <AccessGrant onGranted={() => void sendQuick('✅ Listo, les di permiso de ver mi cuenta (solo lectura) por 1 hora.')} />
                     )}
-                    <span className={cn('ml-2 inline-flex translate-y-0.5 items-center gap-0.5 text-[10px]', tone)}>
+                    <span className={cn('ml-2 inline-flex translate-y-0.5 items-center gap-0.5 text-[11px] sm:text-[10px]', tone)}>
                       {m.pinnedAt && <Pin className="h-2.5 w-2.5 rotate-45" aria-label="Fijado" />}
                       {m.editedAt && !m.deleted && <span className="italic">Editado</span>}
                       {hourOf(m.createdAt)}
@@ -1836,7 +2033,39 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
             </Fragment>
           );
         })}
-        {typing && <p className="px-1 text-[11px] italic text-muted-foreground">{typing.split(' ')[0]} está escribiendo…</p>}
+        {typing && (
+          // "Escribiendo…" con puntitos animados, como WhatsApp
+          <div className="tf-msg-in flex items-center gap-2 px-1 py-1">
+            <span className="flex items-center gap-1 rounded-2xl rounded-tl-sm bg-card px-3 py-2.5 shadow-sm">
+              <span className="tf-typing-dot" />
+              <span className="tf-typing-dot [animation-delay:0.15s]" />
+              <span className="tf-typing-dot [animation-delay:0.3s]" />
+            </span>
+            <span className="text-[11px] italic text-muted-foreground">{typing.split(' ')[0]} está escribiendo…</span>
+          </div>
+        )}
+        {/* Bajar al ultimo mensaje (aparece al subir a leer) */}
+        {showJump && (
+          <div className="pointer-events-none sticky bottom-1 z-10 flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                const el = scrollRef.current;
+                el?.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+                setUnseen(0);
+              }}
+              aria-label={unseen ? `Bajar: ${unseen} mensajes nuevos` : 'Bajar al último mensaje'}
+              className="tf-msg-in pointer-events-auto relative flex h-10 w-10 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-lg transition active:scale-90"
+            >
+              <ChevronDown className="h-5 w-5" />
+              {unseen > 0 && (
+                <span className="absolute -top-1.5 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                  {unseen > 99 ? '99+' : unseen}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Parece un numero de tarjeta */}
@@ -2065,7 +2294,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           e.preventDefault();
           void send();
         }}
-        className="flex items-end gap-1.5 border-t p-2"
+        className="flex items-end gap-1.5 border-t bg-card/95 p-2 backdrop-blur"
       >
         <input
           ref={fileRef}
@@ -2082,9 +2311,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
           title="Adjuntar foto o documento"
-          className="flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted"
         >
-          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
+          {uploading ? <Loader2 className="h-5 w-5 animate-spin md:h-4 md:w-4" /> : <Paperclip className="h-5 w-5 md:h-4 md:w-4" />}
         </button>
         {sel.kind !== 'SUPPORT' && (
           <button
@@ -2094,9 +2323,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
               setRefOpen((o) => !o || refInline);
             }}
             title="Compartir una venta, cotización o cliente"
-            className={cn('flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground', refOpen && 'bg-muted text-foreground')}
+            className={cn('flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted', refOpen && 'bg-muted text-foreground')}
           >
-            <Hash className="h-4 w-4" />
+            <Hash className="h-5 w-5 md:h-4 md:w-4" />
           </button>
         )}
         {sel.kind === 'TEAM' && (
@@ -2152,16 +2381,16 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           maxLength={CHAT_MAX_LENGTH}
           placeholder={sel.kind === 'SUPPORT' ? 'Escribe tu duda…' : sel.kind === 'TEAM' ? 'Mensaje (@ persona, # venta)' : 'Mensaje (# venta)'}
           {...{ enterkeyhint: 'send' }}
-          className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none rounded-xl bg-muted px-3 py-2 text-base outline-none focus:bg-background focus:ring-2 focus:ring-ring sm:py-2.5 sm:text-sm"
-          style={{ height: Math.min(128, 40 + Math.max(0, text.split('\n').length - 1) * 20) }}
+          className="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none rounded-3xl border border-transparent bg-muted px-4 py-2.5 text-base outline-none transition-colors focus:border-primary/40 focus:bg-background sm:text-sm"
+          style={{ height: Math.min(128, 44 + Math.max(0, text.split('\n').length - 1) * 20) }}
         />
         <button
           type="submit"
           disabled={!text.trim() && refs.length === 0}
           aria-label="Enviar"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition disabled:opacity-40"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/30 transition active:scale-90 disabled:opacity-40 disabled:shadow-none"
         >
-          <Send className="h-4 w-4" />
+          <Send className="h-5 w-5 -translate-x-px translate-y-px md:h-4 md:w-4" />
         </button>
       </form>
       {text.length > CHAT_MAX_LENGTH - 200 && <p className="px-3 pb-1 text-right text-[10px] text-muted-foreground">{text.length}/{CHAT_MAX_LENGTH}</p>}

@@ -58,7 +58,7 @@ export function DeparturesBoard({ items }: { items: TowerUpcoming[] }) {
                     Pago #{u.number} · {whenLabel(u.dueDate)}
                   </span>
                 </Link>
-                <span className="text-right">
+                <span className="shrink-0 text-right">
                   <span data-flap className="block font-mono text-sm font-bold tabular-nums">
                     {money(u.pending)}
                   </span>
@@ -72,7 +72,7 @@ export function DeparturesBoard({ items }: { items: TowerUpcoming[] }) {
                     target="_blank"
                     rel="noopener noreferrer"
                     title="Recordar por WhatsApp"
-                    className="rounded-md p-1.5 text-emerald-400 opacity-70 hover:bg-white/10 hover:opacity-100"
+                    className="shrink-0 rounded-md p-1.5 text-emerald-400 opacity-70 hover:bg-white/10 hover:opacity-100"
                   >
                     <MessageCircle className="h-4 w-4" />
                   </a>

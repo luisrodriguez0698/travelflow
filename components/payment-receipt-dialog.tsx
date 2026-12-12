@@ -209,10 +209,8 @@ export function PaymentReceiptDialog({
     const pixelRatio = isTouch() ? 2 : 3;
     const opts = { pixelRatio, backgroundColor: BACKDROP, cacheBust: false, width: CARD_WIDTH, style: { transform: 'none' } };
     let dataUrl = await toPng(node, opts);
-    if (logo) {
-      dataUrl = await toPng(node, opts);
-      dataUrl = await toPng(node, opts);
-    }
+    // Pasada extra solo si hay logo (Safari lo omite en la primera)
+    if (logo) dataUrl = await toPng(node, opts);
     const blob = await (await fetch(dataUrl)).blob();
     const result = { key: prepKey, blob, dataUrl, w: node.offsetWidth, h: node.offsetHeight };
     prepared.current = result;
@@ -223,8 +221,20 @@ export function PaymentReceiptDialog({
   useEffect(() => {
     if (!open || !logoReady) return;
     prepared.current = null;
-    const t = setTimeout(() => void render().catch(() => undefined), 350);
-    return () => clearTimeout(t);
+    // Se espera a que termine de abrir (en celular la hoja sube animada) y a un
+    // momento libre del navegador: generar la imagen es pesado y causaba el "tirón"
+    let idle: number | undefined;
+    const t = setTimeout(() => {
+      const run = () => void render().catch(() => undefined);
+      const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+      if (w.requestIdleCallback) idle = w.requestIdleCallback(run, { timeout: 1500 });
+      else run();
+    }, 700);
+    return () => {
+      clearTimeout(t);
+      const w = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (idle !== undefined) w.cancelIdleCallback?.(idle);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, logoReady, prepKey]);
 
@@ -265,7 +275,37 @@ export function PaymentReceiptDialog({
   };
 
   /** Celular: menu de compartir con la imagen adjunta. Computadora: descarga la imagen y abre el chat del cliente. */
-  const sendWhatsapp = async () => {
+  /**
+   * WhatsApp. Celular con telefono del cliente: abre directo su chat con el
+   * mensaje y deja la imagen copiada para pegarla (WhatsApp no permite adjuntar
+   * desde un link). Todo pasa en el mismo toque, sin esperas: si no, el telefono
+   * bloquea abrir WhatsApp y copiar.
+   */
+  const sendWhatsapp = () => {
+    const phone = sale.client.phone;
+    if (isTouch() && phone) {
+      const ready = prepared.current?.key === prepKey ? prepared.current : null;
+      const canCopy = !!ready && !!navigator.clipboard?.write && typeof ClipboardItem !== 'undefined';
+      if (canCopy) {
+        navigator.clipboard
+          .write([new ClipboardItem({ 'image/png': ready!.blob })])
+          .catch(() =>
+            toast({ title: 'No se pudo copiar la imagen', description: 'Toca PNG para guardarla y adjúntala en el chat.', variant: 'destructive' })
+          );
+      }
+      window.open(whatsappTo(phone, message), '_blank', 'noopener,noreferrer');
+      toast(
+        canCopy
+          ? { title: 'Comprobante copiado 📋', description: 'En el chat del cliente mantén presionado donde se escribe y elige "Pegar" para enviar la imagen.' }
+          : { title: 'Se abrió el chat del cliente', description: 'Para enviar la imagen, tócala en PNG, guárdala y adjúntala en WhatsApp.' }
+      );
+      return;
+    }
+    void shareOrDownload();
+  };
+
+  /** Sin telefono (celular) o en computadora: menu de compartir o descarga + chat */
+  const shareOrDownload = async () => {
     setBusy('share');
     try {
       const { blob } = await render();
@@ -312,7 +352,8 @@ export function PaymentReceiptDialog({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        {/* Siempre a la vista, encima de la vista previa (no hay que bajar hasta el final) */}
+        <div className="sticky bottom-0 z-10 -mx-4 grid grid-cols-3 gap-2 bg-gradient-to-t from-background via-background to-background/80 px-4 pb-1 pt-3 md:static md:mx-0 md:bg-none md:p-0">
           <Button variant="outline" onClick={downloadPng} disabled={!!busy || !logoReady}>
             {busy === 'png' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
             PNG

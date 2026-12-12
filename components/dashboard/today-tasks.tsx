@@ -166,7 +166,8 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
           />
         </div>
 
-        <ul className="grid gap-2 lg:grid-cols-2">
+        {/* grid-cols-1 (= minmax(0,1fr)): un nombre largo se recorta con "…" en vez de empujar la fila fuera de la pantalla */}
+        <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {tasks.map((t, index) => {
             const k = KIND[t.kind];
             const isDone = done.has(t.id);
@@ -175,7 +176,7 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
                 key={t.id}
                 data-task
                 className={cn(
-                  'flex items-center gap-3 rounded-xl border p-2.5 transition-opacity',
+                  'flex min-w-0 items-center gap-3 rounded-xl border p-2.5 transition-opacity',
                   isDone && 'opacity-50',
                   !expanded && index >= MOBILE_LIMIT && 'hidden sm:flex'
                 )}

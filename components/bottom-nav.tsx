@@ -49,14 +49,44 @@ export function BottomNav() {
     return () => window.removeEventListener(CHAT_UNREAD_EVENT, onUnread);
   }, []);
 
-  const pill = 'tf-tab flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium';
+  // Como Instagram: al bajar (leer) la barra se hace pequeña; al subir o tocarla vuelve con un rebote
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const y = window.scrollY;
+        const delta = y - last;
+        const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 40;
+        if (y < 60 || nearBottom) setCompact(false);
+        else if (delta > 8) setCompact(true);
+        else if (delta < -8) setCompact(false);
+        if (Math.abs(delta) > 8) last = y;
+        ticking = false;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  // Al cambiar de pagina vuelve a su tamaño normal
+  useEffect(() => setCompact(false), [pathname]);
+
+  const pill = 'tf-tab flex flex-1 flex-col items-center justify-center rounded-full text-[10px] font-medium';
+  const label = cn('tf-nav-label', compact && 'tf-nav-label-hidden');
 
   return (
     <nav
-      className="lg:hidden fixed inset-x-3 z-40 rounded-full border border-border/60 bg-card/85 shadow-lg shadow-black/10 backdrop-blur-xl supports-[backdrop-filter]:bg-card/70"
+      onPointerDown={() => setCompact(false)}
+      className={cn(
+        'tf-bottom-nav lg:hidden fixed z-40 rounded-full border border-white/60 bg-card/90 backdrop-blur-2xl supports-[backdrop-filter]:bg-card/75 dark:border-white/10',
+        compact ? 'tf-bottom-nav-compact' : 'inset-x-3'
+      )}
       style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.5rem)' }}
     >
-      <div className="flex h-14 items-stretch justify-around px-1.5 py-1">
+      <div className={cn('flex items-stretch justify-around px-1.5 py-1 transition-[height] duration-300', compact ? 'h-11' : 'h-14')}>
         {items.map((item) => {
           const active = isActive(item.href);
           return (
@@ -66,7 +96,7 @@ export function BottomNav() {
               className={cn(pill, active ? 'tf-tab-active bg-primary/10 text-blue-600 dark:text-blue-400' : 'text-muted-foreground')}
             >
               <item.icon className="w-5 h-5" />
-              <span>{item.title}</span>
+              <span className={label}>{item.title}</span>
             </Link>
           );
         })}
@@ -85,12 +115,12 @@ export function BottomNav() {
                 </span>
               )}
             </span>
-            <span>Chat</span>
+            <span className={label}>Chat</span>
           </button>
         ) : (
           <button type="button" onClick={() => setMobileOpen(true)} className={cn(pill, 'text-muted-foreground')}>
             <Menu className="w-5 h-5" />
-            <span>Más</span>
+            <span className={label}>Más</span>
           </button>
         )}
       </div>

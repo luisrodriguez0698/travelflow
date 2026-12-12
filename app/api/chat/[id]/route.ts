@@ -3,15 +3,20 @@ import { chatErrorResponse, chatUser, loadConversation, markRead, messagesOf, pi
 
 export const dynamic = 'force-dynamic';
 
-/** Mensajes de una conversacion (50 por pagina; ?before=<fecha> para los anteriores). Marca como leido. */
+/**
+ * Mensajes de una conversacion (50 por pagina; ?before=<fecha> para los anteriores). Marca como leido.
+ * ?peek=1: precarga (la lista adelanta las conversaciones para abrirlas al instante): no marca como leido.
+ */
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await chatUser();
     const conv = await loadConversation(params.id, user);
-    const beforeRaw = new URL(request.url).searchParams.get('before');
+    const search = new URL(request.url).searchParams;
+    const beforeRaw = search.get('before');
+    const peek = search.get('peek') === '1';
     const before = beforeRaw ? new Date(beforeRaw) : null;
     const page = await messagesOf(conv.id, before && !Number.isNaN(before.getTime()) ? before : null);
-    if (!before) await markRead(conv, user);
+    if (!before && !peek) await markRead(conv, user);
     const peerRead =
       conv.kind === 'DIRECT'
         ? conv.members.find((m) => m.userId !== user.id)?.lastReadAt?.toISOString() ?? null
