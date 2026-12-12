@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Espera un momento antes de subir más archivos' }, { status: 429 });
     }
     const parsed = schema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'Solo imágenes, PDF, Word o Excel' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: 'Solo imágenes, PDF, Word, Excel o audio' }, { status: 400 });
     const { fileName, contentType, size } = parsed.data;
 
     const allowed = await checkUploadAllowed(user.tenantId, size);

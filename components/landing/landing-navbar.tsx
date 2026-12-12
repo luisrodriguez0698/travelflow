@@ -19,6 +19,7 @@ export function LandingNavbar({ showPricing = false }: { showPricing?: boolean }
     { label: 'Funciones', href: '#servicios' },
     { label: 'Tu cliente', href: '#tu-cliente' },
     { label: 'Avisos', href: '#avisos' },
+    { label: 'Chat', href: '#chat' },
     { label: 'Cómo funciona', href: '#como-funciona' },
     ...(showPricing ? [{ label: 'Precios', href: '#precios' }] : []),
     { label: 'Contacto', href: '#contacto' },

@@ -4,10 +4,12 @@ import { useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   BarChart3,
+  BadgeCheck,
   Bell,
   CreditCard,
   Landmark,
   Link2,
+  MessageCircle,
   ReceiptText,
   ShoppingCart,
   Ticket,
@@ -90,6 +92,21 @@ const FEATURES: Feature[] = [
     title: 'Metas y márgenes',
     description: 'Metas por agente con confeti al lograrlas y márgenes claros por venta.',
     color: 'from-lime-500 to-emerald-400',
+  },
+  {
+    icon: MessageCircle,
+    title: 'Chat del equipo',
+    description: 'Como WhatsApp, pero dentro de tu agencia: ventas vinculadas, notas de voz, fotos, reacciones y “visto por”.',
+    color: 'from-blue-600 to-fuchsia-500',
+    span: 'md:col-span-2',
+    badge: 'Nuevo',
+  },
+  {
+    icon: BadgeCheck,
+    title: 'Comprobantes al instante',
+    description: 'Cada abono genera su comprobante con tu logo en imagen o PDF, listo para mandarlo por WhatsApp.',
+    color: 'from-emerald-500 to-cyan-400',
+    span: 'lg:col-span-2',
   },
 ];
 

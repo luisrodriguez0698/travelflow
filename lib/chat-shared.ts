@@ -82,12 +82,27 @@ export const CHAT_FILE_TYPES: Record<string, string> = {
   'application/pdf': 'PDF',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel',
+  // Notas de voz (Chrome/Android graba webm u ogg; iPhone graba mp4) y audios
+  'audio/webm': 'Audio',
+  'audio/ogg': 'Audio',
+  'audio/mp4': 'Audio',
+  'audio/mpeg': 'Audio',
 };
 export const isImageType = (t: string) => t.startsWith('image/');
+export const isAudioType = (t: string) => t.startsWith('audio/');
+/** Nombre con el que se guardan las notas de voz grabadas en el chat */
+export const VOICE_NOTE_NAME = 'Nota de voz';
+/** Mensaje reenviado: se marca en "path" (pantalla de origen), sin cambiar la base de datos */
+export const CHAT_FORWARDED_PATH = '/#reenviado';
+export const CHAT_MAX_FORWARD = 5;
 
 /** Texto corto para un adjunto sin mensaje (lista de chats, avisos, citas) */
-export const fileLabel = (name?: string | null) =>
-  name && /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(name) ? '📷 Foto' : `📎 ${name || 'Archivo'}`;
+export const fileLabel = (name?: string | null) => {
+  if (name?.startsWith(VOICE_NOTE_NAME)) return '🎤 Nota de voz';
+  if (name && /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(name)) return '📷 Foto';
+  if (name && /\.(webm|ogg|m4a|mp3)$/i.test(name)) return `🎵 ${name}`;
+  return `📎 ${name || 'Archivo'}`;
+};
 
 /** Venta, cotizacion, cliente... dentro del texto: [[sale:<id>|Fatima Torres · AB12CD34]] */
 export type ChatRefKind = 'sale' | 'quote' | 'client' | 'supplier' | 'lead';

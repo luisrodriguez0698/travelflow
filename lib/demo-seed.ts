@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prismaBase as db } from './prisma';
+import { CHAT_FORWARDED_PATH, directKey, refToken } from './chat-shared';
 
 // Agencia de demostracion: datos ficticios con fechas relativas a hoy, para que el
 // boton "Ver demo" muestre el sistema vivo (cobros vencidos, viajes proximos...).
@@ -8,6 +9,12 @@ import { prismaBase as db } from './prisma';
 // Los correos usan example.com (dominio reservado): nunca se le manda nada a nadie.
 
 export const DEMO_USER_EMAIL = 'demo@travelflow.app';
+/** Compañeros de ejemplo (para que el chat del equipo se vea vivo). Nunca inician sesión. */
+const DEMO_TEAM = [
+  { email: 'luis.demo@example.com', name: 'Luis Mendoza' },
+  { email: 'sofia.demo@example.com', name: 'Sofía Reyes' },
+  { email: 'marco.demo@example.com', name: 'Marco Ibarra' },
+];
 const DAY = 86_400_000;
 
 function at(days: number, hour = 12): Date {
@@ -41,7 +48,7 @@ export async function resetDemoTenant(): Promise<{ tenantId: string }> {
     ]);
   }
   // Por si quedo un usuario demo suelto
-  await db.user.deleteMany({ where: { email: DEMO_USER_EMAIL } });
+  await db.user.deleteMany({ where: { email: { in: [DEMO_USER_EMAIL, ...DEMO_TEAM.map((m) => m.email)] } } });
 
   const tenant = await db.tenant.create({
     data: {
@@ -121,6 +128,7 @@ export async function resetDemoTenant(): Promise<{ tenantId: string }> {
   ];
 
   let folio = 1001;
+  const saleRefs: { id: string; label: string }[] = [];
   for (const s of sales) {
     const client = clients[s.client];
     const credit = s.type === 'CREDIT';
@@ -151,6 +159,7 @@ export async function resetDemoTenant(): Promise<{ tenantId: string }> {
         createdBy: by,
       },
     });
+    saleRefs.push({ id: booking.id, label: `${client.fullName.split(' ').slice(0, 2).join(' ')} · ${booking.reservationNumber}` });
     await db.bookingPassenger.createMany({
       data: [
         { bookingId: booking.id, name: client.fullName, type: 'ADULT', isHolder: true },
@@ -259,10 +268,88 @@ export async function resetDemoTenant(): Promise<{ tenantId: string }> {
   await money(bank.id, 'EXPENSE', 3000, 'Publicidad en Facebook', at(-12), { category: 'PUBLICIDAD' });
   await money(cash.id, 'EXPENSE', 480, 'Papelería', at(-7), { category: 'PAPELERIA' });
 
+  await seedDemoChat(tenantId, by, saleRefs);
+
   // Saldos finales de las cuentas
   for (const [id, value] of Object.entries(balance)) {
     await db.bankAccount.update({ where: { id }, data: { currentBalance: Math.round(value * 100) / 100 } });
   }
 
   return { tenantId };
+}
+
+/**
+ * Chat del equipo de la demo: grupo "Toda la agencia" y un directo, con ventas
+ * vinculadas, respuestas, reacciones, un mensaje reenviado y uno fijado.
+ */
+async function seedDemoChat(tenantId: string, anaId: string, sales: { id: string; label: string }[]) {
+  const team = [];
+  for (const m of DEMO_TEAM) {
+    team.push(
+      await db.user.create({
+        data: { email: m.email, name: m.name, tenantId, role: 'USER', password: await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10) },
+      }),
+    );
+  }
+  const [luis, sofia, marco] = team;
+  const names: Record<string, string> = { [anaId]: 'Ana (demo)', [luis.id]: luis.name ?? 'Luis', [sofia.id]: sofia.name ?? 'Sofía', [marco.id]: marco.name ?? 'Marco' };
+  const ref = (i: number) => (sales[i] ? refToken('sale', sales[i].id, sales[i].label) : '');
+  const minutesAgo = (min: number) => new Date(Date.now() - min * 60_000);
+
+  type Msg = { by: string; body: string; min: number; reply?: number; react?: [string, string[]][]; fwd?: boolean; pin?: boolean; mention?: string[] };
+  const post = async (conversationId: string, list: Msg[]) => {
+    const ids: string[] = [];
+    for (const m of list) {
+      const created = await db.chatMessage.create({
+        data: {
+          conversationId,
+          authorId: m.by,
+          authorName: names[m.by],
+          body: m.body,
+          path: m.fwd ? CHAT_FORWARDED_PATH : '/dashboard',
+          replyToId: m.reply === undefined ? null : ids[m.reply],
+          mentions: m.mention ?? [],
+          createdAt: minutesAgo(m.min),
+          pinnedAt: m.pin ? minutesAgo(m.min - 1) : null,
+          pinnedBy: m.pin ? anaId : null,
+        },
+      });
+      ids.push(created.id);
+      for (const [emoji, users] of m.react ?? []) {
+        await db.chatReaction.createMany({ data: users.map((userId) => ({ messageId: created.id, userId, emoji })) });
+      }
+    }
+    return ids;
+  };
+
+  // Toda la agencia
+  const group = await db.chatConversation.create({ data: { tenantId, kind: 'TEAM', key: 'team', lastMessageAt: minutesAgo(3) } });
+  await post(group.id, [
+    { by: anaId, body: '¡Buenos días equipo! ☀️ Hoy cerramos la semana: revisen sus cobros pendientes en "Qué hago hoy".', min: 190, pin: true, react: [['👍', [luis.id, sofia.id, marco.id]]] },
+    { by: luis.id, body: `Ya quedó el abono de esta venta 🙌\n${ref(0)}`, min: 150, react: [['🎉', [anaId, sofia.id]], ['❤️', [marco.id]]] },
+    { by: sofia.id, body: `¿Alguien sabe si ya confirmaron el hotel de esta reservación?\n${ref(2)}`, min: 120 },
+    { by: marco.id, body: 'Sí, ayer llegó la confirmación del proveedor. Ya está cargada en la venta ✅', min: 112, reply: 2, react: [['🙏', [sofia.id]]] },
+    { by: anaId, body: 'Les paso lo que mandó el mayorista sobre las tarifas de verano:\nSuben 8% a partir del 1.º del próximo mes. Cotizaciones de esta semana todavía con la tarifa actual.', min: 60, fwd: true, react: [['😮', [luis.id, marco.id]]] },
+    { by: luis.id, body: `@${names[sofia.id]} te dejo este cliente para que le des seguimiento, viaja pronto ✈️\n${ref(1)}`, min: 25, mention: [sofia.id] },
+    { by: sofia.id, body: '¡Va! Le escribo en un rato 😊', min: 20, reply: 5 },
+    { by: marco.id, body: '¿Comemos juntos hoy para revisar metas? 🌮', min: 3, react: [['😂', [luis.id]], ['✅', [anaId, sofia.id]]] },
+  ]);
+  const all = [anaId, luis.id, sofia.id, marco.id];
+  await db.chatMember.createMany({
+    data: all.map((userId) => ({ conversationId: group.id, userId, lastReadAt: userId === anaId ? minutesAgo(30) : minutesAgo(userId === marco.id ? 2 : 10) })),
+  });
+
+  // Directo con Sofía
+  const dm = await db.chatConversation.create({ data: { tenantId, kind: 'DIRECT', key: directKey(anaId, sofia.id), lastMessageAt: minutesAgo(40) } });
+  await post(dm.id, [
+    { by: sofia.id, body: 'Ana, ¿me ayudas con un descuento para esta cotización? El cliente pide 5% 🙏', min: 55 },
+    { by: anaId, body: `Dale 3% y le regalas el traslado al aeropuerto 😉\n${ref(5)}`, min: 50, react: [['❤️', [sofia.id]]] },
+    { by: sofia.id, body: '¡Aceptó! Ya lo convierto a venta 🎉', min: 40, reply: 1, react: [['🎉', [anaId]]] },
+  ]);
+  await db.chatMember.createMany({
+    data: [
+      { conversationId: dm.id, userId: anaId, lastReadAt: minutesAgo(45) },
+      { conversationId: dm.id, userId: sofia.id, lastReadAt: minutesAgo(39) },
+    ],
+  });
 }

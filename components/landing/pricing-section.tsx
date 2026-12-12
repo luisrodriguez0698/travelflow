@@ -31,8 +31,9 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
   if (plans.length === 0) return null;
 
   return (
-    <section id="precios" className="relative py-24">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <section id="precios" className="relative overflow-hidden py-24">
+      <div aria-hidden className="pointer-events-none absolute left-1/2 top-24 h-96 w-[42rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-blue-400/15 via-indigo-400/15 to-fuchsia-400/15 blur-3xl" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-100px' }} transition={{ duration: 0.5 }} className="text-center">
           <h2 className="text-3xl font-bold text-gray-900 dark:text-white sm:text-4xl">Planes para tu agencia</h2>
           <p className="mx-auto mt-3 max-w-2xl text-gray-600 dark:text-gray-400">Elige el que va con tu forma de trabajar. Puedes cambiarlo cuando quieras.</p>
@@ -64,8 +65,9 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-60px' }}
                 transition={{ duration: 0.5, delay: i * 0.08 }}
+                whileHover={{ y: -6 }}
                 className={cn(
-                  'relative flex flex-col rounded-2xl border bg-white p-7 shadow-sm dark:bg-gray-900',
+                  'relative flex flex-col rounded-2xl border bg-white p-7 shadow-sm transition-shadow hover:shadow-xl dark:bg-gray-900',
                   p.highlighted
                     ? 'border-transparent bg-gradient-to-b from-blue-600 to-indigo-700 text-white shadow-2xl shadow-blue-500/30 lg:scale-105 dark:from-blue-600 dark:to-indigo-700'
                     : 'border-gray-200 dark:border-gray-800'
@@ -93,7 +95,14 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
                   {planPoints(p).map((f) => (
                     <li key={f} className="flex items-start gap-2">
                       <Check className={cn('mt-0.5 h-4 w-4 shrink-0', p.highlighted ? 'text-amber-300' : 'text-blue-600')} />
-                      <span className={p.highlighted ? 'text-white' : 'text-gray-700 dark:text-gray-300'}>{f}</span>
+                      <span className={p.highlighted ? 'text-white' : 'text-gray-700 dark:text-gray-300'}>
+                        {f}
+                        {/chat/i.test(f) && (
+                          <span className={cn('ml-1.5 inline-flex rounded-full px-1.5 py-px align-middle text-[10px] font-bold', p.highlighted ? 'bg-white/20 text-white' : 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300')}>
+                            Nuevo
+                          </span>
+                        )}
+                      </span>
                     </li>
                   ))}
                 </ul>

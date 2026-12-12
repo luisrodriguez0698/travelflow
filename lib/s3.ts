@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
@@ -84,6 +85,12 @@ export async function getDownloadUrl(cloud_storage_path: string, fileName: strin
 }
 
 // ── Eliminar archivo ──────────────────────────────────────────────────────────
+/** Copia un archivo dentro del almacenamiento (p. ej. al reenviar un adjunto del chat). */
+export async function copyFile(fromKey: string, toKey: string): Promise<void> {
+  const source = `${bucketFor(fromKey)}/${fromKey.split("/").map(encodeURIComponent).join("/")}`;
+  await s3Client.send(new CopyObjectCommand({ Bucket: bucketFor(toKey), Key: toKey, CopySource: source }));
+}
+
 export async function deleteFile(cloud_storage_path: string): Promise<void> {
   // No hacer nada si es URL externa
   if (

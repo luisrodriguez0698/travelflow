@@ -6,6 +6,7 @@ import { MarqueeStrip } from './marquee-strip';
 import { FeaturesSection } from './features-section';
 import { ShowcaseSection } from './showcase-section';
 import { NotificationsSection } from './notifications-section';
+import { ChatSection } from './chat-section';
 import { StatsSection } from './stats-section';
 import { HowItWorksSection } from './how-it-works-section';
 import { TestimonialsSection } from './testimonials-section';
@@ -25,6 +26,7 @@ export function LandingPage({ plans = [], hasDemo = false }: { plans?: PublicPla
       <FeaturesSection />
       <ShowcaseSection />
       <NotificationsSection />
+      <ChatSection />
       <StatsSection />
       <HowItWorksSection />
       <TestimonialsSection />

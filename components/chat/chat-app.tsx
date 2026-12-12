@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { AlarmClock, ArrowLeft, Download, ImagePlus, ArrowUpRight, AtSign, Bell, BellOff, BellRing, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { AlarmClock, ArrowLeft, AlertCircle, Download, Forward, ImagePlus, Mic, Pause, Play, ArrowUpRight, AtSign, Bell, BellOff, BellRing, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { EntityLink } from '@/components/entity-link';
 import { ImageViewer } from './image-viewer';
 import { HUMAN_TOPIC, SUPPORT_TOPICS } from '@/lib/support-bot';
@@ -39,6 +39,10 @@ import {
   type ChatConversationDTO,
   type ChatMessageDTO,
   fileLabel,
+  isAudioType,
+  CHAT_FORWARDED_PATH,
+  CHAT_MAX_FORWARD,
+  VOICE_NOTE_NAME,
 } from '@/lib/chat-shared';
 
 // Chat: Soporte NIIX (todas las agencias) + "Toda la agencia" y directos (plan con chat).
@@ -366,6 +370,112 @@ function ChatImage({ src, alt }: { src: string; alt: string }) {
   );
 }
 
+const fmtDur = (sec: number) => {
+  const t = Math.max(0, Math.floor(sec));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/** Nota de voz / audio: reproducir, avanzar y velocidad (1×, 1.5×, 2×) como WhatsApp */
+function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice: boolean }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const fixing = useRef(false);
+  const [playing, setPlaying] = useState(false);
+  const [dur, setDur] = useState(0);
+  const [t, setT] = useState(0);
+  const [rate, setRate] = useState(1);
+  const [broken, setBroken] = useState(false);
+  // Chrome graba webm sin duracion: se adelanta al final para que el navegador la calcule
+  const readDuration = () => {
+    const a = ref.current;
+    if (!a || fixing.current) return;
+    if (Number.isFinite(a.duration) && a.duration > 0) return setDur(a.duration);
+    fixing.current = true;
+    a.currentTime = 1e7;
+  };
+  const onTime = () => {
+    const a = ref.current;
+    if (!a) return;
+    if (fixing.current) {
+      fixing.current = false;
+      if (Number.isFinite(a.duration)) setDur(a.duration);
+      a.currentTime = 0;
+      return;
+    }
+    setT(a.currentTime);
+  };
+  const toggle = () => {
+    const a = ref.current;
+    if (!a) return;
+    if (a.paused) {
+      // Solo suena una a la vez
+      document.querySelectorAll('audio').forEach((o) => o !== a && o.pause());
+      void a.play().catch(() => setBroken(true));
+    } else a.pause();
+  };
+  const cycle = () => {
+    const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;
+    setRate(next);
+    if (ref.current) ref.current.playbackRate = next;
+  };
+  return (
+    // No abre el menu del mensaje ni activa "deslizar para responder"
+    <span className="mb-1 flex w-60 max-w-full items-center gap-2.5 py-1 sm:w-64" onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+      <audio
+        ref={ref}
+        src={src}
+        preload="metadata"
+        onLoadedMetadata={readDuration}
+        onDurationChange={readDuration}
+        onTimeUpdate={onTime}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => {
+          setPlaying(false);
+          setT(0);
+        }}
+        onError={() => setBroken(true)}
+        className="hidden"
+      />
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={playing ? 'Pausar' : 'Reproducir'}
+        className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm transition active:scale-90', light ? 'bg-white text-blue-700' : 'bg-primary text-primary-foreground')}
+      >
+        {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
+      </button>
+      <span className="min-w-0 flex-1">
+        <input
+          type="range"
+          min={0}
+          max={dur || 1}
+          step={0.01}
+          value={Math.min(t, dur || 1)}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            if (ref.current) ref.current.currentTime = v;
+            setT(v);
+          }}
+          aria-label="Avanzar audio"
+          className={cn('block h-1.5 w-full cursor-pointer', light ? 'accent-white' : 'accent-primary')}
+        />
+        <span className={cn('mt-1 flex items-center justify-between text-[11px]', light ? 'text-white/80' : 'text-muted-foreground')}>
+          <span className="tabular-nums">{broken ? 'No se pudo reproducir' : fmtDur(playing || t > 0 ? t : dur)}</span>
+          {voice && <Mic className="h-3 w-3" aria-label="Nota de voz" />}
+        </span>
+      </span>
+      <button
+        type="button"
+        onClick={cycle}
+        aria-label="Velocidad"
+        className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums', light ? 'bg-white/20' : 'bg-muted')}
+      >
+        {rate}×
+      </button>
+    </span>
+  );
+}
+
 /** Enlace que descarga el archivo con su nombre (no lo abre) */
 const downloadUrl = (url: string) => `${url}${url.includes('?') ? '&' : '?'}download=1`;
 
@@ -380,6 +490,19 @@ function FileBlock({
   light: boolean;
   onOpenImage: (file: { url: string; name: string }) => void;
 }) {
+  if (isAudioType(file.type)) {
+    if (pending || !file.url) {
+      return (
+        <span className="mb-1 flex w-60 max-w-full items-center gap-2.5 py-1">
+          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', light ? 'bg-white/20' : 'bg-muted')}>
+            <Loader2 className="h-4 w-4 animate-spin" />
+          </span>
+          <span className="text-xs opacity-80">Enviando {file.name.startsWith(VOICE_NOTE_NAME) ? 'nota de voz' : 'audio'}…</span>
+        </span>
+      );
+    }
+    return <VoicePlayer src={file.url} light={light} voice={file.name.startsWith(VOICE_NOTE_NAME)} />;
+  }
   if (pending && file.url.startsWith('blob:') && isImageType(file.type)) {
     return (
       <span className="relative mb-1 block overflow-hidden rounded-lg">
@@ -745,7 +868,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       setMessages((prev) => {
         if (prev.some((m) => m.id === message.id)) return prev;
         // Mi propio mensaje (de esta pestaña): reemplaza al que estaba "enviando"
-        const pending = message.authorId === me ? prev.find((m) => m.id.startsWith('tmp-') && m.body === message.body) : undefined;
+        const pending = message.authorId === me ? prev.find((m) => m.id.startsWith('tmp-') && m.body === message.body && !!m.file === !!message.file && !retryFns.current.has(m.id)) : undefined;
         return sortMsgs([...prev.filter((m) => m !== pending), message]);
       });
       if (message.authorId !== me) {
@@ -1077,25 +1200,88 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     scheduleReload();
   };
 
-  /** caption: texto de la vista previa de adjuntos (no toca lo escrito en la caja normal) */
-  const send = async (file?: { key: string; name: string; type: string; size: number }, caption?: string, existingTemp?: string) => {
+  // ─── Mensajes que no salieron (sin señal): se quedan con "!" para reintentar ───
+  const [failed, setFailed] = useState<Record<string, true>>({});
+  const retryFns = useRef(new Map<string, { retry: () => void; discard?: () => void }>());
+  const markFailed = (tempId: string, retry: () => void, discard?: () => void) => {
+    retryFns.current.set(tempId, { retry, discard });
+    setFailed((f) => ({ ...f, [tempId]: true }));
+  };
+  const clearFailed = (tempId: string) => {
+    setFailed((f) => {
+      if (!f[tempId]) return f;
+      const next = { ...f };
+      delete next[tempId];
+      return next;
+    });
+  };
+  const retryMessage = (tempId: string) => {
+    const fn = retryFns.current.get(tempId);
+    retryFns.current.delete(tempId);
+    clearFailed(tempId);
+    fn?.retry();
+  };
+  const discardMessage = (tempId: string) => {
+    const fn = retryFns.current.get(tempId);
+    retryFns.current.delete(tempId);
+    clearFailed(tempId);
+    fn?.discard?.();
+    setMessages((p) => p.filter((m) => m.id !== tempId));
+  };
+
+  type SendPayload = { body: string; path: string; replyToId?: string; mentions: string[]; file?: { key: string; name: string; type: string; size: number } };
+  /** Manda al servidor. Sin conexion (o servidor caido) el mensaje queda para reintentar. */
+  const deliver = async (tempId: string, payload: SendPayload, target: ChatSelection, onReject?: (error: string) => void) => {
+    const cid = convIdRef.current;
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cid ? { conversationId: cid, ...payload } : { target, ...payload }),
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => null) : null;
+    if (!res?.ok) {
+      const retryable = !res || res.status >= 500 || res.status === 429;
+      if (retryable) {
+        markFailed(tempId, () => void deliver(tempId, payload, target, onReject));
+        return toast.error('No se envió. Toca el ⚠ para reintentar.');
+      }
+      setMessages((p) => p.filter((m) => m.id !== tempId));
+      onReject?.(data?.error);
+      return toast.error(data?.error ?? 'No se pudo enviar.');
+    }
+    if (!convIdRef.current) {
+      convIdRef.current = data.conversationId;
+      setConvId(data.conversationId);
+    }
+    setMessages((p) => sortMsgs([...p.filter((m) => m.id !== tempId && m.id !== data.message.id), data.message]));
+    scheduleReload();
+  };
+
+  /**
+   * caption: texto de la vista previa de adjuntos (no toca lo escrito en la caja normal).
+   * extras=false: sin respuesta, referencias ni menciones (2.º archivo en adelante de un envio).
+   */
+  const send = async (file?: { key: string; name: string; type: string; size: number }, caption?: string, existingTemp?: string, extras = true) => {
     if (editing && !file) return saveEdit();
     const source = caption ?? text;
     // Tarjeta: primero se avisa; al confirmar se manda con solo los ultimos 4 digitos
     if (hasCardNumber(source)) {
+      if (existingTemp) setMessages((p) => p.filter((m) => m.id !== existingTemp));
       if (caption !== undefined) return toast.error('Por seguridad no mandes números de tarjeta por chat');
       return setCardWarn(true);
     }
     const typed = source.trim();
-    const tokens = refs.map((r) => refToken(r.kind, r.id, r.label)).join(' ');
+    const useRefs = extras ? refs : [];
+    const reply = extras ? replyTo : null;
+    const tokens = useRefs.map((r) => refToken(r.kind, r.id, r.label)).join(' ');
     const body = [typed, tokens].filter(Boolean).join('\n');
     if ((!body && !file) || !sel) return;
     if (body.length > CHAT_MAX_LENGTH) return toast.error(`Máximo ${CHAT_MAX_LENGTH} letras por mensaje`);
     // Solo cuentan las menciones que siguen en el texto
-    const mentions = mentioned.filter((p) => typed.includes(`@${p.name}`)).map((p) => p.id);
+    const mentions = extras ? mentioned.filter((p) => typed.includes(`@${p.name}`)).map((p) => p.id) : [];
     const tempId = existingTemp ?? `tmp-${Date.now()}`;
     stickBottom.current = true;
-    if (existingTemp) setMessages((p) => p.map((m) => (m.id === existingTemp ? { ...m, body, replyTo, mentions } : m)));
+    if (existingTemp) setMessages((p) => p.map((m) => (m.id === existingTemp ? { ...m, body, replyTo: reply, mentions } : m)));
     else setMessages((p) => [
       ...p,
       {
@@ -1107,7 +1293,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         body,
         path: pathname,
         createdAt: new Date().toISOString(),
-        replyTo,
+        replyTo: reply,
         mentions,
         file: file ? { name: file.name, type: file.type, size: file.size, url: '' } : null,
         reactions: [],
@@ -1118,61 +1304,60 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     ]);
     const saved = { text, refs, replyTo, mentioned };
     if (caption === undefined) setText('');
-    setRefs([]);
-    setReplyTo(null);
-    setMentioned([]);
-    const payload = { body, path: pathname, replyToId: replyTo?.id, mentions, file };
-    const res = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(convId ? { conversationId: convId, ...payload } : { target: sel, ...payload }),
-    }).catch(() => null);
-    const data = res ? await res.json().catch(() => null) : null;
-    if (!res?.ok) {
-      setMessages((p) => p.filter((m) => m.id !== tempId));
+    if (extras) {
+      setRefs([]);
+      setReplyTo(null);
+      setMentioned([]);
+    }
+    const payload: SendPayload = { body, path: pathname, replyToId: reply?.id, mentions, ...(file && { file }) };
+    // Si el servidor lo rechaza (no es falta de señal), lo escrito regresa a la caja
+    await deliver(tempId, payload, sel, () => {
       if (caption === undefined) setText(saved.text);
+      if (!extras) return;
       setRefs(saved.refs);
       setReplyTo(saved.replyTo);
       setMentioned(saved.mentioned);
-      return toast.error(data?.error ?? 'No se pudo enviar. Revisa tu conexión.');
-    }
-    if (!convIdRef.current) {
-      convIdRef.current = data.conversationId;
-      setConvId(data.conversationId);
-    }
-    setMessages((p) => sortMsgs([...p.filter((m) => m.id !== tempId && m.id !== data.message.id), data.message]));
-    scheduleReload();
+    });
   };
 
-  /** Foto o documento: se sube directo a R2 (las fotos se comprimen) y se manda con el texto escrito. */
-  const attach = async (picked: File, caption?: string, localUrl?: string | null) => {
-    if (!CHAT_FILE_TYPES[picked.type]) return toast.error('Solo imágenes, PDF, Word o Excel');
-    if (!sel) return;
+  /**
+   * Foto, documento o nota de voz: se sube directo a R2 (las fotos se comprimen).
+   * Se ve en el chat al instante; sin señal queda con "⚠" para reintentar.
+   * Regresa 'retry' si quedo pendiente (su vista previa local se sigue usando).
+   */
+  const attach = async (picked: File, caption?: string, localUrl?: string | null, opts: { extras?: boolean; reuseTemp?: string } = {}): Promise<'sent' | 'retry' | 'error'> => {
+    if (!CHAT_FILE_TYPES[picked.type]) {
+      toast.error('Solo imágenes, PDF, Word, Excel o audio');
+      return 'error';
+    }
+    if (!sel) return 'error';
+    const extras = opts.extras ?? true;
     setUploading(true);
-    // Se ve en el chat al instante (como WhatsApp) mientras se sube
-    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const tempId = opts.reuseTemp ?? `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     stickBottom.current = true;
-    setMessages((p) => [
-      ...p,
-      {
-        id: tempId,
-        conversationId: convId ?? '',
-        authorId: me,
-        authorName: 'Tú',
-        fromSupport: false,
-        body: (caption ?? '').trim(),
-        path: pathname,
-        createdAt: new Date().toISOString(),
-        replyTo: caption ? replyTo : null,
-        mentions: [],
-        file: { name: picked.name, type: picked.type, size: picked.size, url: localUrl ?? '' },
-        reactions: [],
-        editedAt: null,
-        deleted: false,
-        pinnedAt: null,
-      },
-    ]);
-    let sent = false;
+    if (!opts.reuseTemp) {
+      setMessages((p) => [
+        ...p,
+        {
+          id: tempId,
+          conversationId: convId ?? '',
+          authorId: me,
+          authorName: 'Tú',
+          fromSupport: false,
+          body: (caption ?? '').trim(),
+          path: pathname,
+          createdAt: new Date().toISOString(),
+          replyTo: extras ? replyTo : null,
+          mentions: [],
+          file: { name: picked.name, type: picked.type, size: picked.size, url: localUrl ?? '' },
+          reactions: [],
+          editedAt: null,
+          deleted: false,
+          pinnedAt: null,
+        },
+      ]);
+    }
+    let outcome: 'sent' | 'retry' | 'error' = 'error';
     try {
       let blob: Blob = picked;
       let type = picked.type;
@@ -1191,15 +1376,34 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fileName: name, contentType: type, size: blob.size }),
-      });
+      }).catch(() => null);
+      if (!prep || prep.status >= 500) {
+        outcome = 'retry';
+        return outcome;
+      }
       const d = await prep.json().catch(() => null);
-      if (!prep.ok) return toast.error(d?.error ?? 'No se pudo subir el archivo');
+      if (!prep.ok) {
+        toast.error(d?.error ?? 'No se pudo subir el archivo');
+        return 'error';
+      }
       const put = await fetch(d.uploadUrl, { method: 'PUT', headers: { 'Content-Type': type }, body: blob }).catch(() => null);
-      if (!put?.ok) return toast.error('No se pudo subir el archivo. Revisa tu conexión.');
-      sent = true;
-      await send({ key: d.key, name, type, size: blob.size }, caption, tempId);
+      if (!put?.ok) {
+        outcome = 'retry';
+        return outcome;
+      }
+      outcome = 'sent';
+      await send({ key: d.key, name, type, size: blob.size }, caption ?? '', tempId, extras);
+      return outcome;
     } finally {
-      if (!sent) setMessages((p) => p.filter((m) => m.id !== tempId));
+      if (outcome === 'error') setMessages((p) => p.filter((m) => m.id !== tempId));
+      if (outcome === 'retry') {
+        toast.error('No se pudo subir. Toca el ⚠ para reintentar.');
+        markFailed(
+          tempId,
+          () => void attach(picked, caption, localUrl, { extras: false, reuseTemp: tempId }),
+          () => localUrl && URL.revokeObjectURL(localUrl)
+        );
+      }
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
     }
@@ -1293,13 +1497,123 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     setStaged([]);
     setCaption('');
     setStagedIdx(0);
-    for (let i = 0; i < items.length; i++) await attach(items[i].file, i === 0 ? text0 : '', items[i].preview);
+    const done: (string | null)[] = [];
+    for (let i = 0; i < items.length; i++) {
+      // La respuesta, referencias y menciones van solo con el primero
+      const r = await attach(items[i].file, i === 0 ? text0 : '', items[i].preview, { extras: i === 0 });
+      // Pendiente de reintento: su vista previa se libera al reintentar o descartar
+      if (r !== 'retry') done.push(items[i].preview);
+    }
     // La foto del servidor tarda un momento en cargar: se libera la local despues
-    setTimeout(() => items.forEach((s) => s.preview && URL.revokeObjectURL(s.preview)), 30_000);
+    setTimeout(() => done.forEach((p) => p && URL.revokeObjectURL(p)), 30_000);
   };
 
   /** Varios archivos (pegados o arrastrados): primero la vista previa */
   const attachMany = async (files: File[]) => stage(files);
+
+  // ─── Reenviar a otros chats del equipo ───
+  const [forwardMsg, setForwardMsg] = useState<ChatMessageDTO | null>(null);
+  const [fwdSel, setFwdSel] = useState<string[]>([]);
+  const [fwdQ, setFwdQ] = useState('');
+  const [fwdBusy, setFwdBusy] = useState(false);
+  const toggleFwd = (key: string) => {
+    if (fwdSel.includes(key)) return setFwdSel(fwdSel.filter((k) => k !== key));
+    if (fwdSel.length >= CHAT_MAX_FORWARD) return toast.info(`Máximo ${CHAT_MAX_FORWARD} chats a la vez`);
+    setFwdSel([...fwdSel, key]);
+  };
+  const doForward = async () => {
+    if (!forwardMsg || fwdSel.length === 0 || fwdBusy) return;
+    setFwdBusy(true);
+    const targets = fwdSel.map((k) => (k === 'team' ? { kind: 'TEAM' as const } : { kind: 'DIRECT' as const, userId: k }));
+    const res = await fetch('/api/chat/forward', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messageId: forwardMsg.id, targets }),
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => null) : null;
+    setFwdBusy(false);
+    if (!res?.ok) return toast.error(data?.error ?? 'No se pudo reenviar. Revisa tu conexión.');
+    toast.success(fwdSel.length > 1 ? `Reenviado a ${fwdSel.length} chats` : 'Mensaje reenviado');
+    setForwardMsg(null);
+    setFwdSel([]);
+    scheduleReload();
+  };
+
+  // ─── Notas de voz: tocar el micrófono, hablar y enviar (o cancelar) ───
+  const MAX_VOICE_MS = 5 * 60_000;
+  const [rec, setRec] = useState<{ start: number } | null>(null);
+  const [recNow, setRecNow] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recCancel = useRef(false);
+  const stopRec = (cancel: boolean) => {
+    recCancel.current = cancel;
+    const r = recorderRef.current;
+    if (r && r.state !== 'inactive') r.stop();
+  };
+  const startRec = async () => {
+    if (rec || recorderRef.current) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast.error('Este navegador no permite grabar audio');
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch {
+      return toast.error('Permite el uso del micrófono para grabar notas de voz');
+    }
+    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    let mr: MediaRecorder;
+    try {
+      mr = new MediaRecorder(stream, { ...(mime && { mimeType: mime }), audioBitsPerSecond: 32_000 });
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      return toast.error('No se pudo iniciar la grabación');
+    }
+    const chunks: Blob[] = [];
+    const started = Date.now();
+    recCancel.current = false;
+    mr.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      recorderRef.current = null;
+      setRec(null);
+      if (recCancel.current) return;
+      if (Date.now() - started < 800) return toast.info('Muy corta: graba un poco más');
+      const type = (mr.mimeType || mime || 'audio/webm').split(';')[0];
+      if (!CHAT_FILE_TYPES[type]) return toast.error('Formato de audio no compatible');
+      const ext = type === 'audio/mp4' ? 'm4a' : type === 'audio/ogg' ? 'ogg' : 'webm';
+      const file = new File([new Blob(chunks, { type })], `${VOICE_NOTE_NAME}.${ext}`, { type });
+      void attach(file, '', null);
+    };
+    recorderRef.current = mr;
+    mr.start(250);
+    navigator.vibrate?.(15);
+    setRec({ start: started });
+    setRecNow(started);
+  };
+  // Contador y limite de 5 minutos
+  useEffect(() => {
+    if (!rec) return;
+    const id = setInterval(() => {
+      const now = Date.now();
+      setRecNow(now);
+      if (now - rec.start >= MAX_VOICE_MS) {
+        toast.info('Máximo 5 minutos por nota de voz');
+        stopRec(false);
+      }
+    }, 250);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rec]);
+  // Al cambiar de chat o salir, la grabacion se descarta
+  useEffect(
+    () => () => {
+      recCancel.current = true;
+      const r = recorderRef.current;
+      if (r && r.state !== 'inactive') r.stop();
+    },
+    [selectedKey]
+  );
 
   // Arrastrar archivos encima de la conversacion
   const [dragging, setDragging] = useState(false);
@@ -1706,6 +2020,71 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           <Paperclip className="h-8 w-8" />
           <p className="text-sm font-semibold">Suelta para adjuntar</p>
           <p className="text-xs opacity-80">Fotos, PDF, Word o Excel</p>
+        </div>
+      )}
+      {forwardMsg && list && (
+        <div className="absolute inset-0 z-50 flex items-end justify-center bg-black/40 animate-in fade-in sm:items-center sm:p-4" onClick={() => !fwdBusy && setForwardMsg(null)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[85%] w-full flex-col overflow-hidden rounded-t-2xl bg-background shadow-2xl animate-in slide-in-from-bottom-4 sm:max-w-sm sm:rounded-2xl"
+          >
+            <div className="flex items-center gap-2 border-b px-3 py-2.5">
+              <Forward className="h-4 w-4 text-primary" />
+              <p className="flex-1 text-sm font-semibold">Reenviar a…</p>
+              <button type="button" onClick={() => setForwardMsg(null)} aria-label="Cerrar" className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-muted">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="border-b px-3 py-2">
+              <p className="line-clamp-2 rounded-lg border-l-[3px] border-primary bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
+                {forwardMsg.file && <span className="font-medium">{fileLabel(forwardMsg.file.name)} </span>}
+                {chatPlainText(forwardMsg.body)}
+              </p>
+              <input
+                value={fwdQ}
+                onChange={(e) => setFwdQ(e.target.value)}
+                placeholder="Buscar persona…"
+                className="mt-2 h-9 w-full rounded-full border bg-muted/50 px-3 text-sm outline-none focus:border-primary/40 focus:bg-background"
+              />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto py-1">
+              {[
+                ...(list.teamEnabled && !fwdQ.trim() ? [{ key: 'team', name: 'Toda la agencia', avatar: null as string | null, team: true }] : []),
+                ...list.people
+                  .filter((p) => p.id !== me && p.name.toLowerCase().includes(fwdQ.trim().toLowerCase()))
+                  .map((p) => ({ key: p.id, name: p.name, avatar: p.avatar, team: false })),
+              ].map((o) => {
+                const on = fwdSel.includes(o.key);
+                return (
+                  <button
+                    key={o.key}
+                    type="button"
+                    onClick={() => toggleFwd(o.key)}
+                    className={cn('flex w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-muted', on && 'bg-primary/5')}
+                  >
+                    {o.team ? <ConvIcon kind="TEAM" className="h-10 w-10" /> : <Avatar name={o.name} src={o.avatar} className="h-10 w-10 text-xs" />}
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{o.name}</span>
+                    <span className={cn('flex h-5 w-5 items-center justify-center rounded-full border-2', on ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40')}>
+                      {on && <Check className="h-3 w-3" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                {fwdSel.length === 0 ? 'Elige hasta 5 chats' : `${fwdSel.length} seleccionado${fwdSel.length > 1 ? 's' : ''}`}
+              </p>
+              <button
+                type="button"
+                onClick={() => void doForward()}
+                disabled={fwdSel.length === 0 || fwdBusy}
+                className="flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/30 transition active:scale-95 disabled:opacity-40 disabled:shadow-none"
+              >
+                {fwdBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Enviar
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {/* Vista previa del adjunto antes de enviarlo (como WhatsApp) */}
@@ -2213,6 +2592,11 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                     {showName && (
                       <span className={cn('block text-xs font-semibold', m.fromSupport ? 'text-white/90' : toneOf(m.authorId ?? m.authorName).text)}>{m.authorName}</span>
                     )}
+                    {m.path === CHAT_FORWARDED_PATH && !m.deleted && (
+                      <span className={cn('mb-0.5 flex items-center gap-1 text-[11px] italic', tone)}>
+                        <Forward className="h-3 w-3" /> Reenviado
+                      </span>
+                    )}
                     {m.deleted && <span className="italic opacity-75">🚫 {mine ? 'Eliminaste este mensaje' : 'Se eliminó este mensaje'}</span>}
                     {m.replyTo && (
                       <button
@@ -2229,6 +2613,32 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                     )}
                     {m.file && <FileBlock file={m.file} pending={pending} light={dark} onOpenImage={setViewer} />}
                     <MessageBody body={m.body} mentionNames={m.mentions.map((id) => nameById.get(id)).filter((n): n is string => !!n)} onDark={dark} rich={m.fromSupport} />
+                    {failed[m.id] && (
+                      <span className="mt-1 flex items-center gap-2 rounded-lg bg-red-600/90 px-2 py-1 text-xs font-medium text-white">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" /> No se envió
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            retryMessage(m.id);
+                          }}
+                          className="ml-auto rounded-md bg-white/20 px-2 py-0.5 font-semibold hover:bg-white/30"
+                        >
+                          Reintentar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            discardMessage(m.id);
+                          }}
+                          aria-label="Descartar mensaje"
+                          className="rounded-md p-0.5 hover:bg-white/20"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    )}
                     {sel.kind === 'SUPPORT' && isAccessRequest(m) && (
                       <AccessGrant onGranted={() => void sendQuick('✅ Listo, les di permiso de ver mi cuenta (solo lectura) por 1 hora.')} />
                     )}
@@ -2239,7 +2649,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                       {/* Palomitas tipo WhatsApp: reloj enviando, gris enviado, azul visto */}
                       {/* Grupo: ✓ nadie lo ha visto, ✓✓ gris algunos, ✓✓ azul todos */}
                       {mine &&
-                        (pending ? (
+                        (failed[m.id] ? (
+                          <AlertCircle className="h-3.5 w-3.5 text-red-200" aria-label="No enviado" />
+                        ) : pending ? (
                           <Clock className="h-3 w-3" aria-label="Enviando" />
                         ) : seen ? (
                           <CheckCheck className="h-3.5 w-3.5 text-sky-300" aria-label="Visto" />
@@ -2327,6 +2739,20 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                       {canReact && (
                         <button type="button" onClick={startReply} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted">
                           <Reply className="h-4 w-4 text-muted-foreground" /> Responder
+                        </button>
+                      )}
+                      {canReact && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionsFor(null);
+                            setFwdSel([]);
+                            setFwdQ('');
+                            setForwardMsg(m);
+                          }}
+                          className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted"
+                        >
+                          <Forward className="h-4 w-4 text-muted-foreground" /> Reenviar
                         </button>
                       )}
                       {inGroup && author && (
@@ -2773,8 +3199,31 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           e.preventDefault();
           void send();
         }}
-        className="flex items-end gap-1.5 border-t bg-card/95 p-2 backdrop-blur"
+        className="relative flex items-end gap-1.5 border-t bg-card/95 p-2 backdrop-blur"
       >
+        {rec && (
+          <div className="absolute inset-0 z-10 flex items-center gap-2 bg-card px-2 animate-in fade-in slide-in-from-right-4 duration-200">
+            <button
+              type="button"
+              onClick={() => stopRec(true)}
+              aria-label="Cancelar grabación"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+            >
+              <Trash2 className="h-5 w-5" />
+            </button>
+            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" />
+            <span className="shrink-0 font-mono text-sm tabular-nums">{fmtDur((recNow - rec.start) / 1000)}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Grabando nota de voz…</span>
+            <button
+              type="button"
+              onClick={() => stopRec(false)}
+              aria-label="Enviar nota de voz"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/30 transition active:scale-90"
+            >
+              <Send className="h-5 w-5 -translate-x-px translate-y-px" />
+            </button>
+          </div>
+        )}
         <input
           ref={fileRef}
           type="file"
@@ -2864,6 +3313,18 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           className="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none rounded-3xl border border-transparent bg-muted px-4 py-2.5 text-base outline-none transition-colors focus:border-primary/40 focus:bg-background sm:text-sm"
           style={{ height: Math.min(128, 44 + Math.max(0, text.split('\n').length - 1) * 20) }}
         />
+        {!text.trim() && refs.length === 0 && !editing ? (
+          <button
+            type="button"
+            onClick={() => void startRec()}
+            disabled={uploading}
+            aria-label="Grabar nota de voz"
+            title="Grabar nota de voz"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/30 transition active:scale-90 disabled:opacity-60"
+          >
+            <Mic className="h-5 w-5 md:h-4 md:w-4" />
+          </button>
+        ) : (
         <button
           type="submit"
           disabled={!text.trim() && refs.length === 0}
@@ -2872,6 +3333,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         >
           <Send className="h-5 w-5 -translate-x-px translate-y-px md:h-4 md:w-4" />
         </button>
+        )}
       </form>
       {text.length > CHAT_MAX_LENGTH - 200 && <p className="px-3 pb-1 text-right text-[10px] text-muted-foreground">{text.length}/{CHAT_MAX_LENGTH}</p>}
     </div>
