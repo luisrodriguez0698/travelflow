@@ -1707,11 +1707,11 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         className="tf-chat-wallpaper relative min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-3"
       >
         {/* Fecha flotante: un solo elemento pegado arriba (alto 0: no mueve nada) */}
-        <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-center">
+        <div className="pointer-events-none sticky top-0 z-10 flex h-0 items-start justify-center overflow-visible">
           <span
             className={cn(
               // Mismo estilo que los separadores del dia
-              'mt-2 rounded-lg bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm transition-opacity duration-300 md:text-[11px]',
+              'mt-2 shrink-0 whitespace-nowrap rounded-lg bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm transition-opacity duration-300 md:text-[11px]',
               floatDay ? 'opacity-100' : 'opacity-0'
             )}
           >
