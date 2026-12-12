@@ -451,6 +451,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   // Fecha flotante (una sola, como WhatsApp): el dia que estas viendo; se oculta al dejar de mover
   const [floatDay, setFloatDay] = useState<string | null>(null);
   const floatTimer = useRef<ReturnType<typeof setTimeout>>();
+  // Ultimo texto mostrado: se conserva mientras se desvanece (si no, queda una pastilla vacia)
+  const floatLabel = useRef('');
+  if (floatDay) floatLabel.current = floatDay;
   const [unseen, setUnseen] = useState(0);
   // Deslizar un mensaje a la derecha para responder (celular)
   const swipe = useRef<{ x: number; y: number; el: HTMLElement; dx: number; lock: 'h' | 'v' | null; fired: boolean } | null>(null);
@@ -1681,10 +1684,12 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           stickBottom.current = fromBottom < 80;
           setShowJump(fromBottom > 320);
           // El ultimo separador de dia que ya paso por arriba = el dia que se ve
+          // Solo aparece cuando su separador ya salio por arriba: nunca se encima con el
           let day: string | null = null;
           const top = el.getBoundingClientRect().top;
           for (const d of el.querySelectorAll<HTMLElement>('[data-day]')) {
-            if (d.getBoundingClientRect().top - top <= 8) day = d.dataset.day ?? null;
+            const rect = d.getBoundingClientRect();
+            if (rect.top - top <= 8) day = rect.bottom - top < 0 ? d.dataset.day ?? null : null;
             else break;
           }
           setFloatDay(day);
@@ -1705,11 +1710,12 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-center">
           <span
             className={cn(
-              'mt-1 rounded-lg bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-md backdrop-blur transition-opacity duration-300 md:text-[11px]',
+              // Mismo estilo que los separadores del dia
+              'mt-2 rounded-lg bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm transition-opacity duration-300 md:text-[11px]',
               floatDay ? 'opacity-100' : 'opacity-0'
             )}
           >
-            {floatDay ?? ''}
+            {floatLabel.current}
           </span>
         </div>
         {hasMore && (
@@ -1827,7 +1833,11 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
                   if (g) g.el.style.transform = '';
                 }}
                 id={`msg-${m.id}`}
-                className={cn('group flex items-start gap-1.5 rounded-xl transition-colors duration-700', animateIn && 'tf-msg-in', flashId === m.id && 'bg-amber-300/30', mine ? 'justify-end' : 'justify-start', firstOfRun && !newDay && i > 0 && 'pt-1.5', m.reactions.length > 0 && 'pb-3')}
+                className={cn(
+                  'group flex items-start gap-1.5 rounded-xl transition-[background-color,box-shadow] duration-700',
+                  animateIn && 'tf-msg-in',
+                  // Resaltado al saltar a un mensaje: el borde amarillo crece parejo por los 4 lados (sin mover nada)
+                  flashId === m.id && 'bg-amber-300/30 shadow-[0_0_0_6px_rgba(252,211,77,0.3)]', mine ? 'justify-end' : 'justify-start', firstOfRun && !newDay && i > 0 && 'pt-1.5', m.reactions.length > 0 && 'pb-3')}
               >
                 {inGroup &&
                   (firstOfRun ? (
