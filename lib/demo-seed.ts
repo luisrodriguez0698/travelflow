@@ -175,7 +175,7 @@ export async function resetDemoTenant(): Promise<{ tenantId: string }> {
             paymentNumber: i + 1,
             dueDate: at(p.days),
             amount: each,
-            status: p.paid ? 'PAID' : p.days < 0 ? 'OVERDUE' : 'PENDING',
+            status: p.paid ? 'PAID' : 'PENDING', // vencido = pendiente con fecha pasada (asi lo lee todo el sistema)
             paidAmount: p.paid ? each : 0,
             paidDate: p.paid ? at(p.days) : null,
           },

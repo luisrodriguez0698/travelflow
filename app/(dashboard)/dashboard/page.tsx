@@ -9,7 +9,7 @@ import { DashboardGreeting } from '@/components/dashboard/greeting';
 import { PlanReminder } from '@/components/billing/plan-reminder';
 import { CockpitGauges, type CockpitData } from '@/components/dashboard/cockpit-gauges';
 import { getDashboardInsights } from '@/lib/dashboard-insights';
-import { getMonthCashFlow, getNetProfit, getRecontacts, getTodayTasks, type MessageContext } from '@/lib/dashboard-today';
+import { getMonthCashFlow, getNetProfit, getRecontacts, getTodayTasks, startOfTodayMx, type MessageContext } from '@/lib/dashboard-today';
 import { getTemplateBodies } from '@/lib/follow-ups';
 import { tenantPublicBase } from '@/lib/custom-domain';
 import { headers } from 'next/headers';
@@ -53,8 +53,12 @@ export default async function DashboardPage() {
 
   // Get current month metrics
   const now = new Date();
-  const nextWeek = new Date();
-  nextWeek.setDate(nextWeek.getDate() + 7);
+  // Mismas reglas que la Torre de control: vencido = antes de hoy (hora de Mexico);
+  // proximos = de hoy a 7 dias completos. Solo ventas (no cotizaciones) y sin canceladas.
+  const todayStart = startOfTodayMx(now);
+  const nextWeek = new Date(todayStart.getTime() + 8 * 86_400_000);
+  const saleScope = { ...access.bookingScope, type: 'SALE', status: { not: 'CANCELLED' } };
+  const unpaid = { in: ['PENDING', 'OVERDUE'] };
 
   // Run all queries in parallel for faster load
   // 24 meses: los 12 de la grafica + los 12 anteriores para comparar contra el año pasado
@@ -62,7 +66,7 @@ export default async function DashboardPage() {
   // Un dia de margen antes del primer mes por la diferencia de zona horaria
   const chartFrom = new Date(Date.UTC(months[0].start.getUTCFullYear(), months[0].start.getUTCMonth(), 1) - 86_400_000);
 
-  const [chartSales, activeClients, upcomingPayments, overduePayments, recentSales] =
+  const [chartSales, departingSoon, upcomingPayments, overduePayments, recentSales] =
     await Promise.all([
       // Ventas de los ultimos 12 meses (grafica + tarjetas del mes)
       prisma.booking.findMany({
@@ -75,19 +79,19 @@ export default async function DashboardPage() {
         select: { saleDate: true, totalPrice: true, netCost: true },
       }),
 
-      // Active clients
-      prisma.client.count({
-        where: access.clientScope,
+      // Viajan en los proximos 7 dias (para revisar que todo este listo)
+      prisma.booking.count({
+        where: { ...saleScope, departureDate: { gte: todayStart, lt: nextWeek } },
       }),
 
       // Upcoming payments (next 7 days)
       prisma.paymentPlan.findMany({
         where: {
-          booking: access.bookingScope,
-          status: 'PENDING',
+          booking: saleScope,
+          status: unpaid,
           dueDate: {
-            gte: now,
-            lte: nextWeek,
+            gte: todayStart,
+            lt: nextWeek,
           },
         },
         include: {
@@ -105,10 +109,10 @@ export default async function DashboardPage() {
       // Overdue payments
       prisma.paymentPlan.findMany({
         where: {
-          booking: access.bookingScope,
-          status: 'PENDING',
+          booking: saleScope,
+          status: unpaid,
           dueDate: {
-            lt: now,
+            lt: todayStart,
           },
         },
         include: {
@@ -243,12 +247,26 @@ export default async function DashboardPage() {
     collectedThisMonth: collected,
   };
 
+  // Lo que falta por cobrar de cada pago (un abono parcial ya cuenta)
+  const owed = (list: { amount: number; paidAmount: number | null; bookingId: string }[]) => {
+    const open = list.filter((p) => p.amount - (p.paidAmount || 0) > 0.01);
+    return {
+      amount: Math.round(open.reduce((t, p) => t + p.amount - (p.paidAmount || 0), 0) * 100) / 100,
+      clients: new Set(open.map((p) => p.bookingId)).size,
+      count: open.length,
+    };
+  };
+  const upcomingOwed = owed(upcomingPayments);
+  const overdueOwed = owed(overduePayments);
   const metrics = {
     monthlySales: currentMonth.sales,
     salesCount: currentMonth.count,
-    activeClients,
-    upcomingPaymentsCount: upcomingPayments.length,
-    overduePaymentsCount: overduePayments.length,
+    departingSoon,
+    upcomingAmount: upcomingOwed.amount,
+    upcomingCount: upcomingOwed.count,
+    upcomingClients: upcomingOwed.clients,
+    overdueAmount: overdueOwed.amount,
+    overdueClients: overdueOwed.clients,
     prevMonthlySales: prevPeriod.reduce((t, s) => t + s.totalPrice, 0),
     prevSalesCount: prevPeriod.length,
     prevLabel,
@@ -256,23 +274,28 @@ export default async function DashboardPage() {
 
   // Con un solo agente (o "solo lo mio") el ranking no aporta: se muestra el ritmo del mes
   const soloAgent = !insights.agents || insights.agents.length <= 1;
+  // Tu tablero: cada quien muestra, oculta y ordena (lo repetido viene oculto de inicio)
   const sections: DashboardSection[] = [
+    { id: 'cabina', label: 'Cabina de vuelo', full: true, tour: 'dash-cockpit', node: <CockpitGauges data={cockpit} /> },
+    ...(netProfit ? [{ id: 'utilidad', label: 'Utilidad neta del mes', full: true, tour: 'dash-net', node: <NetProfitCard data={netProfit} /> }] : []),
+    { id: 'grafica', label: 'Ventas por mes', full: true, tour: 'dash-chart', node: <SalesChart data={chartData} /> },
     { id: 'cobranza', label: 'Cobranza que viene', wide: true, node: <CollectionForecast weeks={insights.forecast} /> },
     soloAgent
       ? { id: 'ritmo', label: 'Tu ritmo del mes', node: <MonthPace weeks={insights.pace} agentName={insights.agents?.[0]?.name ?? firstName ?? undefined} /> }
       : { id: 'ritmo', label: 'Ranking de agentes', node: <AgentRanking agents={insights.agents!} /> },
     ...(cashFlow ? [{ id: 'flujo', label: 'Flujo de bancos del mes', node: <MonthCashFlowCard flow={cashFlow} /> }] : []),
-    ...(recontacts ? [{ id: 'recontactar', label: 'Para recontactar', node: <RecontactCard people={recontacts} /> }] : []),
-    { id: 'destinos', label: 'Destinos y hoteles top', node: <TopDestinations destinations={insights.destinations} hotels={insights.hotels} /> },
+    ...(recontacts?.length ? [{ id: 'recontactar', label: 'Para recontactar', node: <RecontactCard people={recontacts} /> }] : []),
+    { id: 'destinos', label: 'Destinos y hoteles top', defaultHidden: true, node: <TopDestinations destinations={insights.destinations} hotels={insights.hotels} /> },
     { id: 'embudo', label: 'Embudo de cotizaciones', node: <QuoteFunnelCard funnel={insights.funnel} /> },
-    { id: 'mezcla', label: 'Contado vs crédito', node: <PaymentMixCard mix={insights.mix} /> },
+    { id: 'mezcla', label: 'Contado vs crédito', defaultHidden: true, node: <PaymentMixCard mix={insights.mix} /> },
     {
       id: 'alertas',
       label: 'Alertas de cobranza',
       tour: 'dash-activity',
+      defaultHidden: true,
       node: <PaymentAlerts upcomingPayments={upcomingPayments} overduePayments={overduePayments} />,
     },
-    { id: 'recientes', label: 'Ventas recientes', node: <RecentSales sales={recentSales} /> },
+    { id: 'recientes', label: 'Ventas recientes', defaultHidden: true, node: <RecentSales sales={recentSales} /> },
   ];
 
   return (
@@ -312,21 +335,7 @@ export default async function DashboardPage() {
         <MetricsCards metrics={metrics} />
       </div>
 
-      <div data-tour="dash-cockpit">
-        <CockpitGauges data={cockpit} />
-      </div>
-
-      {netProfit && (
-        <div data-tour="dash-net">
-          <NetProfitCard data={netProfit} />
-        </div>
-      )}
-
-      <div data-tour="dash-chart">
-        <SalesChart data={chartData} />
-      </div>
-
-      {/* Analitica: cada persona puede ocultar y ordenar estas secciones */}
+      {/* Tu tablero: cabina, utilidad, grafica y analitica; cada persona elige que ver y en que orden */}
       <DashboardSections sections={sections} />
     </div>
   );

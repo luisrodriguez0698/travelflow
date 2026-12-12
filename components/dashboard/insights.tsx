@@ -191,7 +191,7 @@ export function AgentRanking({ agents }: { agents: AgentRank[] }) {
   const max = Math.max(1, ...agents.map((a) => a.total));
   const [hover, setHover] = useState<number | null>(null);
   return (
-    <Section icon={<Crown className="h-4 w-4 text-amber-500" />} title="Ranking de agentes" subtitle="Ventas del mes por persona.">
+    <Section icon={<Crown className="h-4 w-4 text-amber-500" />} title="Ranking de agentes" subtitle="Ventas del mes por persona." hint="Quién lleva más vendido este mes. Sirve para reconocer al equipo y ver a quién apoyar.">
       <div ref={ref}>
         {agents.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay ventas este mes. ¡A despegar! 🛫</p>
@@ -313,7 +313,7 @@ export function TopDestinations({ destinations, hotels }: { destinations: TopIte
   const maxHotel = Math.max(1, ...hotels.map((h) => h.count));
   const [active, setActive] = useState<number | null>(null);
   return (
-    <Section icon={<MapPin className="h-4 w-4 text-primary" />} title="Destinos y hoteles top" subtitle="Últimos 90 días.">
+    <Section icon={<MapPin className="h-4 w-4 text-primary" />} title="Destinos y hoteles top" subtitle="Últimos 90 días." hint="Lo que más se vende. Úsalo para decidir qué promocionar en redes y con qué proveedores negociar mejores tarifas.">
       <div ref={ref}>
         {destinations.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Sin ventas en los últimos 90 días.</p>
@@ -452,7 +452,7 @@ export function PaymentMixCard({ mix }: { mix: PaymentMix }) {
     { label: 'Crédito', count: mix.creditCount, total: mix.creditTotal, color: '#6366f1' },
   ];
   return (
-    <Section icon={<Wallet className="h-4 w-4 text-primary" />} title="Contado vs crédito" subtitle="Ventas de este mes.">
+    <Section icon={<Wallet className="h-4 w-4 text-primary" />} title="Contado vs crédito" subtitle="Ventas de este mes." hint="Cuánto vendiste de contado y cuánto a crédito. Mucho crédito significa más dinero por cobrar más adelante.">
       <div ref={ref}>
         {total === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Sin ventas este mes todavía.</p>

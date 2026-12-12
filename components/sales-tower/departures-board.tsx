@@ -7,8 +7,10 @@ import { MessageCircle, PlaneTakeoff } from 'lucide-react';
 import { whatsappTo } from '@/components/client-link-dialog';
 import { STATUS_META, longDate, money, prefersReducedMotion, shortDate, whenLabel, type TowerUpcoming } from './types';
 
-// Tablero de salidas (como en el aeropuerto): los proximos cobros, atrasados
-// primero. Las letras entran girando como los letreros de paletas.
+// Tablero de salidas (como en el aeropuerto): cobros pendientes en dos grupos,
+// atrasados y por vencer. Las letras entran girando como los letreros de paletas.
+
+const PER_GROUP = 5;
 
 function reminder(u: TowerUpcoming) {
   const first = u.client.split(/\s+/)[0];
@@ -19,7 +21,10 @@ function reminder(u: TowerUpcoming) {
 
 export function DeparturesBoard({ items }: { items: TowerUpcoming[] }) {
   const root = useRef<HTMLDivElement>(null);
-  const key = items.map((i) => `${i.saleId}${i.number}`).join('|');
+  const overdue = items.filter((i) => i.status === 'OVERDUE');
+  const soon = items.filter((i) => i.status !== 'OVERDUE');
+  const shown = [...overdue.slice(0, PER_GROUP), ...soon.slice(0, PER_GROUP)];
+  const key = shown.map((i) => `${i.saleId}${i.number}${i.status}`).join('|');
 
   useEffect(() => {
     if (!root.current || prefersReducedMotion()) return;
@@ -37,13 +42,25 @@ export function DeparturesBoard({ items }: { items: TowerUpcoming[] }) {
     <div ref={root} className="overflow-hidden rounded-2xl bg-slate-950 text-slate-100 shadow-inner">
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
         <PlaneTakeoff className="h-4 w-4 text-amber-300" />
-        <p className="text-sm font-bold uppercase tracking-[0.2em] text-amber-300">Próximos cobros</p>
+        <p className="text-sm font-bold uppercase tracking-[0.2em] text-amber-300">Cobros pendientes</p>
       </div>
       {items.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-slate-400">Sin cobros pendientes 🎉</p>
       ) : (
+        <>
+          {[
+            { title: 'Atrasados', list: overdue, tone: 'text-red-400' },
+            { title: 'Por vencer', list: soon, tone: 'text-emerald-300' },
+          ]
+            .filter((g) => g.list.length > 0)
+            .map((g) => (
+              <div key={g.title}>
+                <p className={`flex items-center justify-between border-b border-white/5 bg-white/[0.03] px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] ${g.tone}`}>
+                  {g.title}
+                  <span className="tabular-nums text-slate-400">{g.list.length}</span>
+                </p>
         <ul className="divide-y divide-white/5">
-          {items.map((u) => {
+          {g.list.slice(0, PER_GROUP).map((u) => {
             const meta = STATUS_META[u.status];
             return (
               <li key={`${u.saleId}-${u.number}`} className="group flex items-center gap-3 px-4 py-2.5 hover:bg-white/5">
@@ -55,7 +72,8 @@ export function DeparturesBoard({ items }: { items: TowerUpcoming[] }) {
                     {u.client}
                   </span>
                   <span className="block text-[11px] text-slate-400">
-                    Pago #{u.number} · {whenLabel(u.dueDate)}
+                    Pago #{u.number}
+                    {u.extra ? ` y ${u.extra} más` : ''} · {whenLabel(u.dueDate)}
                   </span>
                 </Link>
                 <span className="shrink-0 text-right">
@@ -81,6 +99,12 @@ export function DeparturesBoard({ items }: { items: TowerUpcoming[] }) {
             );
           })}
         </ul>
+                {g.list.length > PER_GROUP && (
+                  <p className="px-4 py-2 text-[11px] text-slate-400">+{g.list.length - PER_GROUP} más · usa «Modo cobranza» para verlos todos</p>
+                )}
+              </div>
+            ))}
+        </>
       )}
     </div>
   );

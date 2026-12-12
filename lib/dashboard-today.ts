@@ -44,7 +44,8 @@ const DAY = 86_400_000;
 const dayKeyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
 const shortDate = (d: Date) => d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: TIME_ZONE });
 
-function startOfTodayMx(now: Date) {
+/** 00:00 de hoy en hora de Mexico (para que "vencido" y "hoy" sean iguales en todo el sistema) */
+export function startOfTodayMx(now: Date) {
   const [y, m, d] = dayKeyFormat.format(now).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d, 6));
 }

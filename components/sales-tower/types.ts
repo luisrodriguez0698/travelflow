@@ -36,6 +36,8 @@ export interface TowerUpcoming {
   number: number;
   dueDate: string;
   pending: number;
+  /** Atrasados: cuantos pagos vencidos mas tiene (el monto ya los suma) */
+  extra?: number;
 }
 
 export interface TowerData {
@@ -43,6 +45,8 @@ export interface TowerData {
     collectedMonth: number;
     dueNext7: number;
     dueNext7Count: number;
+    /** De los que pagan en 7 dias, cuantos ademas ya traen atraso */
+    dueNext7AlsoOverdue?: number;
     overdue: number;
     overdueCount: number;
     settled: number;

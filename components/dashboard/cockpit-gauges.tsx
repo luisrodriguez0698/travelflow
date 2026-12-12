@@ -219,7 +219,7 @@ export function CockpitGauges({ data }: { data: CockpitData }) {
               </p>
             </>
           }
-          empty={data.collectionPct === null ? 'Aún no vence ningún pago este mes' : undefined}
+          empty={data.collectionPct === null ? 'Ningún pago vence del 1 a hoy (lo atrasado de meses pasados está en «Vencido»)' : undefined}
         />
       </div>
     </Card>

@@ -27,6 +27,7 @@ export function MonthPace({ weeks, agentName }: { weeks: PaceWeek[]; agentName?:
     <Section
       icon={<TrendingUp className="h-4 w-4 text-primary" />}
       title="Tu ritmo del mes"
+      hint="Tus ventas semana por semana. Si una semana viene floja, todavía hay tiempo de empujar antes de que cierre el mes."
       subtitle={agentName ? `Ventas de ${agentName} por semana.` : 'Ventas por semana de este mes.'}
     >
       <div ref={ref}>
@@ -92,7 +93,7 @@ export function MonthPace({ weeks, agentName }: { weeks: PaceWeek[]; agentName?:
 export function RecontactCard({ people }: { people: Recontact[] }) {
   const ref = useReveal(people.map((p) => p.id).join('|'));
   return (
-    <Section icon={<Cake className="h-4 w-4 text-pink-500" />} title="Para recontactar" subtitle="Cumpleaños del mes y quienes viajaron hace un año.">
+    <Section icon={<Cake className="h-4 w-4 text-pink-500" />} title="Para recontactar" subtitle="Cumpleaños del mes y quienes viajaron hace un año." hint="Clientes a los que conviene escribir: felicitarlos o proponerles su siguiente viaje. Así llegan ventas sin buscar clientes nuevos.">
       <div ref={ref}>
         {people.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Nadie por recontactar este mes.</p>
@@ -151,6 +152,7 @@ export function MonthCashFlowCard({ flow }: { flow: MonthCashFlow }) {
     <Section
       icon={<Landmark className="h-4 w-4 text-primary" />}
       title="Flujo de bancos del mes"
+      hint="El dinero que de verdad entró y salió de tus cuentas este mes (no lo vendido, sino lo cobrado y pagado)."
       subtitle="Dinero que entró y salió de tus cuentas."
       action={
         <Link href="/banks" className="text-xs font-medium text-primary hover:underline">

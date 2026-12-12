@@ -3,6 +3,7 @@
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ShoppingCart, Eye } from 'lucide-react';
+import { InfoHint } from '@/components/info-hint';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,8 +32,11 @@ export function RecentSales({ sales }: RecentSalesProps) {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center space-x-2">
           <ShoppingCart className="w-5 h-5 text-blue-500" />
-          <h2 className="text-xl font-bold text-foreground">
+          <h2 className="flex items-center gap-1.5 text-xl font-bold text-foreground">
             Ventas Recientes
+            <InfoHint title="Ventas recientes">
+              <p>Las últimas 5 ventas para abrirlas rápido. La lista completa está en Ventas.</p>
+            </InfoHint>
           </h2>
         </div>
         <Link href="/sales">

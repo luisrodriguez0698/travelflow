@@ -63,7 +63,8 @@ export function TowerKpis({ kpis }: { kpis: TowerData['kpis'] }) {
       label: 'Por cobrar en 7 días',
       value: kpis.dueNext7,
       format: asMoney,
-      sub: `${kpis.dueNext7Count} cliente${kpis.dueNext7Count === 1 ? '' : 's'}`,
+      // Quien tiene atraso aparece en el filtro "Atrasado" (no en "Pago en 7 días"): se aclara aqui
+      sub: `${kpis.dueNext7Count} cliente${kpis.dueNext7Count === 1 ? '' : 's'}${kpis.dueNext7AlsoOverdue ? ` · ${kpis.dueNext7AlsoOverdue} también con atraso` : ''}`,
       icon: CalendarClock,
       tone: 'from-amber-500/15 to-amber-500/0 text-amber-600 dark:text-amber-400',
     },

@@ -375,20 +375,113 @@ const fmtDur = (sec: number) => {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 
-/** Nota de voz / audio: reproducir, avanzar y velocidad (1×, 1.5×, 2×) como WhatsApp */
+// ─── Onda de las notas de voz ───
+const WAVE_BARS = 34;
+const waveCache = new Map<string, { peaks: number[]; duration: number }>();
+
+/** Onda de respaldo (si el audio no se puede leer): siempre la misma para el mismo archivo */
+const fakeWave = (seed: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return Array.from({ length: WAVE_BARS }, (_, i) => {
+    h = Math.imul(h ^ (h >>> 13), 1274126177) + i;
+    const r = ((h >>> 0) % 1000) / 1000;
+    const middle = Math.sin((Math.PI * (i + 1)) / (WAVE_BARS + 1));
+    return 0.18 + 0.82 * (0.35 * middle + 0.65 * r);
+  });
+};
+
+type AudioCtor = typeof AudioContext;
+const audioCtor = (): AudioCtor | null =>
+  typeof window === 'undefined' ? null : window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext ?? null;
+
+/** Onda real del audio (y su duracion exacta, que Chrome no guarda en las notas grabadas) */
+async function readWave(src: string): Promise<{ peaks: number[]; duration: number } | null> {
+  const Ctx = audioCtor();
+  if (!Ctx) return null;
+  try {
+    const res = await fetch(src);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    const ctx = new Ctx();
+    const audio = await ctx.decodeAudioData(buf);
+    void ctx.close();
+    const data = audio.getChannelData(0);
+    const step = Math.max(1, Math.floor(data.length / WAVE_BARS));
+    const peaks: number[] = [];
+    for (let b = 0; b < WAVE_BARS; b++) {
+      let sum = 0;
+      let n = 0;
+      for (let i = b * step; i < Math.min(data.length, (b + 1) * step); i += 16) {
+        sum += data[i] * data[i];
+        n++;
+      }
+      peaks.push(Math.sqrt(sum / Math.max(1, n)));
+    }
+    const max = Math.max(...peaks, 0.0001);
+    return { peaks: peaks.map((p) => 0.12 + 0.88 * Math.min(1, p / max)), duration: audio.duration };
+  } catch {
+    return null;
+  }
+}
+
+/** Nota de voz / audio como WhatsApp: onda que se va pintando, adelantar tocando la onda y velocidad 1× · 1.5× · 2× */
 function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice: boolean }) {
   const ref = useRef<HTMLAudioElement>(null);
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const waveRef = useRef<HTMLSpanElement>(null);
   const fixing = useRef(false);
+  const cached = waveCache.get(src);
   const [playing, setPlaying] = useState(false);
-  const [dur, setDur] = useState(0);
+  const [dur, setDur] = useState(cached?.duration ?? 0);
   const [t, setT] = useState(0);
   const [rate, setRate] = useState(1);
   const [broken, setBroken] = useState(false);
-  // Chrome graba webm sin duracion: se adelanta al final para que el navegador la calcule
+  const [wave, setWave] = useState<number[]>(() => cached?.peaks ?? fakeWave(src));
+
+  // La onda real se calcula solo cuando la nota se ve en pantalla (una vez por archivo)
+  useEffect(() => {
+    if (waveCache.has(src) || !boxRef.current) return;
+    let alive = true;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        void readWave(src).then((w) => {
+          if (!w) return;
+          waveCache.set(src, w);
+          if (!alive) return;
+          setWave(w.peaks);
+          if (Number.isFinite(w.duration) && w.duration > 0) setDur((d) => d || w.duration);
+        });
+      },
+      { rootMargin: '200px' }
+    );
+    io.observe(boxRef.current);
+    return () => {
+      alive = false;
+      io.disconnect();
+    };
+  }, [src]);
+
+  // Avance suave mientras suena
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    const tick = () => {
+      if (ref.current) setT(ref.current.currentTime);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+
+  // Chrome graba webm sin duracion: si no la tenemos, se adelanta al final para que la calcule
   const readDuration = () => {
     const a = ref.current;
     if (!a || fixing.current) return;
     if (Number.isFinite(a.duration) && a.duration > 0) return setDur(a.duration);
+    if (dur > 0) return;
     fixing.current = true;
     a.currentTime = 1e7;
   };
@@ -401,7 +494,7 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
       a.currentTime = 0;
       return;
     }
-    setT(a.currentTime);
+    if (!playing) setT(a.currentTime);
   };
   const toggle = () => {
     const a = ref.current;
@@ -409,6 +502,7 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
     if (a.paused) {
       // Solo suena una a la vez
       document.querySelectorAll('audio').forEach((o) => o !== a && o.pause());
+      a.playbackRate = rate;
       void a.play().catch(() => setBroken(true));
     } else a.pause();
   };
@@ -417,9 +511,21 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
     setRate(next);
     if (ref.current) ref.current.playbackRate = next;
   };
+  const seekAt = (clientX: number) => {
+    const el = waveRef.current;
+    const a = ref.current;
+    if (!el || !a || !dur) return;
+    const r = el.getBoundingClientRect();
+    const p = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+    a.currentTime = p * dur;
+    setT(p * dur);
+  };
+  const progress = dur > 0 ? Math.min(1, t / dur) : 0;
+  const liveBar = playing ? Math.floor(progress * wave.length) : -1;
+
   return (
     // No abre el menu del mensaje ni activa "deslizar para responder"
-    <span className="mb-1 flex w-60 max-w-full items-center gap-2.5 py-1 sm:w-64" onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+    <span ref={boxRef} className="mb-1 flex w-64 max-w-full items-center gap-2.5 py-1 sm:w-72" onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
       <audio
         ref={ref}
         src={src}
@@ -440,35 +546,74 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
         type="button"
         onClick={toggle}
         aria-label={playing ? 'Pausar' : 'Reproducir'}
-        className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm transition active:scale-90', light ? 'bg-white text-blue-700' : 'bg-primary text-primary-foreground')}
+        className={cn(
+          'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md transition active:scale-90',
+          light ? 'bg-white text-blue-700' : 'bg-primary text-primary-foreground shadow-primary/30'
+        )}
       >
-        {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
+        {playing && <span className={cn('absolute inset-0 animate-ping rounded-full opacity-25', light ? 'bg-white' : 'bg-primary')} style={{ animationDuration: '1.6s' }} />}
+        {playing ? <Pause className="relative h-4 w-4 fill-current" /> : <Play className="relative ml-0.5 h-4 w-4 fill-current" />}
       </button>
       <span className="min-w-0 flex-1">
-        <input
-          type="range"
-          min={0}
-          max={dur || 1}
-          step={0.01}
-          value={Math.min(t, dur || 1)}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (ref.current) ref.current.currentTime = v;
-            setT(v);
-          }}
+        <span
+          ref={waveRef}
+          role="slider"
           aria-label="Avanzar audio"
-          className={cn('block h-1.5 w-full cursor-pointer', light ? 'accent-white' : 'accent-primary')}
-        />
-        <span className={cn('mt-1 flex items-center justify-between text-[11px]', light ? 'text-white/80' : 'text-muted-foreground')}>
-          <span className="tabular-nums">{broken ? 'No se pudo reproducir' : fmtDur(playing || t > 0 ? t : dur)}</span>
-          {voice && <Mic className="h-3 w-3" aria-label="Nota de voz" />}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(dur)}
+          aria-valuenow={Math.round(t)}
+          tabIndex={0}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            seekAt(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons) seekAt(e.clientX);
+          }}
+          onKeyDown={(e) => {
+            const a = ref.current;
+            if (!a || !dur) return;
+            if (e.key === 'ArrowRight') a.currentTime = Math.min(dur, a.currentTime + 5);
+            if (e.key === 'ArrowLeft') a.currentTime = Math.max(0, a.currentTime - 5);
+            setT(a.currentTime);
+          }}
+          className="relative flex h-8 cursor-pointer touch-none items-center justify-between outline-none"
+        >
+          {wave.map((h, i) => {
+            const played = (i + 0.5) / wave.length <= progress;
+            return (
+              <span
+                key={i}
+                className={cn(
+                  'tf-wave-bar w-[3px] rounded-full transition-[height,background-color] duration-300',
+                  played ? (light ? 'bg-white' : 'bg-primary') : light ? 'bg-white/35' : 'bg-muted-foreground/30',
+                  i === liveBar && 'tf-wave-live'
+                )}
+                style={{ height: `${Math.round(4 + h * 24)}px`, animationDelay: i === liveBar ? undefined : `${i * 14}ms` }}
+              />
+            );
+          })}
+          {/* Bolita que marca por donde va */}
+          <span
+            className={cn('pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-md ring-2', light ? 'bg-white ring-blue-700/30' : 'bg-primary ring-background')}
+            style={{ left: `${progress * 100}%` }}
+          />
+        </span>
+        <span className={cn('mt-0.5 flex items-center justify-between text-[11px]', light ? 'text-white/80' : 'text-muted-foreground')}>
+          <span className="flex items-center gap-1 tabular-nums">
+            {voice && <Mic className={cn('h-3 w-3', playing ? (light ? 'text-white' : 'text-primary') : '')} aria-label="Nota de voz" />}
+            {broken ? 'No se pudo reproducir' : fmtDur(playing || t > 0 ? t : dur)}
+          </span>
         </span>
       </span>
       <button
         type="button"
         onClick={cycle}
         aria-label="Velocidad"
-        className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums', light ? 'bg-white/20' : 'bg-muted')}
+        className={cn(
+          'shrink-0 rounded-full px-2 py-1 text-[11px] font-bold tabular-nums transition active:scale-90',
+          rate !== 1 ? (light ? 'bg-white text-blue-700' : 'bg-primary text-primary-foreground') : light ? 'bg-white/20' : 'bg-muted'
+        )}
       >
         {rate}×
       </button>
@@ -1539,46 +1684,95 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     scheduleReload();
   };
 
-  // ─── Notas de voz: tocar el micrófono, hablar y enviar (o cancelar) ───
+  // ─── Notas de voz (como WhatsApp): grabar, pausar/seguir, cancelar o enviar ───
   const MAX_VOICE_MS = 5 * 60_000;
-  const [rec, setRec] = useState<{ start: number } | null>(null);
+  const REC_BARS = 56;
+  type RecState = { start: number; pausedAt: number | null; pausedMs: number };
+  const [rec, setRec] = useState<RecState | null>(null);
   const [recNow, setRecNow] = useState(0);
+  const [recLevels, setRecLevels] = useState<{ id: number; v: number }[]>([]);
+  const recRef = useRef<RecState | null>(null);
+  recRef.current = rec;
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recCancel = useRef(false);
+  const recTick = useRef(0);
+  const recAudio = useRef<{ ctx: AudioContext; analyser: AnalyserNode; buf: Uint8Array } | null>(null);
+  const recElapsed = (r: RecState, now = Date.now()) => (r.pausedAt ?? now) - r.start - r.pausedMs;
+
+  const closeRecAudio = () => {
+    void recAudio.current?.ctx.close().catch(() => undefined);
+    recAudio.current = null;
+  };
   const stopRec = (cancel: boolean) => {
     recCancel.current = cancel;
     const r = recorderRef.current;
     if (r && r.state !== 'inactive') r.stop();
   };
+  const togglePause = () => {
+    const r = recorderRef.current;
+    if (!r || !rec) return;
+    if (r.state === 'recording') {
+      r.pause();
+      setRec({ ...rec, pausedAt: Date.now() });
+    } else if (r.state === 'paused') {
+      r.resume();
+      setRec({ ...rec, pausedAt: null, pausedMs: rec.pausedMs + (Date.now() - (rec.pausedAt ?? Date.now())) });
+    }
+    navigator.vibrate?.(10);
+  };
   const startRec = async () => {
     if (rec || recorderRef.current) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast.error('Este navegador no permite grabar audio');
+    // La onda en vivo: se prepara dentro del toque (el iPhone lo exige)
+    const Ctx = audioCtor();
+    const ctx = Ctx ? new Ctx() : null;
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      // Voz clara: un canal, 48 kHz, sin eco, sin ruido de fondo y volumen parejo
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, sampleRate: 48_000, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
     } catch {
+      void ctx?.close().catch(() => undefined);
       return toast.error('Permite el uso del micrófono para grabar notas de voz');
     }
-    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
     let mr: MediaRecorder;
     try {
-      mr = new MediaRecorder(stream, { ...(mime && { mimeType: mime }), audioBitsPerSecond: 32_000 });
+      // Opus se oye muy bien a 64 kbps; AAC (iPhone) necesita mas para sonar igual de claro
+      mr = new MediaRecorder(stream, { ...(mime && { mimeType: mime }), audioBitsPerSecond: mime?.startsWith('audio/mp4') ? 128_000 : 64_000 });
     } catch {
       stream.getTracks().forEach((t) => t.stop());
+      void ctx?.close().catch(() => undefined);
       return toast.error('No se pudo iniciar la grabación');
     }
+    if (ctx) {
+      try {
+        await ctx.resume();
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.2;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        recAudio.current = { ctx, analyser, buf: new Uint8Array(new ArrayBuffer(analyser.fftSize)) };
+      } catch {
+        void ctx.close().catch(() => undefined);
+      }
+    }
     const chunks: Blob[] = [];
-    const started = Date.now();
     recCancel.current = false;
     mr.ondataavailable = (e) => {
       if (e.data.size) chunks.push(e.data);
     };
     mr.onstop = () => {
+      const r = recRef.current;
+      const ms = r ? recElapsed(r) : 0;
       stream.getTracks().forEach((t) => t.stop());
+      closeRecAudio();
       recorderRef.current = null;
       setRec(null);
+      setRecLevels([]);
       if (recCancel.current) return;
-      if (Date.now() - started < 800) return toast.info('Muy corta: graba un poco más');
+      if (ms < 800) return toast.info('Muy corta: graba un poco más');
       const type = (mr.mimeType || mime || 'audio/webm').split(';')[0];
       if (!CHAT_FILE_TYPES[type]) return toast.error('Formato de audio no compatible');
       const ext = type === 'audio/mp4' ? 'm4a' : type === 'audio/ogg' ? 'ogg' : 'webm';
@@ -1588,20 +1782,36 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     recorderRef.current = mr;
     mr.start(250);
     navigator.vibrate?.(15);
-    setRec({ start: started });
+    const started = Date.now();
+    setRec({ start: started, pausedAt: null, pausedMs: 0 });
     setRecNow(started);
+    setRecLevels([]);
   };
-  // Contador y limite de 5 minutos
+  // Contador, onda en vivo y limite de 5 minutos
   useEffect(() => {
     if (!rec) return;
     const id = setInterval(() => {
       const now = Date.now();
       setRecNow(now);
-      if (now - rec.start >= MAX_VOICE_MS) {
+      if (rec.pausedAt) return;
+      const a = recAudio.current;
+      if (a) {
+        a.analyser.getByteTimeDomainData(a.buf);
+        let sum = 0;
+        for (let i = 0; i < a.buf.length; i++) {
+          const x = (a.buf[i] - 128) / 128;
+          sum += x * x;
+        }
+        const level = Math.min(1, Math.pow(Math.sqrt(sum / a.buf.length) * 4, 0.75));
+        recTick.current += 1;
+        const bar = { id: recTick.current, v: level };
+        setRecLevels((prev) => [...prev.slice(-(REC_BARS - 1)), bar]);
+      }
+      if (recElapsed(rec, now) >= MAX_VOICE_MS) {
         toast.info('Máximo 5 minutos por nota de voz');
         stopRec(false);
       }
-    }, 250);
+    }, 90);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rec]);
@@ -1611,7 +1821,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       recCancel.current = true;
       const r = recorderRef.current;
       if (r && r.state !== 'inactive') r.stop();
+      else closeRecAudio();
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedKey]
   );
 
@@ -3202,18 +3414,41 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
         className="relative flex items-end gap-1.5 border-t bg-card/95 p-2 backdrop-blur"
       >
         {rec && (
-          <div className="absolute inset-0 z-10 flex items-center gap-2 bg-card px-2 animate-in fade-in slide-in-from-right-4 duration-200">
+          <div className="absolute inset-0 z-10 flex items-center gap-1 bg-card px-2 animate-in fade-in slide-in-from-right-4 duration-200 sm:gap-2">
             <button
               type="button"
               onClick={() => stopRec(true)}
               aria-label="Cancelar grabación"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+              title="Cancelar"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-red-50 hover:text-red-600 active:scale-90 dark:hover:bg-red-950/30"
             >
               <Trash2 className="h-5 w-5" />
             </button>
-            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" />
-            <span className="shrink-0 font-mono text-sm tabular-nums">{fmtDur((recNow - rec.start) / 1000)}</span>
-            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Grabando nota de voz…</span>
+            <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full bg-red-500', rec.pausedAt ? 'opacity-40' : 'tf-rec-dot')} />
+            <span className="w-11 shrink-0 text-center text-base font-medium tabular-nums">{fmtDur(recElapsed(rec, recNow) / 1000)}</span>
+            {/* Onda en vivo: entra por la derecha y avanza, como WhatsApp */}
+            <span className="flex h-9 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_18%)]">
+              {recLevels.length === 0 ? (
+                <span className="truncate text-sm text-muted-foreground">Habla ahora…</span>
+              ) : (
+                recLevels.map((b) => (
+                  <span
+                    key={b.id}
+                    className={cn('tf-rec-bar w-[3px] shrink-0 rounded-full', rec.pausedAt ? 'bg-muted-foreground/40' : 'bg-primary/80')}
+                    style={{ height: `${Math.round(3 + b.v * 30)}px` }}
+                  />
+                ))
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={togglePause}
+              aria-label={rec.pausedAt ? 'Seguir grabando' : 'Pausar grabación'}
+              title={rec.pausedAt ? 'Seguir grabando' : 'Pausar'}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-red-500 transition hover:bg-muted active:scale-90"
+            >
+              {rec.pausedAt ? <Mic className="h-5 w-5" /> : <Pause className="h-5 w-5 fill-current" />}
+            </button>
             <button
               type="button"
               onClick={() => stopRec(false)}
@@ -3313,7 +3548,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           className="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none rounded-3xl border border-transparent bg-muted px-4 py-2.5 text-base outline-none transition-colors focus:border-primary/40 focus:bg-background sm:text-sm"
           style={{ height: Math.min(128, 44 + Math.max(0, text.split('\n').length - 1) * 20) }}
         />
-        {!text.trim() && refs.length === 0 && !editing ? (
+        {!text.trim() && refs.length === 0 && !editing && sel.kind !== 'SUPPORT' ? (
           <button
             type="button"
             onClick={() => void startRec()}

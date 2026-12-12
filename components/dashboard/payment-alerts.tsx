@@ -3,6 +3,7 @@
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { AlertCircle, Clock } from 'lucide-react';
+import { InfoHint } from '@/components/info-hint';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
@@ -33,8 +34,11 @@ export function PaymentAlerts({
       <div className="flex items-center justify-between gap-2 mb-6">
         <div className="flex items-center space-x-2">
           <AlertCircle className="w-5 h-5 text-orange-500" />
-          <h2 className="text-xl font-bold text-foreground">
+          <h2 className="flex items-center gap-1.5 text-xl font-bold text-foreground">
             Alertas de Cobranza
+            <InfoHint title="Alertas de cobranza">
+              <p>La lista de pagos vencidos y por vencer. Es lo mismo que ves en «Qué hago hoy» y la Torre de control, por eso viene oculta; muéstrala si prefieres verla aquí.</p>
+            </InfoHint>
           </h2>
         </div>
         {(overduePayments?.length > 3 || upcomingPayments?.length > 3) && (

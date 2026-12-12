@@ -14,6 +14,7 @@ import {
   type TooltipProps,
 } from 'recharts';
 import { BarChart3, Table2 } from 'lucide-react';
+import { InfoHint } from '@/components/info-hint';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
@@ -123,7 +124,12 @@ export function SalesChart({ data }: { data: MonthlySalesPoint[] }) {
       {/* Header: titulo + controles en una sola fila */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-          <h2 className="text-lg font-semibold">Ventas por mes</h2>
+          <h2 className="flex items-center gap-1.5 text-lg font-semibold">
+            Ventas por mes
+            <InfoHint title="Ventas por mes">
+              <p>Tu tendencia: lo vendido y lo que ganaste cada mes. Sirve para ver temporadas altas y bajas y planear promociones.</p>
+            </InfoHint>
+          </h2>
           <p className="text-sm text-muted-foreground">Lo vendido y tu ganancia (precio de venta − costo neto)</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

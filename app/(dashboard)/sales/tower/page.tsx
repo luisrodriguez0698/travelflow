@@ -31,6 +31,23 @@ export default function SalesTowerPage() {
   const [agentIds, setAgentIds] = useState<string[]>([]);
   const [status, setStatus] = useState<TowerStatus | 'ALL'>('ALL');
   const [collecting, setCollecting] = useState(false);
+  // Radar o linea de tiempo (muestran a los mismos clientes): se recuerda la ultima vista
+  const [view, setView] = useState<'radar' | 'timeline'>('radar');
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem('tf-tower-view') === 'timeline') setView('timeline');
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, []);
+  const pickView = (v: 'radar' | 'timeline') => {
+    setView(v);
+    try {
+      window.localStorage.setItem('tf-tower-view', v);
+    } catch {
+      /* sin almacenamiento */
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -84,7 +101,7 @@ export default function SalesTowerPage() {
 
   const upcoming = useMemo(() => {
     const ids = new Set(base.map((s) => s.id));
-    return (data?.upcoming ?? []).filter((u) => ids.has(u.saleId)).slice(0, 8);
+    return (data?.upcoming ?? []).filter((u) => ids.has(u.saleId));
   }, [data, base]);
 
   if (loading) return <PageSkeleton variant="list" />;
@@ -163,32 +180,46 @@ export default function SalesTowerPage() {
             </div>
           </Card>
 
-          {/* Radar + tablero de salidas */}
+          {/* Radar o linea de tiempo (pestañas) + tablero de cobros */}
           {/* grid-cols-1 + min-w-0: en celular los nombres largos se recortan y nada se sale de la pantalla */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
             <Card className="min-w-0 p-4 sm:p-6 xl:col-span-2">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <h2 className="flex items-center gap-2 font-semibold">
-                  <Radar className="h-4 w-4 text-primary" />
-                  Radar de vuelos
-                </h2>
-                <p className="text-xs text-muted-foreground">Toca un avión para ver su detalle</p>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+                <div role="tablist" aria-label="Vista" className="inline-flex rounded-full border bg-muted/50 p-1">
+                  {(
+                    [
+                      { id: 'radar', label: 'Radar de vuelos', icon: Radar },
+                      { id: 'timeline', label: 'Línea de tiempo', icon: CalendarRange },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={view === t.id}
+                      onClick={() => pickView(t.id)}
+                      className={cn(
+                        'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-all',
+                        view === t.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      <t.icon className={cn('h-4 w-4', view === t.id && 'text-primary')} />
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {view === 'radar' ? 'Cuánto lleva pagado cada cliente · toca un avión para ver su detalle' : 'Cada pago en el calendario: pagado, pendiente o atrasado'}
+                </p>
               </div>
-              <FlightRadar sales={sales} />
+              <div key={view} className="animate-in fade-in duration-300">
+                {view === 'radar' ? <FlightRadar sales={sales} /> : <PaymentTimeline sales={sales} />}
+              </div>
             </Card>
             <div className="min-w-0">
               <DeparturesBoard items={upcoming} />
             </div>
           </div>
-
-          {/* Linea de tiempo */}
-          <Card className="p-4 sm:p-6">
-            <h2 className="mb-4 flex items-center gap-2 font-semibold">
-              <CalendarRange className="h-4 w-4 text-primary" />
-              Línea de tiempo de cobros
-            </h2>
-            <PaymentTimeline sales={sales} />
-          </Card>
         </>
       )}
 

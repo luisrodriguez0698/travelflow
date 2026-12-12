@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { userNames } from '@/lib/list-query';
+import { startOfTodayMx } from '@/lib/dashboard-today';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,8 @@ export async function GET() {
   try {
     const access = await requireAccess('ventas');
     const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    // "Hoy" en hora de Mexico: igual que el Inicio (asi "atrasado" da el mismo numero en ambos)
+    const today = startOfTodayMx(now);
     const soon = new Date(today.getTime() + 8 * DAY); // hoy + 7 dias completos
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
@@ -56,7 +58,8 @@ export async function GET() {
     let overdueTotal = 0;
     const overdueClients = new Set<string>();
     let settled = 0;
-
+    // Tablero de cobros: por venta, lo atrasado (todo junto) y su siguiente pago por vencer
+    const board: { saleId: string; client: string; phone: string | null; agent: string | null; status: TowerStatus; number: number; dueDate: string; pending: number; extra: number }[] = [];
     const sales = bookings.map((b) => {
       const paid = round2((b.downPayment || 0) + b.payments.reduce((s, p) => s + (p.paidAmount || 0), 0));
       const total = b.totalPrice || 0;
@@ -79,6 +82,14 @@ export async function GET() {
       if (overdueAmount > 0) {
         overdueTotal += overdueAmount;
         overdueClients.add(b.id);
+      }
+      const who = { saleId: b.id, client: b.client?.fullName ?? 'Cliente', phone: b.client?.phone ?? null, agent: b.createdBy ? agents[b.createdBy] || null : null };
+      if (overdue.length > 0) {
+        board.push({ ...who, status: 'OVERDUE', number: overdue[0].paymentNumber, dueDate: overdue[0].dueDate.toISOString(), pending: overdueAmount, extra: overdue.length - 1 });
+      }
+      const future = pending.find((p) => p.dueDate >= today);
+      if (future) {
+        board.push({ ...who, status: future.dueDate < soon ? 'DUE_SOON' : 'ON_TRACK', number: future.paymentNumber, dueDate: future.dueDate.toISOString(), pending: future.pending, extra: 0 });
       }
       if (isSettled) settled += 1;
 
@@ -126,18 +137,16 @@ export async function GET() {
       _sum: { amount: true },
     });
 
-    // Tablero de salidas: atrasados primero y luego los que vienen
-    const upcoming = sales
-      .filter((s) => s.next)
-      .map((s) => ({ saleId: s.id, client: s.client, phone: s.phone, agent: s.agent, status: s.status, ...s.next! }))
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-      .slice(0, 12);
+    // Tablero: atrasados (el mas antiguo primero) y luego lo que vence (el mas cercano primero)
+    const upcoming = board.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 300);
+    const alsoOverdue = [...dueNext7Clients].filter((id) => overdueClients.has(id)).length;
 
     return NextResponse.json({
       kpis: {
         collectedMonth: round2(collected._sum.amount ?? 0),
         dueNext7: round2(dueNext7),
         dueNext7Count: dueNext7Clients.size,
+        dueNext7AlsoOverdue: alsoOverdue,
         overdue: round2(overdueTotal),
         overdueCount: overdueClients.size,
         settled,
