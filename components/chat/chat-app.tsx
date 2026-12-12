@@ -38,6 +38,7 @@ import {
   supportOpenNow,
   type ChatConversationDTO,
   type ChatMessageDTO,
+  fileLabel,
 } from '@/lib/chat-shared';
 
 // Chat: Soporte NIIX (todas las agencias) + "Toda la agencia" y directos (plan con chat).
@@ -76,6 +77,37 @@ interface ThreadData {
   readers: Record<string, string>;
 }
 const threadCache = new Map<string, ThreadData>();
+
+/** Borradores sin enviar por conversacion (solo en memoria de esta pestaña) */
+type Draft = {
+  text: string;
+  caption: string;
+  staged: { file: File; preview: string | null }[];
+  refs: { kind: ChatRefKind; id: string; label: string }[];
+  replyTo: { id: string; authorName: string; body: string } | null;
+  mentioned: Person[];
+};
+const drafts = new Map<string, Draft>();
+const draftLabel = (key: string) => {
+  const d = drafts.get(key);
+  if (!d) return '';
+  const t = (d.text || d.caption).trim().replace(/\s+/g, ' ');
+  if (t) return t.slice(0, 80);
+  if (d.staged.length) return d.staged.length > 1 ? `📎 ${d.staged.length} archivos` : fileLabel(d.staged[0].file.name);
+  return d.refs.length ? `# ${d.refs[0].label}` : '';
+};
+
+/** Capturas pegadas llegan como "image.png" o "{57A10FDD-...}.png": se renombran */
+const friendlyName = (f: File) => {
+  const base = f.name.replace(/\.[^.]+$/, '');
+  const generic = !f.name || /^image$/i.test(base) || /^\{?[0-9a-f]{8}-[0-9a-f-]{20,}\}?$/i.test(base);
+  if (!generic || !isImageType(f.type)) return f;
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const ext = f.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+  const name = `Captura ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.${ext}`;
+  return new File([f], name, { type: f.type, lastModified: f.lastModified });
+};
 const threadInflight = new Map<string, Promise<ThreadData | null>>();
 
 const toThread = (d: Record<string, unknown>): ThreadData => ({
@@ -348,6 +380,19 @@ function FileBlock({
   light: boolean;
   onOpenImage: (file: { url: string; name: string }) => void;
 }) {
+  if (pending && file.url.startsWith('blob:') && isImageType(file.type)) {
+    return (
+      <span className="relative mb-1 block overflow-hidden rounded-lg">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={file.url} alt={file.name} className="max-h-72 max-w-full rounded-lg object-cover opacity-80" />
+        <span className="absolute inset-0 flex items-center justify-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur">
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </span>
+        </span>
+      </span>
+    );
+  }
   if (pending || !file.url) {
     return (
       <span className="mb-1 flex items-center gap-1.5 text-xs opacity-80">
@@ -1033,7 +1078,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   };
 
   /** caption: texto de la vista previa de adjuntos (no toca lo escrito en la caja normal) */
-  const send = async (file?: { key: string; name: string; type: string; size: number }, caption?: string) => {
+  const send = async (file?: { key: string; name: string; type: string; size: number }, caption?: string, existingTemp?: string) => {
     if (editing && !file) return saveEdit();
     const source = caption ?? text;
     // Tarjeta: primero se avisa; al confirmar se manda con solo los ultimos 4 digitos
@@ -1048,9 +1093,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     if (body.length > CHAT_MAX_LENGTH) return toast.error(`Máximo ${CHAT_MAX_LENGTH} letras por mensaje`);
     // Solo cuentan las menciones que siguen en el texto
     const mentions = mentioned.filter((p) => typed.includes(`@${p.name}`)).map((p) => p.id);
-    const tempId = `tmp-${Date.now()}`;
+    const tempId = existingTemp ?? `tmp-${Date.now()}`;
     stickBottom.current = true;
-    setMessages((p) => [
+    if (existingTemp) setMessages((p) => p.map((m) => (m.id === existingTemp ? { ...m, body, replyTo, mentions } : m)));
+    else setMessages((p) => [
       ...p,
       {
         id: tempId,
@@ -1099,9 +1145,34 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   };
 
   /** Foto o documento: se sube directo a R2 (las fotos se comprimen) y se manda con el texto escrito. */
-  const attach = async (picked: File, caption?: string) => {
+  const attach = async (picked: File, caption?: string, localUrl?: string | null) => {
     if (!CHAT_FILE_TYPES[picked.type]) return toast.error('Solo imágenes, PDF, Word o Excel');
+    if (!sel) return;
     setUploading(true);
+    // Se ve en el chat al instante (como WhatsApp) mientras se sube
+    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    stickBottom.current = true;
+    setMessages((p) => [
+      ...p,
+      {
+        id: tempId,
+        conversationId: convId ?? '',
+        authorId: me,
+        authorName: 'Tú',
+        fromSupport: false,
+        body: (caption ?? '').trim(),
+        path: pathname,
+        createdAt: new Date().toISOString(),
+        replyTo: caption ? replyTo : null,
+        mentions: [],
+        file: { name: picked.name, type: picked.type, size: picked.size, url: localUrl ?? '' },
+        reactions: [],
+        editedAt: null,
+        deleted: false,
+        pinnedAt: null,
+      },
+    ]);
+    let sent = false;
     try {
       let blob: Blob = picked;
       let type = picked.type;
@@ -1125,8 +1196,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       if (!prep.ok) return toast.error(d?.error ?? 'No se pudo subir el archivo');
       const put = await fetch(d.uploadUrl, { method: 'PUT', headers: { 'Content-Type': type }, body: blob }).catch(() => null);
       if (!put?.ok) return toast.error('No se pudo subir el archivo. Revisa tu conexión.');
-      await send({ key: d.key, name, type, size: blob.size }, caption);
+      sent = true;
+      await send({ key: d.key, name, type, size: blob.size }, caption, tempId);
     } finally {
+      if (!sent) setMessages((p) => p.filter((m) => m.id !== tempId));
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
     }
@@ -1139,19 +1212,43 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [caption, setCaption] = useState('');
   const captionRef = useRef<HTMLTextAreaElement>(null);
   const MAX_STAGED = 5;
-  // Al cambiar de conversacion se descarta lo pendiente (y se libera la memoria de las vistas previas)
-  const stagedRef = useRef(staged);
-  stagedRef.current = staged;
+  // Borrador por conversacion: al cambiar de chat se guarda lo escrito (y los adjuntos sin
+  // enviar) y al volver se recupera. Vive en memoria: al cerrar o recargar se borra.
+  const draftSrc = useRef({ text, caption, staged, refs, replyTo, mentioned, editing });
+  draftSrc.current = { text, caption, staged, refs, replyTo, mentioned, editing };
+  const [, setDraftTick] = useState(0);
   useEffect(() => {
+    if (!selectedKey) return;
+    const d = drafts.get(selectedKey);
+    drafts.delete(selectedKey);
+    setText(d?.text ?? '');
+    setCaption(d?.caption ?? '');
+    setStaged(d?.staged ?? []);
+    setStagedIdx(0);
+    if (d) {
+      setRefs(d.refs);
+      setReplyTo(d.replyTo);
+      setMentioned(d.mentioned);
+    }
+    setDraftTick((t) => t + 1);
     return () => {
-      stagedRef.current.forEach((s) => s.preview && URL.revokeObjectURL(s.preview));
-      setStaged([]);
-      setCaption('');
-      setStagedIdx(0);
+      const c = draftSrc.current;
+      const hasText = !c.editing && !!c.text.trim();
+      if (hasText || c.staged.length || c.refs.length) {
+        drafts.set(selectedKey, {
+          text: c.editing ? '' : c.text,
+          caption: c.caption,
+          staged: c.staged,
+          refs: c.refs,
+          replyTo: c.replyTo,
+          mentioned: c.mentioned,
+        });
+      }
     };
   }, [selectedKey]);
 
-  const stage = (files: File[]) => {
+  const stage = (input: File[]) => {
+    const files = input.map(friendlyName);
     const valid = files.filter((f) => f.size > 0 && CHAT_FILE_TYPES[f.type]);
     if (valid.length < files.length) toast.error('Solo imágenes, PDF, Word o Excel');
     if (!valid.length) return;
@@ -1196,8 +1293,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     setStaged([]);
     setCaption('');
     setStagedIdx(0);
-    for (let i = 0; i < items.length; i++) await attach(items[i].file, i === 0 ? text0 : '');
-    items.forEach((s) => s.preview && URL.revokeObjectURL(s.preview));
+    for (let i = 0; i < items.length; i++) await attach(items[i].file, i === 0 ? text0 : '', items[i].preview);
+    // La foto del servidor tarda un momento en cargar: se libera la local despues
+    setTimeout(() => items.forEach((s) => s.preview && URL.revokeObjectURL(s.preview)), 30_000);
   };
 
   /** Varios archivos (pegados o arrastrados): primero la vista previa */
@@ -1410,7 +1508,12 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           </span>
           <span className="mt-0.5 flex items-center justify-between gap-2">
             <span className={cn('truncate text-sm md:text-xs', c.unread ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
-              {c.lastMessage
+              {draftLabel(convKey(c)) && convKey(c) !== selectedKey ? (
+                <>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">Borrador: </span>
+                  {draftLabel(convKey(c))}
+                </>
+              ) : c.lastMessage
                 ? c.lastMessage.body
                 : c.kind === 'SUPPORT'
                   ? '¿Dudas? Escríbenos aquí'
@@ -1639,7 +1742,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
             )}
           </div>
           <div className="shrink-0 space-y-2 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="flex items-center gap-2.5 overflow-x-auto px-1 pb-1 pt-2.5">
               {staged.map((s, i) => (
                 <div key={s.preview ?? `${s.file.name}-${i}`} className="relative shrink-0">
                   <button
@@ -2028,7 +2131,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           // Cerca del final, los menus abren hacia arriba para no salirse
           const total = m.reactions.reduce((n, r) => n + r.userIds.length, 0);
           const startReply = () => {
-            setReplyTo({ id: m.id, authorName: mine ? 'Tú' : m.authorName, body: chatPlainText(m.body).slice(0, 120) || `📎 ${m.file?.name ?? 'Archivo'}` });
+            setReplyTo({ id: m.id, authorName: mine ? 'Tú' : m.authorName, body: chatPlainText(m.body).slice(0, 120) || fileLabel(m.file?.name) });
             setActionsFor(null);
             inputRef.current?.focus();
           };

@@ -21,6 +21,7 @@ import {
   SUPPORT_RETENTION_DAYS,
   chatPlainText,
   chatPreviewText,
+  fileLabel,
   directKey,
   maskCardNumbers,
   supportOpenNow,
@@ -103,7 +104,7 @@ export const toMessageDTO = (m: FullMessage): ChatMessageDTO => {
     ? {
         id: m.replyTo.id,
         authorName: m.replyTo.authorName,
-        body: m.replyTo.deletedAt ? '🚫 Mensaje eliminado' : preview(m.replyTo.body) || `📎 ${m.replyTo.fileName ?? 'Archivo'}`,
+        body: m.replyTo.deletedAt ? '🚫 Mensaje eliminado' : preview(m.replyTo.body) || fileLabel(m.replyTo.fileName),
       }
     : null;
   return {
@@ -303,7 +304,7 @@ export async function postMessage(conv: Conv, user: ChatUser, input: MessageInpu
   ]);
   const dto = toMessageDTO(message);
   publishChat(conv, 'chat', { message: dto, kind: conv.kind });
-  const text = preview(body) || `📎 ${file?.name ?? 'Archivo'}`;
+  const text = preview(body) || fileLabel(file?.name);
 
   // Avisos al celular: @menciones siempre; directos salvo silenciados;
   // "Toda la agencia" solo a quien pidio todos los mensajes
@@ -463,7 +464,7 @@ export async function searchMessages(conversationId: string, q: string) {
     authorId: r.authorId,
     authorName: r.authorName,
     fromSupport: r.fromSupport,
-    text: preview(r.body) || `📎 ${r.fileName ?? 'Archivo'}`,
+    text: preview(r.body) || fileLabel(r.fileName),
     createdAt: r.createdAt.toISOString(),
   }));
 }
@@ -513,7 +514,7 @@ async function lastMessages(ids: string[]) {
     WHERE "conversationId" = ANY(${ids})
     ORDER BY "conversationId", "createdAt" DESC`);
   for (const r of rows) {
-    const body = r.deletedAt ? '🚫 Mensaje eliminado' : preview(r.body) || `📎 ${r.fileName ?? 'Archivo'}`;
+    const body = r.deletedAt ? '🚫 Mensaje eliminado' : preview(r.body) || fileLabel(r.fileName);
     map.set(r.conversationId, { body, authorName: r.authorName, createdAt: r.createdAt.toISOString() });
   }
   return map;
@@ -805,7 +806,7 @@ export async function pinsOf(conversationId: string): Promise<ChatPinDTO[]> {
   return rows.map((r) => ({
     id: r.id,
     authorName: r.authorName,
-    text: preview(r.body) || `📎 ${r.fileName ?? 'Archivo'}`,
+    text: preview(r.body) || fileLabel(r.fileName),
     pinnedBy: r.pinnedBy,
     pinnedAt: r.pinnedAt!.toISOString(),
   }));

@@ -85,6 +85,10 @@ export const CHAT_FILE_TYPES: Record<string, string> = {
 };
 export const isImageType = (t: string) => t.startsWith('image/');
 
+/** Texto corto para un adjunto sin mensaje (lista de chats, avisos, citas) */
+export const fileLabel = (name?: string | null) =>
+  name && /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(name) ? '📷 Foto' : `📎 ${name || 'Archivo'}`;
+
 /** Venta, cotizacion, cliente... dentro del texto: [[sale:<id>|Fatima Torres · AB12CD34]] */
 export type ChatRefKind = 'sale' | 'quote' | 'client' | 'supplier' | 'lead';
 const REF_RE = /\[\[(sale|quote|client|supplier|lead):([a-z0-9]{8,40})\|([^\]\n]{1,80})\]\]/g;
