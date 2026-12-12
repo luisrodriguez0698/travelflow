@@ -53,6 +53,8 @@ function saveDone(done: Set<string>, valid: string[]) {
 export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }) {
   const root = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
+  // Celular: se muestran las primeras pendientes; el resto con "Ver todas"
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     // Lo que ya se envio hoy (desde cualquier dispositivo) cuenta como hecho
@@ -65,11 +67,29 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
   useEffect(() => {
     const el = root.current;
     if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // fromTo + clearProps: al terminar no queda ningun estilo puesto. Si el
+    // celular pausa la animacion (pestaña en segundo plano, ahorro de bateria),
+    // a los 2 s se fuerza el estado final: nunca quedan tareas invisibles
     const ctx = gsap.context(() => {
-      gsap.from('[data-task]', { x: -24, opacity: 0, duration: 0.5, stagger: 0.07, ease: 'power3.out', delay: 0.15 });
-      gsap.from('[data-progress]', { scaleX: 0, transformOrigin: '0% 50%', duration: 0.9, ease: 'power3.out', delay: 0.3 });
+      gsap.fromTo(
+        '[data-task]',
+        { x: -24, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.5, stagger: 0.07, ease: 'power3.out', delay: 0.15, clearProps: 'transform,opacity' }
+      );
+      gsap.fromTo(
+        '[data-progress]',
+        { scaleX: 0 },
+        { scaleX: 1, transformOrigin: '0% 50%', duration: 0.9, ease: 'power3.out', delay: 0.3, clearProps: 'transform' }
+      );
     }, el);
-    return () => ctx.revert();
+    const safety = setTimeout(() => {
+      gsap.killTweensOf(el.querySelectorAll('[data-task],[data-progress]'));
+      gsap.set(el.querySelectorAll('[data-task],[data-progress]'), { clearProps: 'transform,opacity' });
+    }, 2000);
+    return () => {
+      clearTimeout(safety);
+      ctx.revert();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks.map((t) => t.id).join('|')]);
 
@@ -103,6 +123,8 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
   };
 
   const doneCount = tasks.filter((t) => done.has(t.id)).length;
+  const MOBILE_LIMIT = 4;
+  const hiddenOnMobile = expanded ? 0 : Math.max(0, tasks.length - MOBILE_LIMIT);
   const allDone = tasks.length > 0 && doneCount === tasks.length;
 
   if (tasks.length === 0) {
@@ -145,14 +167,18 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
         </div>
 
         <ul className="grid gap-2 lg:grid-cols-2">
-          {tasks.map((t) => {
+          {tasks.map((t, index) => {
             const k = KIND[t.kind];
             const isDone = done.has(t.id);
             return (
               <li
                 key={t.id}
                 data-task
-                className={cn('flex items-center gap-3 rounded-xl border p-2.5 transition-opacity', isDone && 'opacity-50')}
+                className={cn(
+                  'flex items-center gap-3 rounded-xl border p-2.5 transition-opacity',
+                  isDone && 'opacity-50',
+                  !expanded && index >= MOBILE_LIMIT && 'hidden sm:flex'
+                )}
               >
                 <button
                   type="button"
@@ -191,6 +217,15 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
             );
           })}
         </ul>
+        {hiddenOnMobile > 0 && (
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="mt-2 w-full rounded-lg py-2 text-center text-xs font-medium text-primary hover:bg-primary/5 active:scale-[0.99] sm:hidden"
+          >
+            Ver {hiddenOnMobile} tarea{hiddenOnMobile === 1 ? '' : 's'} más
+          </button>
+        )}
         {more > 0 && (
           <p className="mt-3 text-center text-xs text-muted-foreground">
             y {more} pendiente{more === 1 ? '' : 's'} más ·{' '}

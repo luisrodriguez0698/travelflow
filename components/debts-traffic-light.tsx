@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import gsap from 'gsap';
+import { revealFrom } from '@/lib/gsap-reveal';
 import { Siren } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -58,7 +59,7 @@ export function DebtsTrafficLight({
           if (n) n.textContent = `${Math.round(state.v)}%`;
         },
       });
-      gsap.from('[data-deadline]', { x: -16, opacity: 0, duration: 0.45, stagger: 0.06, ease: 'power3.out' });
+      revealFrom('[data-deadline]', { x: -16, opacity: 0, duration: 0.45, stagger: 0.06, ease: 'power3.out' });
       gsap.to('[data-pulse="fast"]', { scale: 1.6, opacity: 0, duration: 0.9, repeat: -1, ease: 'power1.out' });
       gsap.to('[data-pulse="slow"]', { scale: 1.5, opacity: 0, duration: 1.6, repeat: -1, ease: 'power1.out' });
     }, el);

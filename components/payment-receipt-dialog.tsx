@@ -57,19 +57,61 @@ const KIND_LABEL = { anticipo: 'Anticipo', contado: 'Pago de contado', abono: 'A
 /** Fondo detras de la tarjeta (tambien el color de los cortes tipo boleto) */
 const BACKDROP = '#E9EEF6';
 
+/** Ancho fijo de la tarjeta exportada (en pantalla se escala para caber) */
+const CARD_WIDTH = 420;
+
+/**
+ * Logo como PNG pequeño en dataURL. Se redibuja en un canvas: las fotos grandes
+ * (o HEIC/WebP) fallan al exportar en Safari de iPhone; un PNG chico siempre sale.
+ */
 async function loadLogo(logo: string): Promise<string | null> {
   try {
     const res = await fetch(`/api/files/${encodeURIComponent(logo)}`);
     if (!res.ok) return null;
     const blob = await res.blob();
-    return await new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const max = 192;
+      const ratio = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+      canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/png');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   } catch {
     return null;
+  }
+}
+
+const isTouch = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
+/** Descarga un archivo (blob URL: funciona tambien en Safari, a diferencia de un dataURL largo). */
+function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** En celular: menu de compartir (Guardar imagen / Archivos / WhatsApp). Devuelve false si no se pudo. */
+async function shareFile(file: File, text?: string): Promise<'shared' | 'cancelled' | 'unsupported'> {
+  if (!isTouch() || !navigator.canShare?.({ files: [file] })) return 'unsupported';
+  try {
+    await navigator.share({ files: [file], ...(text && { text }) });
+    return 'shared';
+  } catch (error) {
+    // AbortError = el usuario cerro el menu; NotAllowedError = el navegador lo bloqueo
+    return (error as Error)?.name === 'AbortError' ? 'cancelled' : 'unsupported';
   }
 }
 
@@ -94,17 +136,51 @@ export function PaymentReceiptDialog({
   const { toast } = useToast();
   const cardRef = useRef<HTMLDivElement>(null);
   const [logo, setLogo] = useState<string | null>(null);
+  // El logo ya se intento cargar (con o sin exito): hasta entonces no se exporta
+  const [logoReady, setLogoReady] = useState(!sale.tenant?.logo);
   const [busy, setBusy] = useState<'png' | 'pdf' | 'share' | null>(null);
   const open = !!target;
 
   useEffect(() => {
     if (!open || !sale.tenant?.logo || logo) return;
     let alive = true;
-    loadLogo(sale.tenant.logo).then((l) => alive && setLogo(l));
+    loadLogo(sale.tenant.logo).then((l) => {
+      if (!alive) return;
+      setLogo(l);
+      setLogoReady(true);
+    });
     return () => {
       alive = false;
     };
   }, [open, sale.tenant?.logo, logo]);
+
+  // Vista previa: la tarjeta mide siempre 420px (asi se exporta) y en pantallas
+  // chicas se escala para caber, sin scroll horizontal
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  const [cardHeight, setCardHeight] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const w = frameRef.current?.clientWidth ?? CARD_WIDTH;
+      setScale(Math.min(1, w / CARD_WIDTH));
+      setCardHeight(cardRef.current?.offsetHeight ?? 0);
+    };
+    const t = setTimeout(measure, 0);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (frameRef.current) ro?.observe(frameRef.current);
+    if (cardRef.current) ro?.observe(cardRef.current);
+    return () => {
+      clearTimeout(t);
+      ro?.disconnect();
+    };
+  }, [open, target, logo]);
+
+  // Imagen lista de antemano: en iPhone compartir debe ocurrir justo al tocar;
+  // si se genera en ese momento, Safari bloquea el menu de compartir
+  const prepared = useRef<{ key: string; blob: Blob; dataUrl: string; w: number; h: number } | null>(null);
+  const targetKey = target ? (target.type === 'single' ? target.collection.id : 'summary') : '';
+  const prepKey = `${targetKey}|${logo ? 'logo' : 'nologo'}|${collections.length}`;
 
   const data = useMemo(() => buildData(sale, collections), [sale, collections]);
   const folio = sale.id.slice(-8).toUpperCase();
@@ -122,21 +198,49 @@ export function PaymentReceiptDialog({
       ? `¡Hola ${firstName}! 👋 Te compartimos el comprobante de tu ${KIND_LABEL[single.c.kind].toLowerCase()} de ${mxn(single.c.amount)} del ${shortDate(single.c.date)}${sale.destination?.name ? ` para tu viaje a ${sale.destination.name}` : ''}.\n\nSaldo pendiente: ${mxn(single.balanceAfter)}.\n¡Gracias por tu pago! ✈️`
       : `¡Hola ${firstName}! 👋 Te compartimos el resumen de tus pagos${sale.destination?.name ? ` de tu viaje a ${sale.destination.name}` : ''}.\n\nPagado: ${mxn(data.paid)} de ${mxn(sale.totalPrice)}\nSaldo pendiente: ${mxn(data.balance)}${data.standing?.next ? `\nPróximo pago: ${mxn(data.standing.next.pending)} a más tardar el ${shortDate(data.standing.next.dueDate)}` : ''}\n\n¡Gracias! ✈️`;
 
+  /**
+   * Genera la imagen. Safari (iPhone) a veces omite las imagenes (el logo) en la
+   * primera pasada de html-to-image: se hacen pasadas de calentamiento y se usa la ultima.
+   */
   const render = async () => {
-    if (!cardRef.current) throw new Error('sin tarjeta');
-    return toPng(cardRef.current, { pixelRatio: 3, backgroundColor: BACKDROP });
+    if (prepared.current?.key === prepKey) return prepared.current;
+    const node = cardRef.current;
+    if (!node) throw new Error('sin tarjeta');
+    const pixelRatio = isTouch() ? 2 : 3;
+    const opts = { pixelRatio, backgroundColor: BACKDROP, cacheBust: false, width: CARD_WIDTH, style: { transform: 'none' } };
+    let dataUrl = await toPng(node, opts);
+    if (logo) {
+      dataUrl = await toPng(node, opts);
+      dataUrl = await toPng(node, opts);
+    }
+    const blob = await (await fetch(dataUrl)).blob();
+    const result = { key: prepKey, blob, dataUrl, w: node.offsetWidth, h: node.offsetHeight };
+    prepared.current = result;
+    return result;
   };
+
+  // Se prepara sola en cuanto la tarjeta esta lista (logo incluido)
+  useEffect(() => {
+    if (!open || !logoReady) return;
+    prepared.current = null;
+    const t = setTimeout(() => void render().catch(() => undefined), 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, logoReady, prepKey]);
 
   const downloadPng = async () => {
     setBusy('png');
     try {
-      const url = await render();
-      const a = document.createElement('a');
-      a.download = `${fileBase}.png`;
-      a.href = url;
-      a.click();
+      const { blob } = await render();
+      const file = new File([blob], `${fileBase}.png`, { type: 'image/png' });
+      // Celular: menu de compartir (ahi esta "Guardar imagen"); computadora: descarga
+      const shared = await shareFile(file);
+      if (shared === 'unsupported') {
+        saveFile(blob, file.name);
+        if (isTouch()) toast({ title: 'Imagen lista', description: 'Si se abrió en otra pestaña, mantenla presionada y elige "Guardar imagen".' });
+      }
     } catch {
-      toast({ title: 'No se pudo generar la imagen', variant: 'destructive' });
+      toast({ title: 'No se pudo generar la imagen', description: 'Inténtalo de nuevo.', variant: 'destructive' });
     } finally {
       setBusy(null);
     }
@@ -145,16 +249,16 @@ export function PaymentReceiptDialog({
   const downloadPdf = async () => {
     setBusy('pdf');
     try {
-      const url = await render();
-      const node = cardRef.current!;
-      const w = node.offsetWidth;
-      const h = node.offsetHeight;
+      const { dataUrl, w, h } = await render();
       const { default: jsPDF } = await import('jspdf');
       const pdf = new jsPDF({ orientation: w > h ? 'l' : 'p', unit: 'px', format: [w, h], hotfixes: ['px_scaling'] });
-      pdf.addImage(url, 'PNG', 0, 0, w, h);
-      pdf.save(`${fileBase}.pdf`);
+      pdf.addImage(dataUrl, 'PNG', 0, 0, w, h);
+      const blob = pdf.output('blob');
+      const file = new File([blob], `${fileBase}.pdf`, { type: 'application/pdf' });
+      const shared = await shareFile(file);
+      if (shared === 'unsupported') saveFile(blob, file.name);
     } catch {
-      toast({ title: 'No se pudo generar el PDF', variant: 'destructive' });
+      toast({ title: 'No se pudo generar el PDF', description: 'Inténtalo de nuevo.', variant: 'destructive' });
     } finally {
       setBusy(null);
     }
@@ -164,26 +268,15 @@ export function PaymentReceiptDialog({
   const sendWhatsapp = async () => {
     setBusy('share');
     try {
-      const url = await render();
-      const blob = await (await fetch(url)).blob();
+      const { blob } = await render();
       const file = new File([blob], `${fileBase}.png`, { type: 'image/png' });
-      const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-      if (touch && navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], text: message });
-        } catch {
-          // el usuario cerro el menu de compartir
-        }
-        return;
-      }
-      const a = document.createElement('a');
-      a.download = file.name;
-      a.href = url;
-      a.click();
+      const shared = await shareFile(file, message);
+      if (shared !== 'unsupported') return;
+      saveFile(blob, file.name);
       window.open(whatsappTo(sale.client.phone ?? null, message), '_blank', 'noopener,noreferrer');
       toast({ title: 'Imagen descargada', description: 'Adjúntala en el chat de WhatsApp que se abrió (arrástrala a la conversación).' });
     } catch {
-      toast({ title: 'No se pudo preparar el comprobante', variant: 'destructive' });
+      toast({ title: 'No se pudo preparar el comprobante', description: 'Inténtalo de nuevo.', variant: 'destructive' });
     } finally {
       setBusy(null);
     }
@@ -197,8 +290,16 @@ export function PaymentReceiptDialog({
           <DialogDescription>Descárgalo o envíalo por WhatsApp. Así lo verá tu cliente:</DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[60vh] overflow-auto rounded-xl">
-          <div ref={cardRef} style={{ background: BACKDROP, width: 420 }} className="mx-auto p-5 font-sans antialiased">
+        <div ref={frameRef} className="overflow-x-hidden rounded-xl md:max-h-[60vh] md:overflow-y-auto">
+          <div
+            className="mx-auto"
+            style={{ width: CARD_WIDTH * scale, height: cardHeight ? cardHeight * scale : undefined }}
+          >
+          <div
+            ref={cardRef}
+            style={{ background: BACKDROP, width: CARD_WIDTH, transform: scale < 1 ? `scale(${scale})` : undefined, transformOrigin: 'top left' }}
+            className="p-5 font-sans antialiased"
+          >
             <div className="relative overflow-hidden rounded-[22px] bg-white shadow-[0_10px_30px_-10px_rgba(15,23,42,0.35)]">
               <Header agency={agency} logo={logo} title={target?.type === 'summary' ? 'Resumen de pagos' : 'Comprobante de pago'} />
               {target?.type === 'single' && single && (
@@ -208,18 +309,19 @@ export function PaymentReceiptDialog({
               <Footer sale={sale} />
             </div>
           </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
-          <Button variant="outline" onClick={downloadPng} disabled={!!busy}>
+          <Button variant="outline" onClick={downloadPng} disabled={!!busy || !logoReady}>
             {busy === 'png' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
             PNG
           </Button>
-          <Button variant="outline" onClick={downloadPdf} disabled={!!busy}>
+          <Button variant="outline" onClick={downloadPdf} disabled={!!busy || !logoReady}>
             {busy === 'pdf' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
             PDF
           </Button>
-          <Button onClick={sendWhatsapp} disabled={!!busy} className="bg-emerald-600 text-white hover:bg-emerald-700">
+          <Button onClick={sendWhatsapp} disabled={!!busy || !logoReady} className="bg-emerald-600 text-white hover:bg-emerald-700">
             {busy === 'share' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Share2 className="mr-1.5 h-4 w-4" />}
             WhatsApp
           </Button>

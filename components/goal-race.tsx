@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import gsap from 'gsap';
+import { revealFrom } from '@/lib/gsap-reveal';
 import confetti from 'canvas-confetti';
 import { Flag, Plane, Trophy } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -53,7 +54,7 @@ export function GoalRace({ runners, title }: { runners: RaceRunner[]; title: str
           tl.fromTo(stamp, { scale: 2.6, opacity: 0, rotation: -35 }, { scale: 1, opacity: 1, rotation: -12, duration: 0.35, ease: 'power4.in' }, 1.6);
         }
       });
-      gsap.from('[data-race-title]', { y: 12, opacity: 0, duration: 0.5 });
+      revealFrom('[data-race-title]', { y: 12, opacity: 0, duration: 0.5 });
     }, el);
 
     // Confeti si alguien ya llego a su meta

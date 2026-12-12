@@ -49,7 +49,7 @@ export function BottomNav() {
     return () => window.removeEventListener(CHAT_UNREAD_EVENT, onUnread);
   }, []);
 
-  const pill = 'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-colors';
+  const pill = 'tf-tab flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium';
 
   return (
     <nav
@@ -63,7 +63,7 @@ export function BottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              className={cn(pill, active ? 'bg-primary/10 text-blue-600 dark:text-blue-400' : 'text-muted-foreground')}
+              className={cn(pill, active ? 'tf-tab-active bg-primary/10 text-blue-600 dark:text-blue-400' : 'text-muted-foreground')}
             >
               <item.icon className="w-5 h-5" />
               <span>{item.title}</span>

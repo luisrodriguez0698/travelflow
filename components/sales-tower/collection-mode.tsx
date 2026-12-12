@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
+import { revealFrom } from '@/lib/gsap-reveal';
 import confetti from 'canvas-confetti';
 import { CalendarClock, CheckCircle2, MessageCircle, Phone, Plane, Receipt, SkipForward, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -79,7 +80,7 @@ export function CollectionMode({ open, onOpenChange, sales }: { open: boolean; o
     if (!finished) return;
     if (!prefersReducedMotion()) {
       confetti({ particleCount: 110, spread: 90, origin: { y: 0.55 }, colors: ['#0ea5e9', '#22d3ee', '#10b981', '#fbbf24'] });
-      if (summaryRef.current) gsap.from(summaryRef.current.querySelectorAll('[data-sum]'), { y: 20, opacity: 0, stagger: 0.1, duration: 0.5, ease: 'power3.out' });
+      if (summaryRef.current) revealFrom(summaryRef.current.querySelectorAll('[data-sum]'), { y: 20, opacity: 0, stagger: 0.1, duration: 0.5, ease: 'power3.out' });
     }
   }, [finished]);
 

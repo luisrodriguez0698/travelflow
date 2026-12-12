@@ -27,6 +27,8 @@ import { ViewAsBanner } from '@/components/view-as-banner';
 import { Cobrowse } from '@/components/cobrowse';
 import { ChatWidget } from '@/components/chat/chat-widget';
 import { prisma } from '@/lib/prisma';
+import { PageTransition } from '@/components/page-transition';
+import { ActivityBar } from '@/components/activity-bar';
 
 export default async function DashboardLayout({
   children,
@@ -100,10 +102,13 @@ export default async function DashboardLayout({
             <SectionTabs />
             {/* Pilo: "¿Qué ves aquí?" la primera vez en cada pantalla */}
             <PageIntro />
-            {children}
+            {/* Deslizar/aparecer al cambiar de pagina (no vuelve a montar nada) */}
+            <PageTransition>{children}</PageTransition>
           </main>
         </DashboardContent>
         <BottomNav />
+        {/* "Trabajando…": al cambiar de pagina y al guardar/eliminar/enviar */}
+        <ActivityBar />
         {/* Confeti y felicitaciones en vivo (metas alcanzadas) */}
         <Celebrations />
         {/* Buscador global (Ctrl+K) */}

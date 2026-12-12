@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import gsap from 'gsap';
+import { revealFrom } from '@/lib/gsap-reveal';
 import { toast } from '@/lib/toast';
 import { Ban, CalendarClock, Coins, HandCoins, Hourglass, Loader2, Pencil, Settings2, SlidersHorizontal, Undo2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -743,7 +744,7 @@ export default function CommissionsPage() {
     const el = root.current;
     if (!el || loading || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ctx = gsap.context(() => {
-      gsap.from('[data-kpi], [data-agent]', { y: 16, opacity: 0, duration: 0.45, stagger: 0.06, ease: 'power3.out' });
+      revealFrom('[data-kpi], [data-agent]', { y: 16, opacity: 0, duration: 0.45, stagger: 0.06, ease: 'power3.out' });
       el.querySelectorAll<HTMLElement>('[data-count]').forEach((n) => {
         const target = Number(n.dataset.count) || 0;
         const st = { v: 0 };

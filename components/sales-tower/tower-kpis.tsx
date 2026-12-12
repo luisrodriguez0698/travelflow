@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
+import { revealFrom } from '@/lib/gsap-reveal';
 import { AlertTriangle, CalendarClock, CheckCircle2, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { money, prefersReducedMotion, type TowerData } from './types';
@@ -44,7 +45,7 @@ export function TowerKpis({ kpis }: { kpis: TowerData['kpis'] }) {
   useEffect(() => {
     if (prefersReducedMotion()) return;
     const ctx = gsap.context(() => {
-      gsap.from('[data-kpi]', { y: 24, opacity: 0, duration: 0.6, stagger: 0.08, ease: 'power3.out' });
+      revealFrom('[data-kpi]', { y: 24, opacity: 0, duration: 0.6, stagger: 0.08, ease: 'power3.out' });
     }, root);
     return () => ctx.revert();
   }, []);

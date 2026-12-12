@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
+import { revealFrom } from '@/lib/gsap-reveal';
 import { MotionPathPlugin } from 'gsap/MotionPathPlugin';
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Landmark, Truck, Users, Waypoints, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -82,7 +83,7 @@ export function MoneyFlow() {
     const el = root.current;
     if (!el || !flow || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ctx = gsap.context(() => {
-      gsap.from('[data-flow-node]', { y: 16, opacity: 0, duration: 0.5, stagger: 0.07, ease: 'power3.out' });
+      revealFrom('[data-flow-node]', { y: 16, opacity: 0, duration: 0.5, stagger: 0.07, ease: 'power3.out' });
       // Numeros que cuentan
       gsap.utils.toArray<HTMLElement>('[data-count]').forEach((n) => {
         const target = Number(n.dataset.count);

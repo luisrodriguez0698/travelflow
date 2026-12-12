@@ -366,6 +366,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
 
   const me = list?.me ?? (session?.user as { id?: string } | undefined)?.id ?? '';
   const convIdRef = useRef<string | null>(null);
+  // Ids de los mensajes que ya estaban al abrir la conversacion: solo los nuevos se animan
+  const initialIds = useRef<Set<string>>(new Set());
   convIdRef.current = convId;
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickBottom = useRef(true);
@@ -445,6 +447,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       .then((d) => {
         if (!alive || !d) return;
         setConvId(currentId);
+        initialIds.current = new Set((d.messages as { id: string }[]).map((x) => x.id));
         setMessages(d.messages);
         setHasMore(d.hasMore);
         setPeerReadAt(d.peerReadAt);
@@ -1592,6 +1595,9 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           const inGroup = sel.kind === 'TEAM' && !mine && !m.fromSupport;
           const showName = !mine && (sel.kind !== 'DIRECT' || m.fromSupport) && firstOfRun;
           const pending = m.id.startsWith('tmp-');
+          // Entra con animacion: el mio al enviarlo (temporal) y los que llegan de otros.
+          // El mio confirmado no se vuelve a animar (solo cambia de id temporal a real)
+          const animateIn = pending || (!mine && !initialIds.current.has(m.id) && i >= messages.length - 3);
           const seen = !!peerReadAt && peerReadAt >= m.createdAt;
           const dark = mine || m.fromSupport;
           const tone = dark ? 'text-white/70' : 'text-muted-foreground';
@@ -1620,7 +1626,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
               )}
               <div
                 id={`msg-${m.id}`}
-                className={cn('group flex items-start gap-1.5 rounded-xl transition-colors duration-700', flashId === m.id && 'bg-amber-300/30', mine ? 'justify-end' : 'justify-start', firstOfRun && !newDay && i > 0 && 'pt-1.5', m.reactions.length > 0 && 'pb-3')}
+                className={cn('group flex items-start gap-1.5 rounded-xl transition-colors duration-700', animateIn && 'tf-msg-in', flashId === m.id && 'bg-amber-300/30', mine ? 'justify-end' : 'justify-start', firstOfRun && !newDay && i > 0 && 'pt-1.5', m.reactions.length > 0 && 'pb-3')}
               >
                 {inGroup &&
                   (firstOfRun ? (
