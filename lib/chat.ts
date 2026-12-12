@@ -317,7 +317,11 @@ export async function postMessage(conv: Conv, user: ChatUser, input: MessageInpu
     if (wanted.length) chatPush(conv, wanted, `${user.name} · Toda la agencia`, text);
   }
   if (conv.kind === 'SUPPORT') {
-    if (conv.handoffAt) {
+    if (conv.handoffAt && (await humanSessionEnded(conv))) {
+      // La sesion con el asesor termino por inactividad: vuelve a contestar Pilo
+      await prisma.chatConversation.update({ where: { id: conv.id }, data: { handoffAt: null } });
+      scheduleBotReply({ ...conv, handoffAt: null }, user, body, !!file, true);
+    } else if (conv.handoffAt) {
       // Ya la atiende una persona: aviso en vivo al panel y por correo
       publishToStaff('support-message', { conversationId: conv.id, handoff: true });
       await alertSupportStaff(conv, user.name, text);
@@ -328,13 +332,32 @@ export async function postMessage(conv: Conv, user: ChatUser, input: MessageInpu
   return dto;
 }
 
-/** Pilo contesta (con un instante de "escribiendo…" para que se sienta natural). */
-function scheduleBotReply(conv: Conv, user: ChatUser, body: string, hasFile: boolean) {
-  publishChat(conv, 'chat-typing', { conversationId: conv.id, userId: 'pilo', name: 'Pilo' });
-  setTimeout(() => void botReply(conv, user, body, hasFile).catch((error) => console.error('Support bot failed', error)), 900);
+/** Sin mensajes por este tiempo (despues de que contesto un asesor), Pilo retoma la conversacion. */
+const HUMAN_SESSION_IDLE_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * ¿Termino la sesion con el asesor? Solo si una persona de soporte ya contesto
+ * y despues nadie escribio en 2 horas. Si aun no contesta nadie (p. ej. fuera
+ * de horario), sigue esperando a una persona: Pilo no le "gana" la duda.
+ */
+async function humanSessionEnded(conv: Conv): Promise<boolean> {
+  if (!conv.handoffAt) return false;
+  // conv.lastMessageAt = ultima actividad antes de este mensaje
+  if (Date.now() - conv.lastMessageAt.getTime() < HUMAN_SESSION_IDLE_MS) return false;
+  const humanReply = await prisma.chatMessage.findFirst({
+    where: { conversationId: conv.id, fromSupport: true, authorName: { not: BOT_NAME }, createdAt: { gte: conv.handoffAt } },
+    select: { id: true },
+  });
+  return !!humanReply;
 }
 
-async function botReply(conv: Conv, user: ChatUser, body: string, hasFile: boolean) {
+/** Pilo contesta (con un instante de "escribiendo…" para que se sienta natural). */
+function scheduleBotReply(conv: Conv, user: ChatUser, body: string, hasFile: boolean, welcomeBack = false) {
+  publishChat(conv, 'chat-typing', { conversationId: conv.id, userId: 'pilo', name: 'Pilo' });
+  setTimeout(() => void botReply(conv, user, body, hasFile, welcomeBack).catch((error) => console.error('Support bot failed', error)), 900);
+}
+
+async function botReply(conv: Conv, user: ChatUser, body: string, hasFile: boolean, welcomeBack = false) {
   const [fresh, count, lastBot] = await Promise.all([
     prisma.chatConversation.findUnique({ where: { id: conv.id }, select: { handoffAt: true } }),
     prisma.chatMessage.count({ where: { conversationId: conv.id } }),
@@ -352,7 +375,18 @@ async function botReply(conv: Conv, user: ChatUser, body: string, hasFile: boole
   const now = new Date();
   const [message] = await prisma.$transaction([
     prisma.chatMessage.create({
-      data: { conversationId: conv.id, authorId: null, authorName: BOT_NAME, fromSupport: true, body: reply.text },
+      data: {
+        conversationId: conv.id,
+        authorId: null,
+        authorName: BOT_NAME,
+        fromSupport: true,
+        // Regreso tras la sesion con un asesor: se presenta de nuevo
+        body: welcomeBack && !reply.handoff
+          ? `Hola de nuevo 👋, soy Pilo. Si necesitas otra vez a una persona, toca **Hablar con un asesor**.
+
+${reply.text}`
+          : reply.text,
+      },
       include: MESSAGE_INCLUDE,
     }),
     prisma.chatConversation.update({ where: { id: conv.id }, data: { lastMessageAt: now, ...(reply.handoff && { handoffAt: now }) } }),
