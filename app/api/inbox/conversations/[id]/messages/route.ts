@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { rateLimit } from '@/lib/rate-limit';
 import { InboxError, loadConversation, sendMessage } from '@/lib/inbox';
 import { inboxAccess, inboxErrorResponse } from '@/lib/inbox-api';
+import { withIdempotency } from '@/lib/idempotency';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,19 @@ const schema = z
   .refine((v) => !!v.text?.trim() || !!v.file, 'Escribe un mensaje o adjunta un archivo');
 
 // Responder al cliente (texto o archivo) por su mismo canal
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, ctx: { params: { id: string } }) {
+  try {
+    // Reintento del mismo mensaje (se fue la señal): no se manda dos veces al cliente
+    return await withIdempotency(request, 'inbox-message', async () => (await inboxAccess('edit')).tenantId, () => sendOne(request, ctx), {
+      idOf: (b) => ((b.message as { id?: string } | undefined)?.id),
+      replay: () => NextResponse.json({ replayed: true }),
+    });
+  } catch (error) {
+    return inboxErrorResponse(error, 'No se pudo enviar el mensaje');
+  }
+}
+
+async function sendOne(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const access = await inboxAccess('edit');
     if (!rateLimit(`inbox-send:${access.userId}`, 40, 60_000).allowed) {

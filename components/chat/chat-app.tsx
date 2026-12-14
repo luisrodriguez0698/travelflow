@@ -15,6 +15,8 @@ import { usePresence, useRealtimeEvent } from '@/components/realtime-provider';
 import { usePlan } from '@/hooks/use-plan';
 import { can } from '@/lib/permissions';
 import { toast } from '@/lib/toast';
+import { loadTextDraft, saveTextDraft, sweepTextDrafts } from '@/lib/chat-drafts';
+import { IDEMPOTENCY_HEADER, newIdempotencyKey, onConnectionBack } from '@/lib/offline-save';
 import { cn } from '@/lib/utils';
 import {
   CHAT_FILE_TYPES,
@@ -93,9 +95,10 @@ type Draft = {
   mentioned: Person[];
 };
 const drafts = new Map<string, Draft>();
-const draftLabel = (key: string) => {
+const draftLabel = (key: string, me: string) => {
   const d = drafts.get(key);
-  if (!d) return '';
+  // Sin borrador en memoria (p. ej. tras recargar): el texto guardado en este navegador
+  if (!d) return (loadTextDraft(me, `chat:${key}`) ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
   const t = (d.text || d.caption).trim().replace(/\s+/g, ' ');
   if (t) return t.slice(0, 80);
   if (d.staged.length) return d.staged.length > 1 ? `📎 ${d.staged.length} archivos` : fileLabel(d.staged[0].file.name);
@@ -1405,7 +1408,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       convIdRef.current = data.conversationId;
       setConvId(data.conversationId);
     }
-    setMessages((p) => sortMsgs([...p.filter((m) => m.id !== tempId && m.id !== data.message.id), data.message]));
+    sendKeys.current.delete(tempId);
+    // replayed: ya habia llegado antes de perder la señal; se quita el temporal y se recarga
+    if (data.message) setMessages((p) => sortMsgs([...p.filter((m) => m.id !== tempId && m.id !== data.message.id), data.message]));
+    else setMessages((p) => p.filter((m) => m.id !== tempId));
     scheduleReload();
   };
 
@@ -1440,16 +1446,24 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
 
   type SendPayload = { body: string; path: string; replyToId?: string; mentions: string[]; file?: { key: string; name: string; type: string; size: number } };
   /** Manda al servidor. Sin conexion (o servidor caido) el mensaje queda para reintentar. */
+  // Una llave por mensaje: sus reintentos no lo duplican aunque el primero si haya llegado
+  const sendKeys = useRef(new Map<string, string>());
   const deliver = async (tempId: string, payload: SendPayload, target: ChatSelection, onReject?: (error: string) => void) => {
     const cid = convIdRef.current;
+    let key = sendKeys.current.get(tempId);
+    if (!key) {
+      key = newIdempotencyKey();
+      sendKeys.current.set(tempId, key);
+    }
     const res = await fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', [IDEMPOTENCY_HEADER]: key },
       body: JSON.stringify(cid ? { conversationId: cid, ...payload } : { target, ...payload }),
     }).catch(() => null);
     const data = res ? await res.json().catch(() => null) : null;
     if (!res?.ok) {
-      const retryable = !res || res.status >= 500 || res.status === 429;
+      // 409: el mismo mensaje aun se esta guardando; se reintenta igual que sin señal
+      const retryable = !res || res.status >= 500 || res.status === 429 || res.status === 409;
       if (retryable) {
         markFailed(tempId, () => void deliver(tempId, payload, target, onReject));
         return toast.error('No se envió. Toca el ⚠ para reintentar.');
@@ -1632,9 +1646,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [, setDraftTick] = useState(0);
   useEffect(() => {
     if (!selectedKey) return;
+    sweepTextDrafts();
     const d = drafts.get(selectedKey);
     drafts.delete(selectedKey);
-    setText(d?.text ?? '');
+    setText(d?.text ?? loadTextDraft(me, `chat:${selectedKey}`) ?? '');
     setCaption(d?.caption ?? '');
     setStaged(d?.staged ?? []);
     setStagedIdx(0);
@@ -1646,6 +1661,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
     setDraftTick((t) => t + 1);
     return () => {
       const c = draftSrc.current;
+      if (!c.editing) saveTextDraft(me, `chat:${selectedKey}`, c.text);
       const hasText = !c.editing && !!c.text.trim();
       if (hasText || c.staged.length || c.refs.length) {
         drafts.set(selectedKey, {
@@ -1659,6 +1675,25 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       }
     };
   }, [selectedKey]);
+
+  // El texto tambien queda en este navegador: si recargas o se cierra, no se pierde
+  useEffect(() => {
+    if (!selectedKey || editing) return;
+    const t = setTimeout(() => saveTextDraft(me, `chat:${selectedKey}`, text), 400);
+    return () => clearTimeout(t);
+  }, [text, selectedKey, editing, me]);
+
+  // Mensajes con ⚠ (sin señal): se reenvian solos cuando vuelve la conexion
+  const failedCount = Object.keys(failed).length;
+  useEffect(() => {
+    if (!failedCount) return;
+    return onConnectionBack(() => {
+      const ids = Array.from(retryFns.current.keys());
+      ids.forEach((tid, i) => setTimeout(() => retryMessage(tid), i * 250));
+      if (ids.length) toast.success(ids.length === 1 ? 'Conexión de vuelta: reenviando tu mensaje' : `Conexión de vuelta: reenviando ${ids.length} mensajes`);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failedCount]);
 
   const stage = (input: File[]) => {
     const files = input.map(friendlyName);
@@ -2105,10 +2140,10 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
           </span>
           <span className="mt-0.5 flex items-center justify-between gap-2">
             <span className={cn('truncate text-sm md:text-xs', c.unread ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
-              {draftLabel(convKey(c)) && convKey(c) !== selectedKey ? (
+              {draftLabel(convKey(c), me) && convKey(c) !== selectedKey ? (
                 <>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400">Borrador: </span>
-                  {draftLabel(convKey(c))}
+                  {draftLabel(convKey(c), me)}
                 </>
               ) : c.lastMessage
                 ? c.lastMessage.body

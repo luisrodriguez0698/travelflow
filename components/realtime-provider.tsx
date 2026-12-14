@@ -28,7 +28,10 @@ const EVENTS = ['ready', 'activity', 'data-changed', 'presence', 'editing', 'ses
 
 export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { update } = useSession();
+  const { data: authSession, update } = useSession();
+  // Id de esta sesion (este equipo): para cerrar solo la que corresponde
+  const sidRef = useRef<string | null>(null);
+  sidRef.current = (authSession?.user as { sid?: string | null } | undefined)?.sid ?? null;
   const busRef = useRef<EventTarget>();
   busRef.current ??= new EventTarget();
   const [online, setOnline] = useState<PresenceUser[]>([]);
@@ -71,8 +74,15 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
     // Sesion: el Admin desactivo al usuario o cambio sus permisos -> reaccion inmediata
     const onSession = async (e: Event) => {
-      const { reason } = (e as CustomEvent).detail as { reason: string };
+      const { reason, sid, except } = (e as CustomEvent).detail as { reason: string; sid?: string; except?: string | null };
       if (reason === 'revoked') {
+        // Cierre de una sesion concreta (o de "las demas"): solo si es esta
+        if (sid !== undefined || except !== undefined) {
+          const mine = sidRef.current;
+          if (sid !== undefined ? sid !== mine : except === mine) return;
+          await signOut({ callbackUrl: '/login?closed=1' });
+          return;
+        }
         await signOut({ callbackUrl: '/login?disabled=1' });
       } else if (reason === 'permissions') {
         await update(); // vuelve a leer permisos del servidor

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { rateLimit } from '@/lib/rate-limit';
+import { withIdempotency } from '@/lib/idempotency';
 import { chatErrorResponse, chatUser, findOrCreate, listConversations, loadConversation, postMessage, unreadTotal, type ChatTarget } from '@/lib/chat';
 import { CHAT_FILE_TYPES, CHAT_MAX_LENGTH, CHAT_MAX_MENTIONS } from '@/lib/chat-shared';
 
@@ -45,6 +46,24 @@ const schema = z.object({
 
 /** Enviar un mensaje (a una conversacion existente o a una nueva: soporte, equipo o directo). */
 export async function POST(request: NextRequest) {
+  try {
+    // Reintento del mismo mensaje (se fue la señal): no se publica dos veces
+    return await withIdempotency(request, 'chat-message', async () => (await chatUser()).tenantId, () => postOne(request), {
+      idOf: (b) => {
+        const id = (b.message as { id?: string } | undefined)?.id;
+        return id && typeof b.conversationId === 'string' ? `${b.conversationId}:${id}` : undefined;
+      },
+      replay: (r) => NextResponse.json({ replayed: true, conversationId: r.split(':')[0] }),
+    });
+  } catch (error) {
+    const chatError = chatErrorResponse(error);
+    if (chatError) return chatError;
+    console.error('Chat send error:', error);
+    return NextResponse.json({ error: 'No se pudo enviar' }, { status: 500 });
+  }
+}
+
+async function postOne(request: NextRequest) {
   try {
     const user = await chatUser();
     if (!rateLimit(`chat:${user.id}`, 30, 60_000).allowed) {

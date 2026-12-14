@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { IDEMPOTENCY_HEADER, newIdempotencyKey } from '@/lib/offline-save';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -240,6 +241,11 @@ export default function SaleDetailPage() {
 
   // Modal for payment
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  // Llave del abono en curso: doble clic o reintento no lo registran dos veces
+  const paymentKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isPaymentModalOpen) paymentKey.current = null;
+  }, [isPaymentModalOpen]);
   /** Cobro recien registrado cuyo comprobante se pidio abrir ("Enviar comprobante") */
   const [receiptRequest, setReceiptRequest] = useState<string | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<PaymentPlan | null>(null);
@@ -435,7 +441,7 @@ export default function SaleDetailPage() {
     try {
       const res = await fetch(`/api/sales/${id}/payments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [IDEMPOTENCY_HEADER]: (paymentKey.current ??= newIdempotencyKey()) },
         body: JSON.stringify({
           paymentId: selectedPayment.id,
           amount,

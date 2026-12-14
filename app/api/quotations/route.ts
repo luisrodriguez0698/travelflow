@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { linkBookingToLead } from '@/lib/leads';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
+import { withIdempotency } from '@/lib/idempotency';
 import { saleTotalFromItems, salePriceToStore } from '@/lib/booking-pricing';
 import { parsePaymentAmounts, planUpdateError, resolvePlanDates } from '@/lib/payment-plan';
 import { resolveAgent } from '@/lib/booking-agent';
@@ -85,7 +86,19 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// Crear con llave de idempotencia: un reintento (sin conexion, doble clic) no duplica
 export async function POST(request: NextRequest) {
+  try {
+    return await withIdempotency(request, 'quotation', async () => (await requireAccess('cotizaciones', 'create')).tenantId, () => createQuotation(request));
+  } catch (error) {
+    const accessError = accessErrorResponse(error);
+    if (accessError) return accessError;
+    console.error('Error creating quotation:', error);
+    return NextResponse.json({ error: 'Error creating quotation' }, { status: 500 });
+  }
+}
+
+async function createQuotation(request: NextRequest) {
   try {
     const access = await requireAccess('cotizaciones', 'create');
     const tenantId = access.tenantId;

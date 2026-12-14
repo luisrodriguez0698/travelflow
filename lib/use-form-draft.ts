@@ -74,9 +74,9 @@ export function useFormDraft<T>({ scope, value, restore, isEmpty, allowRestore =
 
   // Restaurar una sola vez, cuando ya sabemos quien es el usuario.
   useEffect(() => {
-    if (ready.current || status === 'loading') return;
+    // Espera a tener usuario y contexto (p. ej. una edicion que aun carga)
+    if (ready.current || status === 'loading' || !key) return;
     ready.current = true;
-    if (!key) return;
     sweep();
     const stored = allowRestore ? read<T>(key) : null;
     if (!stored) return;

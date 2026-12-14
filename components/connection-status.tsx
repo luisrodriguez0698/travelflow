@@ -54,6 +54,8 @@ export function ConnectionStatus() {
     attempt.current = 0;
     if (statusRef.current === 'ok' || statusRef.current === 'back') return;
     update('back');
+    // Formularios y chats con guardados pendientes los mandan ahora
+    window.dispatchEvent(new Event('tf-connection-back'));
     clearTimeout(backTimer.current);
     backTimer.current = setTimeout(() => update('ok'), BACK_VISIBLE_MS);
   }, [update]);

@@ -14,6 +14,7 @@ import { toast } from '@/lib/toast';
 import { isChannel, type InboxCardDTO } from '@/lib/inbox-shared';
 import { dockConversation, setDockActive, setDockOpen, undockConversation, useDock, type DockItem } from '@/lib/inbox-dock';
 import { cacheList, getCachedList, prefetchConversation } from '@/lib/inbox-cache';
+import { draftPreview, useChatDraftsVersion } from '@/lib/chat-drafts';
 import { badgeLabel, useInboxAllowed, useNavBadges, useNavOff } from '@/hooks/use-nav-badges';
 import { ContactAvatar } from './channel-icon';
 import { ConversationPanel } from './conversation-panel';
@@ -236,6 +237,9 @@ function DockTabs({ items, active }: { items: DockItem[]; active: string | null 
 
 /** Lista de chats dentro de la ventana: la misma de la Bandeja (se pinta al instante desde memoria). */
 function DockList() {
+  const { data: session } = useSession();
+  const me = (session?.user as { id?: string } | undefined)?.id ?? '';
+  useChatDraftsVersion();
   const [data, setData] = useState<ListData | null>(() => getCachedList<ListData>(''));
   const [q, setQ] = useState('');
   const req = useRef(0);
@@ -314,8 +318,17 @@ function DockList() {
                 </span>
                 <span className="mt-0.5 flex items-center gap-2">
                   <span className={cn('min-w-0 flex-1 truncate text-[13px]', c.unread > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                    {c.lastDirection === 'OUT' && <span className="text-muted-foreground">Tú: </span>}
-                    {c.lastPreview || '—'}
+                    {draftPreview(me, `inbox:${c.id}`) ? (
+                      <>
+                        <span className="font-medium text-[#1da851]">Borrador: </span>
+                        {draftPreview(me, `inbox:${c.id}`)}
+                      </>
+                    ) : (
+                      <>
+                        {c.lastDirection === 'OUT' && <span className="text-muted-foreground">Tú: </span>}
+                        {c.lastPreview || '—'}
+                      </>
+                    )}
                   </span>
                   {c.unread > 0 && (
                     <span className="min-w-[1.25rem] shrink-0 rounded-full bg-[#25D366] px-1.5 text-center text-[10px] font-bold leading-5 text-white">{c.unread}</span>

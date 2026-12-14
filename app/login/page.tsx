@@ -30,6 +30,9 @@ export default function LoginPage() {
     } else if (params.get('expired')) {
       setError('Tu sesión se cerró (cambio de contraseña o cierre de sesión en todos los equipos). Vuelve a entrar.');
       signOut({ redirect: false });
+    } else if (params.get('closed')) {
+      setError('Se cerró tu sesión en este equipo desde otro dispositivo. Si no fuiste tú, cambia tu contraseña.');
+      signOut({ redirect: false });
     } else if (params.get('changed')) {
       setError('Listo: cerramos tu sesión en todos los equipos. Entra de nuevo.');
       signOut({ redirect: false });

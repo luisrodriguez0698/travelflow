@@ -26,6 +26,7 @@ import { InboxMetrics } from './inbox-metrics';
 import { ChatRowMenu, archiveChange, pinChange, type RowChange } from './chat-row-menu';
 import { presets } from './snooze-menu';
 import { cacheList, getCachedList, prefetchConversation } from '@/lib/inbox-cache';
+import { draftPreview, useChatDraftsVersion } from '@/lib/chat-drafts';
 import { MobileChatShell } from '@/components/chat/mobile-chat-shell';
 
 interface BoardData {
@@ -722,6 +723,8 @@ const SWIPE_BTN = 76; // ancho de cada boton que aparece al deslizar
 const SWIPE_EVENT = 'inbox-row-swipe';
 
 function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowProps) {
+  useChatDraftsVersion();
+  const draft = active ? '' : draftPreview(me, `inbox:${c.id}`);
   const hours = windowHoursLeft(c.lastInboundAt);
   const [menu, setMenu] = useState(false);
   const touch = useTouch();
@@ -852,8 +855,17 @@ function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowP
           </div>
           <div className="mt-1 flex items-center gap-2">
             <p className={cn('min-w-0 flex-1 truncate text-[13px]', unread ? 'text-foreground' : 'text-muted-foreground')}>
-              {c.lastDirection === 'OUT' && <span className="text-muted-foreground">Tú: </span>}
-              {c.lastPreview || '—'}
+              {draft ? (
+                      <>
+                        <span className="font-medium text-[#1da851]">Borrador: </span>
+                        {draft}
+                      </>
+                    ) : (
+                      <>
+                        {c.lastDirection === 'OUT' && <span className="text-muted-foreground">Tú: </span>}
+                        {c.lastPreview || '—'}
+                      </>
+                    )}
             </p>
             {unread ? (
               <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="min-w-[1.25rem] shrink-0 rounded-full bg-[#25D366] px-1.5 text-center text-[10px] font-bold leading-5 text-white">

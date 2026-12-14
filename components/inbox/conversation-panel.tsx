@@ -49,6 +49,8 @@ import { useRealtimeEvent } from '@/components/realtime-provider';
 import { QuickRepliesManager, useQuickReplies } from './quick-replies';
 import { dockConversation, useComposerDraft, useRegisterComposer } from '@/lib/inbox-dock';
 import { cacheConversation, getCachedConversation } from '@/lib/inbox-cache';
+import { getMemoryDraft, loadTextDraft, saveTextDraft, setMemoryDraft, sweepTextDrafts } from '@/lib/chat-drafts';
+import { IDEMPOTENCY_HEADER, newIdempotencyKey, onConnectionBack } from '@/lib/offline-save';
 import { ClientCard, CLIENT_LINKED_EVENT } from './client-card';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -111,6 +113,9 @@ interface Props {
 }
 
 export type DealKind = 'quote' | 'sale';
+
+/** Lo que no se envio de un chat (se guarda al cambiar de chat). */
+type InboxDraft = { text: string; file: File | null; replyTo: InboxMessageDTO | null; noteMode: boolean };
 
 export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, onClose, details = false, compact = false, focusMessage = null }: Props) {
   const router = useRouter();
@@ -176,14 +181,35 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     setCard(cached?.card ?? null);
     setMessages(cached?.messages ?? []);
     setHasMore(cached?.hasMore ?? false);
-    setText('');
-    setFile(null);
-    setReplyTo(null);
     stick.current = true;
     seen.current = new Set();
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
+  // Borrador por chat (como WhatsApp): al cambiar de chat se guarda lo escrito, el archivo y
+  // la respuesta; al volver se recupera. El texto tambien queda en este navegador por si recargas.
+  const draftSrc = useRef({ text, file, replyTo, noteMode });
+  draftSrc.current = { text, file, replyTo, noteMode };
+  useEffect(() => {
+    sweepTextDrafts();
+    const key = `inbox:${id}`;
+    const d = getMemoryDraft<InboxDraft>(key);
+    setMemoryDraft(key, null);
+    setText(d?.text ?? loadTextDraft(me, key) ?? '');
+    setFile(d?.file ?? null);
+    setReplyTo(d?.replyTo ?? null);
+    setNoteMode(d?.noteMode ?? false);
+    return () => {
+      const c = draftSrc.current;
+      saveTextDraft(me, key, c.text);
+      if (c.text.trim() || c.file) setMemoryDraft<InboxDraft>(key, { ...c });
+    };
+  }, [id, me]);
+  useEffect(() => {
+    const t = setTimeout(() => saveTextDraft(me, `inbox:${id}`, text), 400);
+    return () => clearTimeout(t);
+  }, [text, id, me]);
+
   // Mensaje listo desde un boton de WhatsApp del sistema (modo NIIX): queda en la caja para revisarlo y enviarlo
   const focusDraft = useRef(false);
   const focusComposer = () =>
@@ -364,8 +390,8 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     }
   };
 
+  // El modo nota lo restaura el borrador del chat
   useEffect(() => {
-    setNoteMode(false);
     setMentionable(null);
   }, [id]);
   useEffect(() => {
@@ -424,9 +450,29 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     }
   };
 
+  // Sin señal al enviar: el mensaje queda en la caja y se envia solo al volver la conexion
+  const [queued, setQueued] = useState(false);
+  const sendRef = useRef<() => Promise<void>>();
+  useEffect(() => setQueued(false), [id]);
+  useEffect(() => {
+    if (!queued) return;
+    return onConnectionBack(() => {
+      setQueued(false);
+      void sendRef.current?.();
+    });
+  }, [queued]);
+
+  // Llave del mensaje en curso: si se reintenta (sin señal), el servidor no lo manda dos veces.
+  // Cambia si cambias el texto o el archivo (ya es otro mensaje).
+  const sendKey = useRef<string | null>(null);
+  useEffect(() => {
+    sendKey.current = null;
+  }, [text, file, id]);
+
   const send = async () => {
     if (noteMode) return saveNote();
     if (sending || (!text.trim() && !file)) return;
+    setQueued(false);
     setSending(true);
     try {
       let filePayload: { key: string; name: string; type: string; size: number } | undefined;
@@ -444,25 +490,33 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
       }
       const res = await fetch(`/api/inbox/conversations/${id}/messages`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [IDEMPOTENCY_HEADER]: (sendKey.current ??= newIdempotencyKey()) },
         body: JSON.stringify({ text: text.trim() || undefined, file: filePayload, replyToId: replyTo?.id }),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(body?.error ?? 'No se pudo enviar');
       stick.current = true;
-      setMessages((m) => (m.some((x) => x.id === body.message.id) ? m : [...m, body.message]));
-      if (body.message.status === 'FAILED') toast.error(body.message.error ?? 'Meta no aceptó el mensaje');
+      // replayed: ya se habia enviado antes de perder la señal; solo se refresca
+      if (body.message) setMessages((m) => (m.some((x) => x.id === body.message.id) ? m : [...m, body.message]));
+      else void load();
+      sendKey.current = null;
+      if (body.message?.status === 'FAILED') toast.error(body.message.error ?? 'Meta no aceptó el mensaje');
       setText('');
       setFile(null);
       setReplyTo(null);
       onChanged();
       input.current?.focus();
     } catch (e) {
-      toast.error((e as Error).message);
+      // fetch sin red lanza TypeError: se reintenta solo al reconectar
+      if (e instanceof TypeError || !navigator.onLine) {
+        setQueued(true);
+        toast('Sin conexión', { description: 'Tu mensaje se enviará solo cuando vuelva el internet.' });
+      } else toast.error((e as Error).message);
     } finally {
       setSending(false);
     }
   };
+  sendRef.current = send;
 
   // Responder: queda arriba de la caja y se enfoca para escribir de una vez
   const startReply = (m: InboxMessageDTO) => {
@@ -752,6 +806,15 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                   {quick.canEdit && text.trim() ? 'Guardar' : 'Editar'}
                 </button>
               </div>
+              )}
+              {queued && !noteMode && (
+                <div className="flex items-center gap-2 border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
+                  <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber-500" />
+                  <span className="min-w-0 flex-1">Sin conexión · se enviará solo al volver el internet</span>
+                  <button type="button" onClick={() => setQueued(false)} className="font-medium underline-offset-2 hover:underline">
+                    No enviar
+                  </button>
+                </div>
               )}
               {replyTo && !noteMode && (
                 <div className="mx-3 mt-2 flex items-start gap-2 rounded-lg border-l-4 border-emerald-500 bg-muted/60 px-2 py-1.5 text-xs">

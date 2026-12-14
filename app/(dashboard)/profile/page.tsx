@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { SessionsCard } from '@/components/sessions-card';
 import { signOut, useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -486,25 +487,8 @@ export default function ProfilePage() {
       {/* Calendario personal para Google Calendar / iPhone */}
       <CalendarFeedCard />
 
-      {/* Cerrar todas las sesiones abiertas */}
-      <Card className="p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-xl font-semibold">Sesiones abiertas</h2>
-            <p className="text-sm text-muted-foreground">¿Entraste en una computadora que no es tuya o perdiste tu celular? Cierra tu sesión en todos los equipos de una vez.</p>
-          </div>
-          <Button
-            variant="outline"
-            onClick={async () => {
-              const res = await fetch('/api/profile/sessions', { method: 'POST' });
-              if (!res.ok) return toast.error('No se pudo cerrar las sesiones');
-              signOut({ callbackUrl: '/login?changed=1' });
-            }}
-          >
-            Cerrar sesión en todos los equipos
-          </Button>
-        </div>
-      </Card>
+      {/* Sesiones abiertas: ver equipos y cerrar uno, las demas o todas */}
+      <SessionsCard />
 
       {/* Preferencias de este dispositivo: disponibles para todos los usuarios */}
       <Card data-tour="profile-app" className="p-6">

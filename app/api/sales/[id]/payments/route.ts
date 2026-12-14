@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cleanPaymentMethod } from '@/lib/payment-methods';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
+import { withIdempotency } from '@/lib/idempotency';
 import { bookingDestination } from '@/lib/booking-destination';
 import { findInitialPayment, initialPaymentAmount, INITIAL_PAYMENT_REFS } from '@/lib/initial-payment';
 import { allocationPermissionError, bookingSupplierDebts, paySuppliersFromIncome, validateAllocations } from '@/lib/supplier-allocation';
@@ -11,7 +12,22 @@ import { prisma } from '@/lib/prisma';
 export const dynamic = 'force-dynamic';
 
 // Registrar un abono - puede aplicarse a múltiples pagos si hay excedente
-export async function POST(
+export async function POST(request: NextRequest, ctx: { params: { id: string } }) {
+  try {
+    // Un abono reintentado (sin conexion, doble clic) no se registra dos veces
+    return await withIdempotency(request, 'payment', async () => (await requireAccess('ventas', 'payments')).tenantId, () => registerPayment(request, ctx), {
+      idOf: (b) => (typeof b.collectionId === 'string' ? b.collectionId : undefined),
+      replay: (collectionId) => NextResponse.json({ success: true, replayed: true, updatedPayments: [], collectionId, message: 'Abono registrado correctamente' }),
+    });
+  } catch (error) {
+    const accessError = accessErrorResponse(error);
+    if (accessError) return accessError;
+    console.error('Error registering payment:', error);
+    return NextResponse.json({ error: 'Error al registrar el abono' }, { status: 500 });
+  }
+}
+
+async function registerPayment(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {

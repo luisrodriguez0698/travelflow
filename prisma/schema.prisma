@@ -134,6 +134,9 @@ model User {
   // Sube al cambiar la contraseña o "cerrar sesion en todos lados": las sesiones
   // abiertas con un numero anterior se cierran solas.
   sessionVersion Int @default(0)
+  // "Cerrar las demas sesiones": las sesiones viejas sin registro (anteriores a esta fecha) se cierran
+  sessionsResetAt DateTime?
+  sessions        UserSession[]
 
   // Confirmacion del correo (solo cuentas nuevas; null = no hay nada pendiente)
   emailVerifyToken String?   @unique // hash del token del correo
@@ -1838,4 +1841,39 @@ model ChatReminder {
   @@index([createdById, doneAt])
   @@index([notifiedAt, dueAt])
   @@map("chat_reminders")
+}
+
+// Evita duplicados al reintentar un guardado (sin conexion, doble clic): la misma
+// llave del formulario devuelve lo que ya se creo. Se limpian a los 7 dias.
+model IdempotencyKey {
+  id        String   @id @default(cuid())
+  tenantId  String
+  key       String
+  scope     String // quotation | sale
+  resultId  String?
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}
+
+// Sesiones abiertas de cada usuario (celular, PC...): se pueden ver y cerrar una por una.
+// La sesion en si sigue siendo el JWT; esto solo la identifica y permite revocarla.
+model UserSession {
+  id         String    @id @default(cuid())
+  userId     String
+  tenantId   String
+  userAgent  String?
+  ip         String?
+  location   String? // ciudad, region, pais (si el hosting lo da)
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([lastSeenAt])
+  @@map("user_sessions")
 }

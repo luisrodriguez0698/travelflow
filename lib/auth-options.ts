@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { prisma } from './prisma';
+import { openUserSession, SESSION_IDLE_MS, TOUCH_EVERY_MS } from './user-sessions';
 import { ALL_MODULES, resolvePermissionList, isProtectedRole } from './permissions';
 import { rateLimit } from './rate-limit';
 import { accessState, asBadgeStyle, CORE_MODULES, filterPermissionsByPlan, PLAN_FEATURES, planModules, type SessionPlan } from './plans';
@@ -192,13 +193,15 @@ export const authOptions: NextAuthOptions = {
         // Ultimo inicio de sesion (salud de la agencia en /admin); no detiene el login si falla
         void prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }).catch(() => undefined);
 
+        const headers = (req?.headers ?? {}) as Record<string, string | undefined>;
         // Alguien entro con una cuenta del panel de la plataforma: aviso por correo
         if (isPlatformAdminEmail(user.email)) {
-          const headers = (req?.headers ?? {}) as Record<string, string | undefined>;
           void sendLoginAlert(user.email, headers['user-agent'], headers['x-forwarded-for']?.split(',')[0]?.trim());
         }
 
-        return sessionUserFor(user);
+        // Registro de la sesion (equipo, navegador): se puede ver y cerrar desde Mi perfil
+        const sid = await openUserSession(user.id, user.tenantId, headers);
+        return { ...(await sessionUserFor(user)), sid };
       },
     }),
     // "Ver demo": entra a la agencia de demostracion (solo lectura) sin contraseña
@@ -242,14 +245,28 @@ export const authOptions: NextAuthOptions = {
         token.demo = (user as any).demo === true;
         token.platformOnly = (user as any).platformOnly === true;
         token.sv = (user as any).sv ?? 0;
+        if ((user as any).sid) token.sid = (user as any).sid;
       } else if (token.id) {
         // Re-read permissions from the DB on every session check so role edits
         // take effect immediately instead of only after the next login.
+        const sid = token.sid as string | undefined;
         const dbUser = await prisma.user.findUnique({
           where: { id: token.id as string },
-          include: { roleRef: true },
+          include: { roleRef: true, sessions: { where: { id: sid ?? '-' }, select: { revokedAt: true, lastSeenAt: true } } },
         });
-        if (dbUser && dbUser.sessionVersion !== ((token.sv as number | undefined) ?? 0)) {
+        // Esta sesion se cerro desde otro equipo, vencio por inactividad o es una
+        // sesion vieja (sin registro) de antes de "cerrar las demas sesiones"
+        const row = dbUser?.sessions[0];
+        const issuedAt = ((token.iat as number | undefined) ?? 0) * 1000;
+        const sessionClosed = dbUser
+          ? sid
+            ? !row || Boolean(row.revokedAt) || Date.now() - row.lastSeenAt.getTime() > SESSION_IDLE_MS
+            : Boolean(dbUser.sessionsResetAt && issuedAt && issuedAt < dbUser.sessionsResetAt.getTime())
+          : false;
+        if (row && !sessionClosed && Date.now() - row.lastSeenAt.getTime() > TOUCH_EVERY_MS) {
+          void prisma.userSession.update({ where: { id: sid }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
+        }
+        if (dbUser && (sessionClosed || dbUser.sessionVersion !== ((token.sv as number | undefined) ?? 0))) {
           // Cambio de contraseña o "cerrar sesion en todos lados": esta sesion ya no vale
           token.revoked = true;
           token.permissions = [];
@@ -321,6 +338,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).demo = token.demo === true;
         (session.user as any).platformOnly = token.platformOnly === true;
         (session.user as any).revoked = token.revoked === true;
+        (session.user as any).sid = (token.sid as string | undefined) ?? null;
         (session.user as any).viewAs = (token.viewAs as string | undefined) ?? null;
         (session.user as any).viewAsName = (token.viewAsName as string | undefined) ?? null;
       }

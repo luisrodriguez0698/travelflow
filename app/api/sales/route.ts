@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { linkBookingToLead } from '@/lib/leads';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
+import { withIdempotency } from '@/lib/idempotency';
 import { saleTotalFromItems, salePriceToStore } from '@/lib/booking-pricing';
 import { parsePaymentAmounts, planUpdateError, resolvePlanDates } from '@/lib/payment-plan';
 import { getSessionUser } from '@/lib/get-tenant';
@@ -97,7 +98,19 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// Crear con llave de idempotencia: un reintento (sin conexion, doble clic) no duplica
 export async function POST(request: NextRequest) {
+  try {
+    return await withIdempotency(request, 'sale', async () => (await requireAccess('ventas', 'create')).tenantId, () => createSale(request));
+  } catch (error) {
+    const accessError = accessErrorResponse(error);
+    if (accessError) return accessError;
+    console.error('Error creating sale:', error);
+    return NextResponse.json({ error: 'Error creating sale' }, { status: 500 });
+  }
+}
+
+async function createSale(request: NextRequest) {
   try {
     const access = await requireAccess('ventas', 'create');
     const tenantId = access.tenantId;

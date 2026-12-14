@@ -1,6 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { fetchOnline, isOfflineError, useSaveWhenOnline } from '@/lib/offline-save';
+import { PendingSaveBanner } from '@/components/pending-save-banner';
+
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useFormDraft } from '@/lib/use-form-draft';
+import { DraftStatus } from '@/components/form-draft';
 import { useRouter, useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -156,6 +161,25 @@ export default function EditQuotationPage() {
   const profit = formData.totalPrice - netCost;
   const profitPercent = netCost > 0 ? ((profit / netCost) * 100) : 0;
 
+  // Borrador de la edicion: si se cae el internet o se cierra la pestaña, los cambios no se pierden
+  const editValue = useMemo(() => ({ formData, bookingItems, sellerId, paymentAmounts, paymentDates }), [formData, bookingItems, sellerId, paymentAmounts, paymentDates]);
+  const editBaseline = useRef<string | null>(null);
+  if (!loading && editBaseline.current === null) editBaseline.current = JSON.stringify(editValue);
+  const draft = useFormDraft({
+    scope: loading ? null : `quotation-edit:${quotationId}`,
+    value: editValue,
+    isEmpty: (d) => JSON.stringify(d) === editBaseline.current,
+    restore: (d) => {
+      setFormData({ ...initialFormData, ...d.formData });
+      setBookingItems(Array.isArray(d.bookingItems) ? d.bookingItems : []);
+      setSellerId(d.sellerId ?? null);
+      setPaymentAmounts(d.paymentAmounts ?? null);
+      setPaymentDates(d.paymentDates ?? null);
+    },
+  });
+
+  // Sin internet al guardar: se guarda solo al volver la conexion
+  const saveLater = useSaveWhenOnline(() => handleSave());
   const handleSave = async () => {
     if (!checkRequired()) return;
     if (!formData.clientId) {
@@ -175,7 +199,7 @@ export default function EditQuotationPage() {
     }
     setSaving(true);
     try {
-      const res = await fetch(`/api/quotations/${quotationId}`, {
+      const res = await fetchOnline(`/api/quotations/${quotationId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -210,8 +234,14 @@ export default function EditQuotationPage() {
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '');
       toast({ title: 'Exito', description: 'Cotizacion actualizada exitosamente' });
+      draft.discard();
       router.push('/quotations');
     } catch (err) {
+      if (isOfflineError(err)) {
+        saveLater.queue();
+        toast({ title: 'Sin conexión', description: 'Tu trabajo está a salvo. Se guardará solo al volver el internet.' });
+        return;
+      }
       toast({ title: 'Error', description: (err as Error).message || 'No se pudo actualizar la cotizacion', variant: 'destructive' });
     } finally {
       setSaving(false);
@@ -258,6 +288,7 @@ export default function EditQuotationPage() {
 
   return (
     <div className="space-y-4 pb-8">
+      <PendingSaveBanner queued={saveLater.queued} what="cotización" onCancel={saveLater.cancel} />
       {/* Page header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -267,6 +298,7 @@ export default function EditQuotationPage() {
           <div>
             <h1 className="text-xl font-bold">Editar Cotizacion</h1>
             <p className="text-xs text-muted-foreground">Modifica la informacion y los servicios del paquete</p>
+            <DraftStatus savedAt={draft.savedAt} />
           </div>
         </div>
         <Button onClick={handleSave} disabled={saving} className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600">

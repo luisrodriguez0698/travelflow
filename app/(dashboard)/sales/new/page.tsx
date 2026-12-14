@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { fetchOnline, IDEMPOTENCY_HEADER, isOfflineError, newIdempotencyKey, useSaveWhenOnline } from '@/lib/offline-save';
+import { PendingSaveBanner } from '@/components/pending-save-banner';
+
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { LeadLinkBanner } from '@/components/lead-link-banner';
 import { useFormDraft } from '@/lib/use-form-draft';
@@ -191,6 +194,10 @@ export default function NewSalePage() {
   const profit = formData.totalPrice - netCost;
   const profitPercent = netCost > 0 ? ((profit / netCost) * 100) : 0;
 
+  // Una llave por formulario: si el guardado se reintenta, el servidor no lo duplica
+  const idemKey = useRef<string | null>(null);
+  // Sin internet al guardar: se guarda solo al volver la conexion (ya estaba confirmada)
+  const saveLater = useSaveWhenOnline(() => handleSave(true));
   const handleSave = async (confirmed = false) => {
     if (!checkRequired()) return;
     if (!formData.clientId) {
@@ -232,9 +239,9 @@ export default function NewSalePage() {
     }
     setSaving(true);
     try {
-      const res = await fetch('/api/sales', {
+      const res = await fetchOnline('/api/sales', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [IDEMPOTENCY_HEADER]: (idemKey.current ??= newIdempotencyKey()) },
         body: JSON.stringify({
           clientId: formData.clientId,
           sellerId,
@@ -274,6 +281,11 @@ export default function NewSalePage() {
       const conv = new URLSearchParams(window.location.search).get('conversation');
       router.push(conv ? `/sales/${created.id}?enviar=1&conversation=${encodeURIComponent(conv)}` : `/sales/${created.id}`);
     } catch (err) {
+      if (isOfflineError(err)) {
+        saveLater.queue();
+        toast({ title: 'Sin conexión', description: 'Tu trabajo está a salvo. Se guardará solo al volver el internet.' });
+        return;
+      }
       toast({ title: 'Error', description: (err as Error).message || 'No se pudo crear la venta', variant: 'destructive' });
     } finally {
       setSaving(false);
@@ -321,6 +333,7 @@ export default function NewSalePage() {
   return (
     <div className="space-y-4 pb-8">
       {leadId && <LeadLinkBanner leadId={leadId} kind="sale" />}
+      <PendingSaveBanner queued={saveLater.queued} what="venta" onCancel={saveLater.cancel} />
       {/* Page header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
