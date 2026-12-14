@@ -19,6 +19,9 @@ model Tenant {
   isPlatform Boolean @default(false) // cuenta interna del panel /admin (no es una agencia real)
   // Invitacion 'pase de abordar' animada: diseño exclusivo (lleva logo y fotos de Entre Nubes). Se activa en /admin
   exclusiveInvitation Boolean @default(false)
+  // Boton "Conectar con Facebook" (un clic) en la Bandeja. Mientras la app de Meta esta en desarrollo,
+  // solo para agencias piloto cuyos usuarios son evaluadores de la app. Se activa en /admin
+  metaOneClick Boolean @default(false)
   // Chat del equipo: dias que se guardan los mensajes (7, 30 o 90). Soporte NIIX siempre 7 dias
   chatRetentionDays Int @default(30)
   supportAccessUntil DateTime? // la agencia autoriza a soporte de NIIX a ver su cuenta (solo lectura) hasta esta fecha
@@ -1313,6 +1316,8 @@ model ChannelConnection {
   ownerUserId  String? // solo WhatsApp: asesor dueño del numero
   isDefault    Boolean   @default(false) // numero principal de la agencia (recordatorios sin asesor)
   accessToken  String    @db.Text // cifrado (lib/encryption.ts); vacio al desconectar
+  twoStepPin   String? // WhatsApp: PIN de verificacion en dos pasos (cifrado), si NIIX registro el numero
+  coexistence  Boolean   @default(false) // WhatsApp: el asesor sigue usando la app WhatsApp Business en su celular
   status       String    @default("ACTIVE") // ACTIVE, ERROR, DISCONNECTED
   lastError    String?
   welcomeText  String?   @db.Text // respuesta automatica al primer mensaje

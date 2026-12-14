@@ -1,14 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { encrypt } from '@/lib/encryption';
 import { rateLimit } from '@/lib/rate-limit';
-import { describeChannel, subscribeApp } from '@/lib/meta';
-import { canManageShared, InboxError, userNames } from '@/lib/inbox';
+import { metaAppId } from '@/lib/meta';
+import { canManageShared, userNames } from '@/lib/inbox';
+import { saveConnection } from '@/lib/inbox-connect';
 import { inboxAccess, inboxErrorResponse } from '@/lib/inbox-api';
 import { CHANNEL_KEYS, type Channel, type ConnectionDTO } from '@/lib/inbox-shared';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * El boton de un clic solo funciona para quien Meta deja usar la app: mientras
+ * esta en modo desarrollo, solo sus evaluadores. Por eso se activa por agencia
+ * desde /admin (Tenant.metaOneClick). META_SIGNUP_PUBLIC=true lo muestra a todas
+ * (cuando Meta apruebe la app).
+ */
+async function oneClickAllowed(tenantId: string): Promise<boolean> {
+  if (process.env.META_SIGNUP_PUBLIC?.trim() === 'true') return true;
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { metaOneClick: true } });
+  return !!tenant?.metaOneClick;
+}
 
 const metaId = z.string().trim().regex(/^\d{5,25}$/, 'Los IDs de Meta son solo números');
 
@@ -31,7 +43,7 @@ export async function GET() {
       orderBy: [{ channel: 'asc' }, { createdAt: 'asc' }],
       include: { _count: { select: { conversations: true } } },
     });
-    const names = await userNames(access.tenantId);
+    const [names, oneClick] = await Promise.all([userNames(access.tenantId), oneClickAllowed(access.tenantId)]);
     const connections: ConnectionDTO[] = rows.map((c) => ({
       id: c.id,
       channel: c.channel as Channel,
@@ -54,14 +66,20 @@ export async function GET() {
       canManageShared: manager,
       // Solo si esta configurado (nunca los valores)
       webhookReady: Boolean(process.env.META_APP_SECRET && process.env.META_VERIFY_TOKEN && process.env.ENCRYPTION_KEY),
+      // IDs publicos para el boton "Conectar con Facebook" (no son secretos)
+      signup: {
+        appId: oneClick ? metaAppId() || null : null,
+        waConfigId: process.env.META_WA_CONFIG_ID?.trim() || null,
+        fbConfigId: process.env.META_FB_CONFIG_ID?.trim() || null,
+        graphVersion: process.env.META_GRAPH_VERSION?.trim() || 'v23.0',
+      },
     });
   } catch (error) {
     return inboxErrorResponse(error, 'No se pudieron cargar los canales');
   }
 }
 
-// Conectar (o reconectar) un canal. Si el mismo numero/pagina ya estuvo
-// conectado en la agencia, se reactiva la misma fila y vuelven sus chats.
+// Conexion manual (avanzado): IDs y token pegados a mano.
 export async function POST(request: NextRequest) {
   try {
     const access = await inboxAccess('edit');
@@ -69,52 +87,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Demasiados intentos. Espera unos minutos.' }, { status: 429 });
     }
     const input = createSchema.parse(await request.json().catch(() => null));
-    const shared = input.channel !== 'WHATSAPP';
-    if (shared && !canManageShared(access)) throw new InboxError('Solo quien administra la agencia puede conectar Facebook o Instagram.', 403);
-    if (input.channel === 'INSTAGRAM' && !input.parentId) throw new InboxError('Falta el ID de la página de Facebook ligada a tu Instagram.');
-    if (input.channel === 'WHATSAPP' && !input.parentId) throw new InboxError('Falta el ID de la cuenta de WhatsApp Business (WABA).');
-
-    // El mismo numero no puede estar activo en dos agencias
-    const elsewhere = await prisma.channelConnection.findFirst({
-      where: { channel: input.channel, externalId: input.externalId, status: { not: 'DISCONNECTED' }, tenantId: { not: access.tenantId } },
-      select: { id: true },
+    const saved = await saveConnection(access, {
+      channel: input.channel,
+      externalId: input.externalId,
+      parentId: input.parentId,
+      token: input.accessToken,
+      welcomeText: input.welcomeText,
     });
-    if (elsewhere) throw new InboxError('Ese número o página ya está conectado en otra cuenta de NIIX.', 409);
-
-    const existing = await prisma.channelConnection.findUnique({
-      where: { tenantId_channel_externalId: { tenantId: access.tenantId, channel: input.channel, externalId: input.externalId } },
-    });
-    if (existing && existing.status !== 'DISCONNECTED' && input.channel === 'WHATSAPP' && existing.ownerUserId && existing.ownerUserId !== access.userId) {
-      throw new InboxError('Ese número ya lo tiene conectado otra persona de tu agencia.', 409);
-    }
-
-    // Se comprueba con Meta antes de guardar: token valido para ese numero/pagina
-    const displayName = await describeChannel(input.channel, input.externalId, input.accessToken);
-    await subscribeApp(input.channel, input.channel === 'MESSENGER' ? input.externalId : input.parentId!, input.accessToken);
-
-    const hasDefault = await prisma.channelConnection.count({ where: { tenantId: access.tenantId, channel: 'WHATSAPP', isDefault: true, status: { not: 'DISCONNECTED' } } });
-    const data = {
-      parentId: input.parentId ?? null,
-      displayName,
-      ownerUserId: shared ? null : access.userId,
-      accessToken: encrypt(input.accessToken),
-      status: 'ACTIVE',
-      lastError: null,
-      connectedAt: new Date(),
-      disconnectedAt: null,
-      ...(input.welcomeText !== undefined ? { welcomeText: input.welcomeText || null } : {}),
-      ...(input.channel === 'WHATSAPP' && hasDefault === 0 ? { isDefault: true } : {}),
-    };
-    const saved = existing
-      ? await prisma.channelConnection.update({ where: { id: existing.id }, data })
-      : await prisma.channelConnection.create({
-          data: { ...data, tenantId: access.tenantId, channel: input.channel, externalId: input.externalId, createdBy: access.userId },
-        });
-    // Los chats de un WhatsApp que cambia de dueño pasan al nuevo dueño
-    if (existing && input.channel === 'WHATSAPP' && existing.ownerUserId !== access.userId) {
-      await prisma.inboxConversation.updateMany({ where: { connectionId: saved.id, assignedUserId: existing.ownerUserId }, data: { assignedUserId: access.userId } });
-    }
-    return NextResponse.json({ ok: true, id: saved.id, restored: !!existing, conversations: existing ? await prisma.inboxConversation.count({ where: { connectionId: saved.id } }) : 0 });
+    return NextResponse.json({ ok: true, ...saved });
   } catch (error) {
     return inboxErrorResponse(error, 'No se pudo conectar el canal');
   }

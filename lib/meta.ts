@@ -204,6 +204,60 @@ export async function subscribeApp(channel: string, id: string, token: string): 
   await graph(`${encodeURIComponent(id)}/subscribed_apps?subscribed_fields=${fields}`, token, { method: 'POST' });
 }
 
+// ─── Conexion con un clic (Embedded Signup / Facebook Login for Business) ───
+
+export const metaAppId = () => process.env.META_APP_ID?.trim() || '';
+/** Con varias apps (secretos separados por coma) la del registro es la primera. */
+const primarySecret = () => (process.env.META_APP_SECRET ?? '').split(',')[0]?.trim() || '';
+
+/** Cambia el "code" que entrega el boton de Facebook por un token (solo servidor). */
+export async function exchangeCode(code: string): Promise<string> {
+  const appId = metaAppId();
+  const secret = primarySecret();
+  if (!appId || !secret) throw new MetaError('Falta configurar META_APP_ID y META_APP_SECRET en el servidor.');
+  const qs = new URLSearchParams({ client_id: appId, client_secret: secret, code });
+  const res = await fetch(`${GRAPH}/${graphVersion()}/oauth/access_token?${qs}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+  const data = (await res.json().catch(() => null)) as { access_token?: string } | null;
+  if (!res.ok || !data?.access_token) throw metaMessage(data, res.status);
+  return data.access_token;
+}
+
+/** Token de usuario de larga duracion (los tokens de pagina que salen de el no caducan). */
+export async function longLivedUserToken(token: string): Promise<string> {
+  const qs = new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: metaAppId(), client_secret: primarySecret(), fb_exchange_token: token });
+  const res = await fetch(`${GRAPH}/${graphVersion()}/oauth/access_token?${qs}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+  const data = (await res.json().catch(() => null)) as { access_token?: string } | null;
+  return data?.access_token || token;
+}
+
+export interface PageInfo {
+  id: string;
+  name: string;
+  accessToken: string;
+  instagram: { id: string; username: string | null } | null;
+}
+
+/** Paginas que administra quien inicio sesion (con su Instagram ligado). */
+export async function listPages(userToken: string): Promise<PageInfo[]> {
+  const r = await graph<{ data?: { id: string; name: string; access_token?: string; instagram_business_account?: { id: string; username?: string } }[] }>(
+    'me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100',
+    userToken,
+  );
+  return (r.data ?? [])
+    .filter((p) => p.access_token)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      accessToken: p.access_token!,
+      instagram: p.instagram_business_account ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username ?? null } : null,
+    }));
+}
+
+/** WhatsApp: registra un numero nuevo en la Cloud API con su PIN de dos pasos. */
+export async function registerPhone(phoneNumberId: string, token: string, pin: string): Promise<void> {
+  await graph(`${encodeURIComponent(phoneNumberId)}/register`, token, { method: 'POST', body: { messaging_product: 'whatsapp', pin } });
+}
+
 /** Messenger / Instagram: nombre del perfil de quien escribe (si Meta lo permite). */
 export async function profileName(userId: string, token: string, channel: string): Promise<string | null> {
   try {

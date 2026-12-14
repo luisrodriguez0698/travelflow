@@ -27,11 +27,13 @@ import { cn } from '@/lib/utils';
 import { CHANNELS, WA_TEMPLATE_KEY_LIST, WA_TEMPLATE_KEYS, type Channel, type ConnectionDTO, type WaTemplateKey } from '@/lib/inbox-shared';
 import { ChannelBadge } from './conversation-panel';
 import { ChannelIcon } from './channel-icon';
+import { FacebookPagesButton, WhatsAppConnectButton, type SignupConfig } from './facebook-connect';
 
 interface ConnData {
   connections: ConnectionDTO[];
   canManageShared: boolean;
   webhookReady: boolean;
+  signup: SignupConfig;
 }
 interface SettingsData {
   autoReminders: boolean;
@@ -100,6 +102,10 @@ export function InboxConnections() {
   const mine = data.connections.filter((c) => c.channel === 'WHATSAPP' && c.mine);
   const others = data.connections.filter((c) => c.channel === 'WHATSAPP' && !c.mine);
   const shared = data.connections.filter((c) => c.channel !== 'WHATSAPP');
+  const activeShared = (ch: Channel) => shared.some((c) => c.channel === ch && c.status !== 'DISCONNECTED');
+  // Con la app de Meta configurada, el boton de un clic es el principal y los IDs quedan como avanzado
+  const waOneClick = !!(data.signup?.appId && data.signup.waConfigId);
+  const fbOneClick = !!(data.signup?.appId && data.signup.fbConfigId);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -126,9 +132,13 @@ export function InboxConnections() {
           <ConnectionRow key={c.id} c={c} canDefault={data.canManageShared} onChanged={load} onReconnect={() => setAdding({ channel: c.channel, externalId: c.externalId, parentId: c.parentId ?? undefined })} />
         ))}
         {!mine.some((c) => c.status !== 'DISCONNECTED') && (
-          <Button variant="outline" onClick={() => setAdding({ channel: 'WHATSAPP' })}>
-            <ChannelIcon channel="WHATSAPP" className="mr-2 h-5 w-5" /> Conectar mi WhatsApp
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <WhatsAppConnectButton config={data.signup} onDone={load} />
+            <Button variant={waOneClick ? 'ghost' : 'outline'} size={waOneClick ? 'sm' : 'default'} className={cn(waOneClick && 'text-muted-foreground')} onClick={() => setAdding({ channel: 'WHATSAPP' })}>
+              {!waOneClick && <ChannelIcon channel="WHATSAPP" className="mr-2 h-5 w-5" />}
+              {waOneClick ? 'Conectar con IDs (avanzado)' : 'Conectar mi WhatsApp'}
+            </Button>
+          </div>
         )}
       </Section>
 
@@ -138,15 +148,16 @@ export function InboxConnections() {
           <ConnectionRow key={c.id} c={c} canDefault={false} onChanged={load} onReconnect={data.canManageShared ? () => setAdding({ channel: c.channel, externalId: c.externalId, parentId: c.parentId ?? undefined }) : undefined} />
         ))}
         {data.canManageShared && (
-          <div className="flex flex-wrap gap-2">
-            {!shared.some((c) => c.channel === 'MESSENGER' && c.status !== 'DISCONNECTED') && (
-              <Button variant="outline" onClick={() => setAdding({ channel: 'MESSENGER' })}>
-                <ChannelIcon channel="MESSENGER" className="mr-2 h-5 w-5" /> Conectar Facebook
+          <div className="flex flex-wrap items-center gap-2">
+            {fbOneClick && (!activeShared('MESSENGER') || !activeShared('INSTAGRAM')) && <FacebookPagesButton config={data.signup} onDone={load} />}
+            {!activeShared('MESSENGER') && (
+              <Button variant={fbOneClick ? 'ghost' : 'outline'} size={fbOneClick ? 'sm' : 'default'} className={cn(fbOneClick && 'text-muted-foreground')} onClick={() => setAdding({ channel: 'MESSENGER' })}>
+                <ChannelIcon channel="MESSENGER" className="mr-2 h-5 w-5" /> {fbOneClick ? 'Facebook con IDs' : 'Conectar Facebook'}
               </Button>
             )}
-            {!shared.some((c) => c.channel === 'INSTAGRAM' && c.status !== 'DISCONNECTED') && (
-              <Button variant="outline" onClick={() => setAdding({ channel: 'INSTAGRAM' })}>
-                <ChannelIcon channel="INSTAGRAM" className="mr-2 h-5 w-5" /> Conectar Instagram
+            {!activeShared('INSTAGRAM') && (
+              <Button variant={fbOneClick ? 'ghost' : 'outline'} size={fbOneClick ? 'sm' : 'default'} className={cn(fbOneClick && 'text-muted-foreground')} onClick={() => setAdding({ channel: 'INSTAGRAM' })}>
+                <ChannelIcon channel="INSTAGRAM" className="mr-2 h-5 w-5" /> {fbOneClick ? 'Instagram con IDs' : 'Conectar Instagram'}
               </Button>
             )}
           </div>
