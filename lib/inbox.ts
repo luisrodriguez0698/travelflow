@@ -10,6 +10,7 @@ import { logLeadActivity } from './leads';
 import { OPEN_STAGES } from './lead-rules';
 import { notifyUsers } from './activity';
 import { tenantHasPlanItem } from './tenant-plan';
+import { getPlatformSettings } from './platform-core';
 import * as meta from './meta';
 import { getInboxSettings, takeTurn } from './inbox-settings';
 import { awayMessage, isOpen } from './inbox-hours';
@@ -26,7 +27,21 @@ export class InboxError extends Error {
 }
 
 export const INBOX_PLAN_ITEM = 'omnicanal';
-export const inboxEnabled = (tenantId: string) => tenantHasPlanItem(tenantId, INBOX_PLAN_ITEM);
+/**
+ * ¿La agencia tiene la Bandeja? Piloto (se activa por agencia en /admin) o, si esta abierta
+ * para todas, segun su plan. Se cachea 30 s: se consulta en cada peticion de la bandeja.
+ */
+const enabledCache = new Map<string, { at: number; on: boolean }>();
+export async function inboxEnabled(tenantId: string): Promise<boolean> {
+  const hit = enabledCache.get(tenantId);
+  if (hit && Date.now() - hit.at < 30_000) return hit.on;
+  const [tenant, settings] = await Promise.all([prisma.tenant.findUnique({ where: { id: tenantId }, select: { inboxPilot: true } }), getPlatformSettings()]);
+  const on = !!tenant?.inboxPilot || (settings.inboxForAll && (await tenantHasPlanItem(tenantId, INBOX_PLAN_ITEM)));
+  enabledCache.set(tenantId, { at: Date.now(), on });
+  return on;
+}
+/** Tras cambiarlo en /admin, para que se note al instante */
+export const forgetInboxEnabled = (tenantId?: string) => (tenantId ? enabledCache.delete(tenantId) : enabledCache.clear());
 
 /** El token guardado (cifrado) listo para usar; '' si el canal esta desconectado. */
 export const tokenOf = (c: { accessToken: string }) => (c.accessToken ? decrypt(c.accessToken) : '');

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getAccess } from '@/lib/access';
 import { conversationScope } from '@/lib/inbox';
 import { inboxAccess } from '@/lib/inbox-api';
+import { getPlatformSettings } from '@/lib/platform-core';
 import { startOfTodayMx } from '@/lib/dashboard-today';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export async function GET() {
   const badges: Record<string, number> = {};
   const hints: Record<string, string> = {};
+  // Apartados que esta agencia no tiene (p. ej. la Bandeja en piloto): se esconden del menu
+  const off: string[] = [];
+  // ¿Puede usar la Bandeja? (para mostrar la burbuja flotante)
+  let inbox = false;
   const set = (href: string, n: number, hint: string) => {
     if (n > 0) {
       badges[href] = n;
@@ -28,7 +33,11 @@ export async function GET() {
   };
 
   const access = await getAccess(['prospectos', 'cotizaciones', 'ventas']).catch(() => null);
-  if (!access) return NextResponse.json({ badges, hints }, { headers: { 'Cache-Control': 'no-store' } });
+  if (!access) return NextResponse.json({ badges, hints, off }, { headers: { 'Cache-Control': 'no-store' } });
+
+  // Bandeja en piloto y esta agencia no esta en el piloto: ni se ve (no es "mejora tu plan")
+  const [settings, pilot] = await Promise.all([getPlatformSettings(), prisma.tenant.findUnique({ where: { id: access.tenantId }, select: { inboxPilot: true } })]);
+  if (!settings.inboxForAll && !pilot?.inboxPilot) off.push('/bandeja');
 
   const now = new Date();
   const today = startOfTodayMx(now);
@@ -42,11 +51,12 @@ export async function GET() {
   const [chats, myLeads, freeLeads, accepted, expiring, overdue] = await Promise.all([
     // Bandeja: chats sin leer que le tocan (inboxAccess revisa permiso y que la bandeja este activa)
     inboxAccess()
-      .then((a) =>
-        prisma.inboxConversation.count({
+      .then((a) => {
+        inbox = true;
+        return prisma.inboxConversation.count({
           where: { AND: [conversationScope(a), { unread: { gt: 0 } }, { status: { not: 'CLOSED' } }, { connection: { status: { not: 'DISCONNECTED' } } }] },
-        })
-      )
+        });
+      })
       .catch(() => 0),
     // Prospectos suyos: nuevos sin contactar o con seguimiento para hoy (o atrasado)
     canLeads
@@ -86,5 +96,5 @@ export async function GET() {
   );
   set('/sales', overdue, plural(overdue, 'venta con abono vencido o de hoy', 'ventas con abonos vencidos o de hoy'));
 
-  return NextResponse.json({ badges, hints }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json({ badges, hints, off, inbox }, { headers: { 'Cache-Control': 'no-store' } });
 }

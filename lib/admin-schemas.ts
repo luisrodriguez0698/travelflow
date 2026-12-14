@@ -76,6 +76,7 @@ export const settingsSchema = z.object({
   graceDays: z.number().int().min(0).max(60),
   transferInstructions: z.string().max(2000).nullable(),
   showPricing: z.boolean(),
+  inboxForAll: z.boolean(),
 });
 
 // Enlace de registro con descuento

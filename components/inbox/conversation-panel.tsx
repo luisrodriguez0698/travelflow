@@ -47,6 +47,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { QuickRepliesManager, useQuickReplies } from './quick-replies';
 import { dockConversation, useComposerDraft, useRegisterComposer } from '@/lib/inbox-dock';
+import { cacheConversation, getCachedConversation } from '@/lib/inbox-cache';
 import { ClientCard, CLIENT_LINKED_EVENT } from './client-card';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -112,7 +113,8 @@ export type DealKind = 'quote' | 'sale';
 
 export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, onClose, details = false, compact = false, focusMessage = null }: Props) {
   const router = useRouter();
-  const [card, setCard] = useState<InboxCardDTO | null>(null);
+  // Lo ultimo que se vio de este chat se pinta al instante; se actualiza por detras
+  const [card, setCard] = useState<InboxCardDTO | null>(() => getCachedConversation(id)?.card ?? null);
   const [starting, setStarting] = useState<DealKind | null>(null);
   const [ficha, setFicha] = useState(false);
   const [pkgOpen, setPkgOpen] = useState(false);
@@ -126,8 +128,8 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
       localStorage.setItem('tf-inbox-info', v ? '0' : '1');
       return !v;
     });
-  const [messages, setMessages] = useState<InboxMessageDTO[]>([]);
-  const [hasMore, setHasMore] = useState(false);
+  const [messages, setMessages] = useState<InboxMessageDTO[]>(() => getCachedConversation(id)?.messages ?? []);
+  const [hasMore, setHasMore] = useState(() => getCachedConversation(id)?.hasMore ?? false);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -169,14 +171,17 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
   }, [id]);
 
   useEffect(() => {
-    setCard(null);
-    setMessages([]);
+    const cached = getCachedConversation(id);
+    setCard(cached?.card ?? null);
+    setMessages(cached?.messages ?? []);
+    setHasMore(cached?.hasMore ?? false);
     setText('');
     setFile(null);
     setReplyTo(null);
     stick.current = true;
     seen.current = new Set();
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
   // Mensaje listo desde un boton de WhatsApp del sistema (modo NIIX): queda en la caja para revisarlo y enviarlo
   const focusDraft = useRef(false);
@@ -210,6 +215,10 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     setDetached(false);
     setNewWhileAway(false);
   }, [id]);
+  // Se guarda lo que se ve (incluye lo que acabas de enviar) para abrirlo al instante la proxima vez
+  useEffect(() => {
+    if (card && card.id === id && !detached) cacheConversation(id, { card, messages, hasMore });
+  }, [id, card, messages, hasMore, detached]);
   const backToLatest = () => {
     stick.current = true;
     setDetached(false);

@@ -11,6 +11,7 @@ import { SectionCard, StatusPill, UsageBar, fmtDate, fmtDateTime, fromNow, since
 import { ViewAsButton } from '@/components/admin/view-as-button';
 import { ExclusiveInvitationToggle } from '@/components/admin/exclusive-invitation-toggle';
 import { MetaOneClickToggle } from '@/components/admin/meta-one-click-toggle';
+import { InboxPilotToggle } from '@/components/admin/inbox-pilot-toggle';
 import { TenantActions, DeletePaymentButton, DeleteTenantZone, DiscountButton, ExtrasButton, InvoiceButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
 import { CFDI_USES, TAX_REGIMES, satLabel } from '@/lib/sat';
 import { discountText } from '@/lib/offer-math';
@@ -117,6 +118,7 @@ export default async function AdminTenantPage({ params }: { params: { id: string
       </div>
 
       <ExclusiveInvitationToggle tenantId={tenant.id} initial={tenant.exclusiveInvitation} />
+      <InboxPilotToggle tenantId={tenant.id} initial={tenant.inboxPilot} forAll={(await getPlatformSettings()).inboxForAll} />
       <MetaOneClickToggle tenantId={tenant.id} initial={tenant.metaOneClick} />
 
       {(state.blocked || state.warning || sub?.pauseReason) && (

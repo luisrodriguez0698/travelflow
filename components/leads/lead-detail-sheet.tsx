@@ -274,7 +274,9 @@ export function LeadDetailSheet({
     if (!lead) return;
     const url = waLink(lead.phone, fill(key, waVars));
     if (!url) return;
-    openWhatsApp(url);
+    // Si el chat se abre aqui mismo (Bandeja), se cierra la ficha para que no lo tape
+    const inApp = openWhatsApp(url);
+    if (inApp) onClose();
     if (!canEdit) return;
     // Los de cotizacion se registran en la cotizacion (asi el Dashboard no lo vuelve a sugerir)
     const refId = key.startsWith('QUOTE_') && quote && canQuote ? quote.id : lead.id;

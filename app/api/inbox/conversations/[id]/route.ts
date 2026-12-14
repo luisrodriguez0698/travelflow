@@ -37,17 +37,23 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     }
     const beforeRaw = request.nextUrl.searchParams.get('before');
     const before = beforeRaw && !Number.isNaN(Date.parse(beforeRaw)) ? new Date(beforeRaw) : null;
-    const rows = await prisma.inboxMessage.findMany({
-      where: { conversationId: conv.id, ...(before ? { createdAt: { lt: before } } : {}) },
-      orderBy: { createdAt: 'desc' },
-      include: MESSAGE_INCLUDE,
-      take: 80,
-    });
-    const names = await names0;
-    if (!before) await markRead(conv);
-    const card = await prisma.inboxConversation.findUniqueOrThrow({ where: { id: conv.id }, include: CARD_INCLUDE });
+    // ?peek=1: precarga (pasar el mouse por el chat) sin marcarlo como leido
+    const peek = request.nextUrl.searchParams.get('peek') === '1';
+    const [rows, names, card] = await Promise.all([
+      prisma.inboxMessage.findMany({
+        where: { conversationId: conv.id, ...(before ? { createdAt: { lt: before } } : {}) },
+        orderBy: { createdAt: 'desc' },
+        include: MESSAGE_INCLUDE,
+        take: 80,
+      }),
+      names0,
+      prisma.inboxConversation.findUniqueOrThrow({ where: { id: conv.id }, include: CARD_INCLUDE }),
+    ]);
+    // Marcar leido (y avisarle a Meta) va por detras: el chat se abre sin esperar a Meta
+    const reading = !before && !peek;
+    if (reading) void markRead(conv).catch((e) => console.error('markRead', e));
     return NextResponse.json({
-      card: toCard(card, names),
+      card: { ...toCard(card, names), ...(reading ? { unread: 0 } : {}) },
       messages: rows.reverse().map((m) => toMessage(m, names)),
       hasMore: rows.length === 80,
     });

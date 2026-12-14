@@ -24,6 +24,8 @@ export interface PlatformSettings {
   graceDays: number;
   transferInstructions: string | null;
   showPricing: boolean;
+  /** Bandeja para todas las agencias (segun su plan) o solo para las piloto */
+  inboxForAll: boolean;
 }
 
 const DEFAULTS: PlatformSettings = {
@@ -33,6 +35,7 @@ const DEFAULTS: PlatformSettings = {
   graceDays: 5,
   transferInstructions: null,
   showPricing: true,
+  inboxForAll: true,
 };
 
 const cache = globalThis as unknown as { tfPlatformSettings?: { at: number; value: PlatformSettings } };
@@ -50,6 +53,7 @@ export async function getPlatformSettings(fresh = false): Promise<PlatformSettin
         graceDays: row.graceDays,
         transferInstructions: row.transferInstructions,
         showPricing: row.showPricing,
+        inboxForAll: row.inboxForAll,
       };
     }
   } catch (error) {

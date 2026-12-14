@@ -12,7 +12,7 @@ import { destinationFor, menuGroups, visibleGroups, visibleTabs, type MenuItem }
 import { usePlan } from '@/hooks/use-plan';
 import { PlanBadge } from './billing/plan-badge';
 import { APP_VERSION_LABEL } from '@/lib/app-version';
-import { badgeHint, badgeLabel, useNavBadges } from '@/hooks/use-nav-badges';
+import { badgeHint, badgeLabel, useNavBadges, useNavOff } from '@/hooks/use-nav-badges';
 
 // Color de cada numerito: verde = mensajes, rojo = dinero atrasado, ambar = por vencer, azul = por atender
 const BADGE_TONE: Record<string, { idle: string; active: string }> = {
@@ -39,7 +39,10 @@ export function Sidebar() {
   const { plan } = usePlan();
   const locked = plan?.locked;
   const canSeeOrLocked = useCallback((module: string) => canSee(module) || Boolean(locked && module in locked), [canSee, locked]);
-  const filteredGroups = visibleGroups(canSeeOrLocked);
+  const hidden = useNavOff();
+  const filteredGroups = visibleGroups(canSeeOrLocked)
+    .map((g) => (hidden.length ? { ...g, items: g.items.filter((i) => !hidden.includes(i.href)) } : g))
+    .filter((g) => g.items.length > 0);
 
   /** Modulo bloqueado de un apartado (si TODO lo que tiene esta fuera del plan). */
   const lockedModuleOf = (item: MenuItem): string | null => {

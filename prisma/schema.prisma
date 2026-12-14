@@ -22,6 +22,8 @@ model Tenant {
   // Boton "Conectar con Facebook" (un clic) en la Bandeja. Mientras la app de Meta esta en desarrollo,
   // solo para agencias piloto cuyos usuarios son evaluadores de la app. Se activa en /admin
   metaOneClick Boolean @default(false)
+  // Bandeja en piloto: la agencia la tiene aunque la Bandeja no este abierta para todas (PlatformSetting.inboxForAll). Se activa en /admin
+  inboxPilot Boolean @default(false)
   // Respuestas rapidas de la Bandeja: true cuando ya se crearon las de ejemplo (si las borran todas, no vuelven)
   quickRepliesSeeded Boolean @default(false)
   // Chat del equipo: dias que se guardan los mensajes (7, 30 o 90). Soporte NIIX siempre 7 dias
@@ -1616,6 +1618,8 @@ model PlatformSetting {
   graceDays            Int      @default(5) // dias de tolerancia tras el vencimiento
   transferInstructions String?  @db.Text
   showPricing          Boolean  @default(true) // seccion de precios en la pagina de NIIX
+  // Bandeja (WhatsApp/FB/IG): true = todas las agencias cuyo plan la incluye; false = solo las piloto (Tenant.inboxPilot)
+  inboxForAll          Boolean  @default(true)
   termsText            String?  @db.Text // terminos y condiciones (vacio = texto base)
   privacyText          String?  @db.Text // aviso de privacidad (vacio = texto base)
   // Aviso para todas las agencias (p. ej. mantenimiento). Vacio = sin aviso.

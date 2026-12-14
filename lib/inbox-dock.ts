@@ -3,55 +3,84 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Channel } from './inbox-shared';
 
-// Chats de la Bandeja "flotando" sobre el resto del sistema (como el chat interno):
+// Chats de la Bandeja en una ventana flotante sobre el resto del sistema (como el chat interno):
 // se quedan abiertos al cambiar de pagina o recargar, para cotizar o vender sin perder la conversacion.
 
 export interface DockItem {
   id: string;
   name: string;
   channel: Channel;
-  minimized: boolean;
+}
+
+/** Una sola ventana flotante (como el chat interno): sus chats abiertos como pestañas. */
+export interface DockState {
+  items: DockItem[];
+  /** Chat que se ve en la ventana; null = la lista de chats */
+  active: string | null;
+  open: boolean;
 }
 
 const KEY = 'tf-inbox-dock';
 const EVENT = 'tf-inbox-dock';
-const MAX = 3;
+const MAX = 6;
+const EMPTY: DockState = { items: [], active: null, open: false };
 
-function read(): DockItem[] {
-  if (typeof window === 'undefined') return [];
+function read(): DockState {
+  if (typeof window === 'undefined') return EMPTY;
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(v) ? v.filter((x) => x && typeof x.id === 'string').slice(0, MAX) : [];
+    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    // Formato anterior: una lista de burbujas sueltas
+    const raw = Array.isArray(v) ? { items: v, active: v[0]?.id ?? null, open: false } : v;
+    if (!raw || !Array.isArray(raw.items)) return EMPTY;
+    const items = (raw.items as DockItem[])
+      .filter((x) => x && typeof x.id === 'string')
+      .map((x) => ({ id: x.id, name: String(x.name ?? 'Chat'), channel: x.channel }))
+      .slice(0, MAX);
+    const active = typeof raw.active === 'string' && items.some((x) => x.id === raw.active) ? raw.active : null;
+    return { items, active, open: !!raw.open };
   } catch {
-    return [];
+    return EMPTY;
   }
 }
 
-function write(items: DockItem[]) {
-  localStorage.setItem(KEY, JSON.stringify(items.slice(0, MAX)));
+function write(next: DockState) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...next, items: next.items.slice(0, MAX) }));
+  } catch {
+    /* modo privado: solo dura esta pagina */
+  }
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** Pone el chat a flotar (abierto). Si ya flotaba, lo trae al frente. */
-export function dockConversation(item: Omit<DockItem, 'minimized'>) {
-  write([{ ...item, minimized: false }, ...read().filter((x) => x.id !== item.id)]);
+/** Abre el chat en la ventana flotante (si ya estaba, pasa al frente). */
+export function dockConversation(item: DockItem) {
+  const s = read();
+  write({ items: [{ id: item.id, name: item.name, channel: item.channel }, ...s.items.filter((x) => x.id !== item.id)], active: item.id, open: true });
 }
 
+/** Quita el chat de la ventana (sigue en la Bandeja). */
 export function undockConversation(id: string) {
-  write(read().filter((x) => x.id !== id));
+  const s = read();
+  const items = s.items.filter((x) => x.id !== id);
+  write({ items, active: s.active === id ? null : s.active, open: s.open });
 }
 
-export function setDockMinimized(id: string, minimized: boolean) {
-  write(read().map((x) => (x.id === id ? { ...x, minimized } : x)));
+/** Cambia de pestaña (null = lista de chats) y abre la ventana. */
+export function setDockActive(id: string | null) {
+  write({ ...read(), active: id, open: true });
 }
 
-export function useDock(): DockItem[] {
-  const [items, setItems] = useState<DockItem[]>([]);
+export function setDockOpen(open: boolean) {
+  write({ ...read(), open });
+}
+
+export function useDock(): DockState {
+  const [state, setState] = useState<DockState>(EMPTY);
   useEffect(() => {
-    const sync = () => setItems(read());
+    const sync = () => setState(read());
     sync();
     window.addEventListener(EVENT, sync);
-    // Otra pestaña cambio la lista
+    // Otra pestaña cambio la ventana
     const onStorage = (e: StorageEvent) => e.key === KEY && sync();
     window.addEventListener('storage', onStorage);
     return () => {
@@ -59,7 +88,7 @@ export function useDock(): DockItem[] {
       window.removeEventListener('storage', onStorage);
     };
   }, []);
-  return items;
+  return state;
 }
 
 // ─── Mensaje listo para enviar ─────────────────────────────────────────────

@@ -25,6 +25,7 @@ import { TAG_STYLE, TagChips, useInboxTags } from './tags';
 import { InboxMetrics } from './inbox-metrics';
 import { ChatRowMenu, archiveChange, pinChange, type RowChange } from './chat-row-menu';
 import { presets } from './snooze-menu';
+import { cacheList, getCachedList, prefetchConversation } from '@/lib/inbox-cache';
 import { MobileChatShell } from '@/components/chat/mobile-chat-shell';
 
 interface BoardData {
@@ -51,7 +52,8 @@ const shortTime = (iso: string) => {
 export function InboxBoard() {
   const router = useRouter();
   const params = useSearchParams();
-  const [data, setData] = useState<BoardData | null>(null);
+  // La ultima lista vista se pinta al instante (sin el esqueleto de carga) y se actualiza por detras
+  const [data, setData] = useState<BoardData | null>(() => getCachedList<BoardData>(''));
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>('chats');
   const [tab, setTab] = useState<Tab>('all');
@@ -167,6 +169,7 @@ export function InboxBoard() {
       }
       setError(null);
       setData(body);
+      cacheList(sp.toString(), body);
     } catch {
       if (id === reqId.current) setError('Sin conexión. Reintentando…');
     }
@@ -804,6 +807,9 @@ function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowP
           close();
           setMenu(true);
         }}
+        // Al acercar el mouse (o poner el dedo) ya se va cargando: al abrirlo sale al instante
+        onPointerEnter={() => !active && prefetchConversation(c.id)}
+        onTouchStart={() => !active && prefetchConversation(c.id)}
         className="group relative flex w-full cursor-pointer select-none gap-3 bg-background px-3 py-3 text-left outline-none"
       >
         <span className={cn('pointer-events-none absolute inset-0 transition-colors', active ? 'bg-primary/[0.06]' : 'group-hover:bg-muted/50 group-focus-visible:bg-muted/50')} />

@@ -131,6 +131,16 @@ export function SettingsForm({ initial, stripe, webhookPath }: { initial: Platfo
         />
       </section>
 
+      <section className="space-y-3">
+        <h2 className="font-semibold">Bandeja (WhatsApp, Facebook e Instagram)</h2>
+        <Toggle
+          title="Habilitar para todas las agencias"
+          hint="Encendido: la tienen todas las agencias cuyo plan la incluye. Apagado: solo las agencias piloto (se activan una por una en Agencias › detalle). También controla «Enviar WhatsApp desde NIIX»."
+          checked={s.inboxForAll}
+          onChange={(v) => set('inboxForAll', v)}
+        />
+      </section>
+
       <div className="sticky bottom-4 flex justify-end">
         <Button onClick={save} disabled={saving} className="shadow-lg">
           {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar ajustes

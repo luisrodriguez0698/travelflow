@@ -97,13 +97,15 @@ export function toWhatsAppWeb(href: string): string | null {
 }
 
 /** Abre un link de WhatsApp segun la preferencia del dispositivo. */
-export function openWhatsApp(href: string | null | undefined) {
-  if (!href) return;
+/** Devuelve true si el chat se abrio DENTRO del sistema (para cerrar lo que lo tape). */
+export function openWhatsApp(href: string | null | undefined): boolean {
+  if (!href) return false;
   if (getWhatsAppMode() === 'niix' && toWhatsAppWeb(href)) {
     window.dispatchEvent(new CustomEvent(NIIX_OPEN_EVENT, { detail: href }));
-    return;
+    return true;
   }
   openExternal(href);
+  return false;
 }
 
 /** Abre WhatsApp Web o la app (sin pasar por NIIX). Devuelve false si el navegador bloqueo la ventana. */

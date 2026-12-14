@@ -183,6 +183,8 @@ async function emitRealtime(
       const id = model === 'PaymentPlan' ? record.bookingId : record.id;
       publishToTenant(actor.tenantId, 'data-changed', { entity, id, action, actorId: actor.id });
     }
+    // Prospectos: para que el numerito del menu (y otras pantallas abiertas) se actualicen solos
+    if (model === 'Lead') publishToTenant(actor.tenantId, 'data-changed', { entity: 'leads', id: record.id, action, actorId: actor.id });
 
     if (model === 'User' && after) {
       if (!after.isActive || after.deletedAt) publishToUser(after.id, 'session', { reason: 'revoked' });

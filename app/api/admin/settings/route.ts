@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPlatformSettings, logPlatform, platformErrorResponse, requirePlatformAdmin, savePlatformSettings, stripeConfigured } from '@/lib/platform';
 import { settingsSchema } from '@/lib/admin-schemas';
+import { forgetInboxEnabled } from '@/lib/inbox';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Faltan las llaves de Stripe (STRIPE_SECRET_KEY y STRIPE_WEBHOOK_SECRET) en el servidor.' }, { status: 400 });
     }
     const settings = await savePlatformSettings({ ...parsed.data, transferInstructions: parsed.data.transferInstructions?.trim() || null });
+    forgetInboxEnabled();
     await logPlatform(admin.email, 'settings.update', null, JSON.parse(JSON.stringify(parsed.data)));
     return NextResponse.json({ settings });
   } catch (error) {
