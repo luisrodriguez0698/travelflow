@@ -95,6 +95,8 @@ export interface InboxCardDTO {
   /** Pospuesto: oculto hasta esta fecha; al pasar vuelve arriba como recordatorio */
   snoozedUntil: string | null;
   snoozedBy: string | null;
+  /** Usuarios que fijaron el chat arriba de su lista */
+  pinnedBy: string[];
   /** ids de etiquetas (InboxTagDTO) */
   tags: string[];
 }
@@ -106,6 +108,8 @@ export const TAG_COLOR_KEYS = ['violet', 'sky', 'emerald', 'amber', 'rose', 'ora
 export type TagColor = (typeof TAG_COLOR_KEYS)[number];
 export const isTagColor = (v: unknown): v is TagColor => typeof v === 'string' && (TAG_COLOR_KEYS as readonly string[]).includes(v);
 export const MAX_TAGS_PER_CHAT = 8;
+/** Chats que cada quien puede fijar arriba */
+export const MAX_PINS = 3;
 
 export interface InboxTagDTO {
   id: string;

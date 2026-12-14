@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 
 const at9 = (d: Date) => setMinutes(setHours(d, 9), 0);
 
-function presets(now = new Date()) {
+export function presets(now = new Date()) {
   const list: { label: string; hint: string; date: Date }[] = [
     { label: 'En 1 hora', hint: format(addHours(now, 1), 'HH:mm'), date: addHours(now, 1) },
     { label: 'En 3 horas', hint: format(addHours(now, 3), 'HH:mm'), date: addHours(now, 3) },

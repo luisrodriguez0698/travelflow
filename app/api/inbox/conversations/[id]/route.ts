@@ -8,7 +8,7 @@ import { LEAD_STAGES, STAGE_ORDER, type LeadStage } from '@/lib/lead-rules';
 import { CHANNELS, digitsOnly, type Channel } from '@/lib/inbox-shared';
 import { publishToTenant } from '@/lib/realtime';
 import { validTagIds } from '@/lib/inbox-tags';
-import { MAX_TAGS_PER_CHAT } from '@/lib/inbox-shared';
+import { MAX_PINS, MAX_TAGS_PER_CHAT } from '@/lib/inbox-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +62,8 @@ const patchSchema = z.object({
   status: z.enum(['OPEN', 'CLOSED']).optional(),
   stage: z.enum(STAGE_ORDER as [LeadStage, ...LeadStage[]]).optional(),
   snoozedUntil: z.string().datetime({ offset: true }).nullable().optional(),
+  unread: z.boolean().optional(),
+  pinned: z.boolean().optional(),
   tags: z.array(z.string().min(1).max(40)).max(MAX_TAGS_PER_CHAT, `Máximo ${MAX_TAGS_PER_CHAT} etiquetas por chat`).optional(),
 });
 
@@ -94,6 +96,23 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       // Solo etiquetas de esta agencia
       const tags = await validTagIds(access.tenantId, input.tags);
       await prisma.inboxConversation.update({ where: { id: conv.id }, data: { tags } });
+    }
+
+    // Fijar arriba: es personal, cada quien fija los suyos (maximo 3, como en WhatsApp)
+    if (input.pinned !== undefined && input.pinned !== conv.pinnedBy.includes(access.userId)) {
+      if (input.pinned) {
+        const mine = await prisma.inboxConversation.count({ where: { tenantId: access.tenantId, pinnedBy: { has: access.userId } } });
+        if (mine >= MAX_PINS) throw new InboxError(`Solo puedes fijar ${MAX_PINS} chats. Quita uno primero.`);
+      }
+      await prisma.inboxConversation.update({
+        where: { id: conv.id },
+        data: { pinnedBy: input.pinned ? { push: access.userId } : conv.pinnedBy.filter((u) => u !== access.userId) },
+      });
+    }
+
+    // Marcar como no leido (como en WhatsApp) para no olvidar contestarlo
+    if (input.unread !== undefined) {
+      await prisma.inboxConversation.update({ where: { id: conv.id }, data: { unread: input.unread ? Math.max(conv.unread, 1) : 0 } });
     }
 
     if (input.snoozedUntil !== undefined) {

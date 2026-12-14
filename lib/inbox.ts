@@ -82,6 +82,7 @@ export function toCard(c: CardRow, names: Map<string, string>): InboxCardDTO {
     assignedName: c.assignedUserId ? (names.get(c.assignedUserId) ?? null) : null,
     attention: c.attention,
     status: c.status,
+    pinnedBy: c.pinnedBy,
     lastMessageAt: c.lastMessageAt.toISOString(),
     lastInboundAt: c.lastInboundAt?.toISOString() ?? null,
     lastPreview: c.lastPreview,

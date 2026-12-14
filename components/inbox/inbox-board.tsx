@@ -6,8 +6,8 @@ import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { formatDistanceToNowStrict, isToday, format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { AnimatePresence, motion } from 'framer-motion';
-import { AlarmClock, BarChart3, BellRing, Bot, Loader2, Tag as TagIcon, Columns3, History, Inbox, Maximize2, MessagesSquare, Minimize2, PlugZap, Search, UserRound, UserX, Users } from 'lucide-react';
+import { AnimatePresence, animate, motion, useMotionValue } from 'framer-motion';
+import { AlarmClock, Archive, ArchiveRestore, ArrowLeft, Mail, MailOpen, MoreHorizontal, Pin, BarChart3, BellRing, Bot, Loader2, Tag as TagIcon, Columns3, History, Inbox, Maximize2, MessagesSquare, Minimize2, PlugZap, Search, UserRound, UserX, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -18,11 +18,13 @@ import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { LEAD_STAGES, STAGE_ORDER, type LeadStage } from '@/lib/lead-rules';
-import { CHANNEL_KEYS, CHANNELS, type MessageHit, isReminder, isSnoozed, waitingLabel, waitingMinutes, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
+import { MAX_PINS, CHANNEL_KEYS, CHANNELS, type MessageHit, isReminder, isSnoozed, waitingLabel, waitingMinutes, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
 import { ChannelIcon, ContactAvatar } from './channel-icon';
 import { ConversationPanel, StagePill } from './conversation-panel';
 import { TAG_STYLE, TagChips, useInboxTags } from './tags';
 import { InboxMetrics } from './inbox-metrics';
+import { ChatRowMenu, archiveChange, pinChange, type RowChange } from './chat-row-menu';
+import { presets } from './snooze-menu';
 import { MobileChatShell } from '@/components/chat/mobile-chat-shell';
 
 interface BoardData {
@@ -30,6 +32,8 @@ interface BoardData {
   me: string;
   canAssign: boolean;
   team: { id: string; name: string }[];
+  /** Cuantos chats hay archivados */
+  archived: number;
 }
 type View = 'chats' | 'board' | 'metrics';
 type Tab = 'all' | 'unread' | 'mine' | 'snoozed';
@@ -51,6 +55,7 @@ export function InboxBoard() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>('chats');
   const [tab, setTab] = useState<Tab>('all');
+  const [archivedView, setArchivedView] = useState(false);
   // Reloj de la bandeja: cada minuto se actualizan "sin responder" y los recordatorios
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -148,6 +153,7 @@ export function InboxBoard() {
     if (channel !== 'ALL') sp.set('channel', channel);
     if (tab === 'mine') sp.set('mine', '1');
     if (history) sp.set('history', '1');
+    if (archivedView && view === 'chats') sp.set('archived', '1');
     if (assigned !== 'ALL') sp.set('assigned', assigned);
     if (tagFilter !== 'ALL') sp.set('tag', tagFilter);
     if (q.trim()) sp.set('q', q.trim());
@@ -164,7 +170,7 @@ export function InboxBoard() {
     } catch {
       if (id === reqId.current) setError('Sin conexión. Reintentando…');
     }
-  }, [channel, tab, history, assigned, tagFilter, q]);
+  }, [channel, tab, history, assigned, tagFilter, q, archivedView, view]);
 
   useEffect(() => {
     const t = setTimeout(load, q ? 250 : 0);
@@ -207,6 +213,26 @@ export function InboxBoard() {
     }
   };
 
+  /** Cambios desde el menu de la lista: se ven al instante y se deshacen si el servidor dice que no */
+  const changeRow = async (card: InboxCardDTO, change: RowChange) => {
+    if (change.body.pinned && data && data.cards.filter((c) => c.pinnedBy.includes(data.me)).length >= MAX_PINS) {
+      toast.error(`Solo puedes fijar ${MAX_PINS} chats. Quita uno primero.`);
+      return;
+    }
+    // Archivar saca el chat de la lista al instante; el contador se ajusta solo
+    const moved = change.body.status && change.body.status !== card.status ? (change.body.status === 'CLOSED' ? 1 : -1) : 0;
+    setData((d) => (d ? { ...d, archived: Math.max(0, d.archived + moved), cards: d.cards.map((c) => (c.id === card.id ? { ...c, ...change.card } : c)) } : d));
+    const res = await fetch(`/api/inbox/conversations/${card.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change.body) });
+    if (!res.ok) {
+      toast.error((await res.json().catch(() => null))?.error ?? 'No se pudo guardar');
+      load();
+      return;
+    }
+    const undo = change.undo;
+    if (change.done) toast.success(change.done, undo ? { action: { label: 'Deshacer', onClick: () => changeRow({ ...card, ...change.card }, undo) } } : undefined);
+    if (change.body.stage === 'WON') toast.success('¡Vendido! 🎉', { action: card.leadId ? { label: 'Registrar venta', onClick: () => router.push(`/sales/new?lead=${card.leadId}`) } : undefined });
+  };
+
   const all = useMemo(() => data?.cards ?? [], [data]);
   const snoozedCount = useMemo(() => all.filter((c) => isSnoozed(c, now)).length, [all, now]);
   const cards = useMemo(() => {
@@ -214,8 +240,13 @@ export function InboxBoard() {
     const awake = all.filter((c) => !isSnoozed(c, now) && (tab !== 'unread' || c.unread > 0));
     // Un recordatorio que ya llego sube como si fuera un mensaje nuevo
     const at = (c: InboxCardDTO) => Math.max(Date.parse(c.lastMessageAt), isReminder(c, now) ? Date.parse(c.snoozedUntil!) : 0);
-    return awake.sort((a, b) => at(b) - at(a));
-  }, [all, tab, now]);
+    // Los que fijaste van primero
+    const me = data?.me ?? '';
+    const pin = (c: InboxCardDTO) => (c.pinnedBy.includes(me) ? 1 : 0);
+    return awake.sort((a, b) => pin(b) - pin(a) || at(b) - at(a));
+  }, [all, tab, now, data?.me]);
+  // En la lista se ve al instante lo que archivas o sacas del archivo
+  const listCards = useMemo(() => (view === 'chats' ? cards.filter((c) => (c.status === 'CLOSED') === archivedView) : cards.filter((c) => c.status !== 'CLOSED')), [cards, view, archivedView]);
 
   // Aviso cuando llega la hora de un recordatorio que pusiste tu
   const asleep = useRef<Set<string> | null>(null);
@@ -233,7 +264,7 @@ export function InboxBoard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, now]);
   const unreadChats = all.filter((c) => c.unread > 0).length;
-  const empty = all.length === 0 && !q && channel === 'ALL' && tab === 'all' && !history && assigned === 'ALL' && tagFilter === 'ALL';
+  const empty = all.length === 0 && !data?.archived && !archivedView && !q && channel === 'ALL' && tab === 'all' && !history && assigned === 'ALL' && tagFilter === 'ALL';
   const filterProps = { tagFilter, setTagFilter, snoozed: snoozedCount, tab, setTab, channel, setChannel, history, setHistory, q, setQ, unread: unreadChats, assigned, setAssigned, me: data?.me ?? '', canAssign: !!data?.canAssign, team: data?.team ?? [] };
 
   if (error && !data) {
@@ -340,14 +371,31 @@ export function InboxBoard() {
             <div className="flex-1 overflow-y-auto">
               {!data ? (
                 <ListSkeleton />
-              ) : cards.length === 0 && !(searching && (hits === null || hits.length > 0)) ? (
-                <p className="px-6 py-12 text-center text-sm text-muted-foreground">{searching ? `Nada con «${q.trim()}»` : tab === 'unread' ? '¡Todo leído! 🎉' : 'Nada por aquí'}</p>
               ) : (
                 <>
-                  {searching && cards.length > 0 && <SectionLabel>Chats</SectionLabel>}
+                  {archivedView ? (
+                    <button type="button" onClick={() => setArchivedView(false)} className="flex w-full items-center gap-3 border-b bg-muted/40 px-4 py-2.5 text-left text-sm font-semibold transition hover:bg-muted">
+                      <ArrowLeft className="h-4 w-4" /> Archivados
+                      <span className="ml-auto text-[11px] font-normal text-muted-foreground">Vuelven solos si el cliente escribe</span>
+                    </button>
+                  ) : (
+                    data.archived > 0 &&
+                    !searching && (
+                      <button type="button" onClick={() => setArchivedView(true)} className="flex w-full items-center gap-3 border-b px-4 py-2.5 text-left text-sm text-muted-foreground transition hover:bg-muted/50">
+                        <Archive className="h-4 w-4" /> Archivados
+                        <span className="ml-auto text-xs tabular-nums">{data.archived}</span>
+                      </button>
+                    )
+                  )}
+                  {listCards.length === 0 && !(searching && (hits === null || hits.length > 0)) && (
+                    <p className="px-6 py-12 text-center text-sm text-muted-foreground">
+                      {searching ? `Nada con «${q.trim()}»` : archivedView ? 'No hay chats archivados' : tab === 'unread' ? '¡Todo leído! 🎉' : 'Nada por aquí'}
+                    </p>
+                  )}
+                  {searching && listCards.length > 0 && <SectionLabel>Chats</SectionLabel>}
                   <AnimatePresence initial={false}>
-                    {cards.map((c) => (
-                      <ChatRow key={c.id} c={c} me={data.me} now={now} active={openId === c.id} onOpen={() => open(c.id)} />
+                    {listCards.map((c) => (
+                      <ChatRow key={c.id} c={c} me={data.me} now={now} active={openId === c.id} onOpen={() => open(c.id)} canAssign={data.canAssign} team={data.team} onChange={(ch) => changeRow(c, ch)} />
                     ))}
                   </AnimatePresence>
                   {/* Buscar dentro de los mensajes */}
@@ -397,8 +445,8 @@ export function InboxBoard() {
           <ListFilters inline {...filterProps} />
           <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
             <div className="flex min-w-max snap-x gap-3">
-              {[...(cards.some((c) => c.stage === 'CLIENT') ? [{ key: 'CLIENT', ...CLIENT_COLUMN }] : []), ...STAGE_ORDER.map((s) => ({ key: s, label: LEAD_STAGES[s].label, hint: LEAD_STAGES[s].hint, dot: LEAD_STAGES[s].dot }))].map((col) => {
-                const items = cards.filter((c) => c.stage === col.key);
+              {[...(listCards.some((c) => c.stage === 'CLIENT') ? [{ key: 'CLIENT', ...CLIENT_COLUMN }] : []), ...STAGE_ORDER.map((s) => ({ key: s, label: LEAD_STAGES[s].label, hint: LEAD_STAGES[s].hint, dot: LEAD_STAGES[s].dot }))].map((col) => {
+                const items = listCards.filter((c) => c.stage === col.key);
                 const droppable = col.key !== 'CLIENT';
                 return (
                   <div
@@ -412,7 +460,7 @@ export function InboxBoard() {
                     onDrop={(e) => {
                       e.preventDefault();
                       setDragOver(null);
-                      const card = cards.find((c) => c.id === e.dataTransfer.getData('text/plain'));
+                      const card = listCards.find((c) => c.id === e.dataTransfer.getData('text/plain'));
                       if (card && droppable) moveTo(card, col.key as LeadStage);
                     }}
                     className={cn('flex w-[17.5rem] shrink-0 snap-start flex-col rounded-2xl border bg-muted/30 transition-all', dragOver === col.key && 'scale-[1.01] border-primary bg-primary/5 shadow-md')}
@@ -620,51 +668,196 @@ function AssignedFilter({ value, onChange, me, canAssign, team }: { value: strin
   );
 }
 
-function ChatRow({ c, me, now, active, onOpen }: { c: InboxCardDTO; me: string; now: number; active: boolean; onOpen: () => void }) {
+interface RowProps {
+  c: InboxCardDTO;
+  me: string;
+  now: number;
+  active: boolean;
+  onOpen: () => void;
+  canAssign: boolean;
+  team: { id: string; name: string }[];
+  onChange: (change: RowChange) => void;
+}
+
+/** Pantalla tactil (celular/tablet): ahi se desliza; con mouse se usa el ⋯ */
+function useTouch() {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: none) and (pointer: coarse)');
+    const sync = () => setTouch(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  return touch;
+}
+
+const SWIPE_BTN = 76; // ancho de cada boton que aparece al deslizar
+const SWIPE_EVENT = 'inbox-row-swipe';
+
+function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowProps) {
   const hours = windowHoursLeft(c.lastInboundAt);
+  const [menu, setMenu] = useState(false);
+  const touch = useTouch();
+  const x = useMotionValue(0);
+  const settle = (to: number) => animate(x, to, { type: 'spring', stiffness: 520, damping: 42 });
+  const close = () => settle(0);
+
+  // Solo un chat abierto a la vez, como en WhatsApp
+  useEffect(() => {
+    const other = (e: Event) => (e as CustomEvent<string>).detail !== c.id && x.get() !== 0 && settle(0);
+    window.addEventListener(SWIPE_EVENT, other);
+    return () => window.removeEventListener(SWIPE_EVENT, other);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.id]);
+
+  const unread = c.unread > 0;
+  const toggleUnread = () => {
+    close();
+    onChange({ body: { unread: !unread }, card: { unread: unread ? 0 : Math.max(c.unread, 1) } });
+  };
+  const remind = () => {
+    close();
+    const p = presets().find((o) => o.label === 'Mañana')!;
+    onChange({ body: { snoozedUntil: p.date.toISOString() }, card: { snoozedUntil: p.date.toISOString(), snoozedBy: me }, done: 'Te lo recuerdo mañana a las 9:00' });
+  };
+  const more = () => {
+    close();
+    setMenu(true);
+  };
+  const pinned = c.pinnedBy.includes(me);
+  const archived = c.status === 'CLOSED';
+  // Derecha: no leido + fijar. Izquierda: mas, recordar (si no esta archivado) y archivar
+  const SWIPE_LEFT = SWIPE_BTN * 2;
+  const SWIPE_RIGHT = SWIPE_BTN * (archived ? 2 : 3);
+  const run = (change: RowChange) => {
+    close();
+    onChange(change);
+  };
+
   return (
-    <motion.button
+    <motion.div
       layout="position"
-      type="button"
-      onClick={onOpen}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      className={cn(
-        'relative flex w-full gap-3 border-b px-3 py-3 text-left transition-colors',
-        active ? 'bg-primary/[0.06]' : 'hover:bg-muted/50',
-        !c.connectionActive && 'opacity-70'
-      )}
+      className={cn('relative overflow-hidden border-b', !c.connectionActive && 'opacity-70')}
     >
-      {active && <motion.span layoutId="inbox-row-active" className="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary" />}
-      <ContactAvatar name={c.contactName} channel={c.channel} size={44} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <p className={cn('min-w-0 flex-1 truncate text-sm', c.unread > 0 ? 'font-bold' : 'font-semibold')}>{c.contactName}</p>
-          <span className={cn('shrink-0 text-[11px] tabular-nums', c.unread > 0 ? 'font-semibold text-[#1da851]' : 'text-muted-foreground')}>{shortTime(c.lastMessageAt)}</span>
+      {/* Lo que aparece al deslizar */}
+      {touch && (
+        <>
+          <div className="absolute inset-y-0 left-0 flex">
+            <SwipeAction onClick={toggleUnread} className="bg-sky-600" style={{ width: SWIPE_BTN }}>
+              {unread ? <MailOpen className="h-5 w-5" /> : <Mail className="h-5 w-5" />}
+              {unread ? 'Leído' : 'No leído'}
+            </SwipeAction>
+            <SwipeAction onClick={() => run(pinChange(c, me))} className="bg-zinc-600" style={{ width: SWIPE_BTN }}>
+              <Pin className={cn('h-5 w-5', pinned && 'fill-current')} />
+              {pinned ? 'Desfijar' : 'Fijar'}
+            </SwipeAction>
+          </div>
+          <div className="absolute inset-y-0 right-0 flex">
+            <SwipeAction onClick={more} className="bg-zinc-500" style={{ width: SWIPE_BTN }}>
+              <MoreHorizontal className="h-5 w-5" /> Más
+            </SwipeAction>
+            {!archived && (
+              <SwipeAction onClick={remind} className="bg-violet-600" style={{ width: SWIPE_BTN }}>
+                <AlarmClock className="h-5 w-5" /> Mañana
+              </SwipeAction>
+            )}
+            <SwipeAction onClick={() => run(archiveChange(c))} className="bg-emerald-600" style={{ width: SWIPE_BTN }}>
+              {archived ? <ArchiveRestore className="h-5 w-5" /> : <Archive className="h-5 w-5" />}
+              {archived ? 'Sacar' : 'Archivar'}
+            </SwipeAction>
+          </div>
+        </>
+      )}
+      <motion.div
+        role="button"
+        tabIndex={0}
+        drag={touch ? 'x' : false}
+        dragDirectionLock
+        dragConstraints={{ left: -SWIPE_RIGHT, right: SWIPE_LEFT }}
+        dragElastic={0.12}
+        dragMomentum={false}
+        onDragStart={() => window.dispatchEvent(new CustomEvent(SWIPE_EVENT, { detail: c.id }))}
+        onDragEnd={(_, info) => {
+          const v = x.get() + info.velocity.x * 0.15;
+          settle(v > SWIPE_LEFT / 2 ? SWIPE_LEFT : v < -SWIPE_RIGHT / 3 ? -SWIPE_RIGHT : 0);
+        }}
+        style={{ x, touchAction: 'pan-y' }}
+        onClick={() => {
+          // Si estaba deslizado, el toque solo lo cierra
+          if (Math.abs(x.get()) > 4) return close();
+          onOpen();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpen();
+          }
+        }}
+        // Clic derecho (o mantener presionado en el cel) abre las opciones
+        onContextMenu={(e) => {
+          e.preventDefault();
+          close();
+          setMenu(true);
+        }}
+        className="group relative flex w-full cursor-pointer select-none gap-3 bg-background px-3 py-3 text-left outline-none"
+      >
+        <span className={cn('pointer-events-none absolute inset-0 transition-colors', active ? 'bg-primary/[0.06]' : 'group-hover:bg-muted/50 group-focus-visible:bg-muted/50')} />
+        {active && <motion.span layoutId="inbox-row-active" className="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary" />}
+        <ContactAvatar name={c.contactName} channel={c.channel} size={44} />
+        <div className="relative min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <p className={cn('min-w-0 flex-1 truncate text-sm', unread ? 'font-bold' : 'font-semibold')}>{c.contactName}</p>
+            {pinned && <Pin className="h-3 w-3 shrink-0 rotate-45 fill-current text-muted-foreground" aria-label="Fijado" />}
+            <span className={cn('shrink-0 text-[11px] tabular-nums', unread ? 'font-semibold text-[#1da851]' : 'text-muted-foreground')}>{shortTime(c.lastMessageAt)}</span>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            <StagePill stage={c.stage} />
+            <FollowUp c={c} now={now} />
+            <TagChips ids={c.tags} max={3} className="flex-wrap" />
+            {hours > 0 && hours <= 3 && <span className="text-[10px] font-medium text-amber-600">⏳ {hours} h</span>}
+          </div>
+          <div className="mt-1 flex items-center gap-2">
+            <p className={cn('min-w-0 flex-1 truncate text-[13px]', unread ? 'text-foreground' : 'text-muted-foreground')}>
+              {c.lastDirection === 'OUT' && <span className="text-muted-foreground">Tú: </span>}
+              {c.lastPreview || '—'}
+            </p>
+            {unread ? (
+              <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="min-w-[1.25rem] shrink-0 rounded-full bg-[#25D366] px-1.5 text-center text-[10px] font-bold leading-5 text-white">
+                {c.unread}
+              </motion.span>
+            ) : c.assignedUserId ? (
+              <span className="shrink-0 text-[10px] text-muted-foreground">{c.assignedUserId === me ? 'Tú' : c.assignedName?.split(' ')[0]}</span>
+            ) : null}
+          </div>
         </div>
-        <div className="mt-1 flex items-center gap-1.5 overflow-hidden">
-          <StagePill stage={c.stage} />
-          <FollowUp c={c} now={now} />
-          <TagChips ids={c.tags} max={1} />
-          {hours > 0 && hours <= 3 && <span className="text-[10px] font-medium text-amber-600">⏳ {hours} h</span>}
-        </div>
-        <div className="mt-1 flex items-center gap-2">
-          <p className={cn('min-w-0 flex-1 truncate text-[13px]', c.unread > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-            {c.lastDirection === 'OUT' && <span className="text-muted-foreground">Tú: </span>}
-            {c.lastPreview || '—'}
-          </p>
-          {c.unread > 0 ? (
-            <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="min-w-[1.25rem] shrink-0 rounded-full bg-[#25D366] px-1.5 text-center text-[10px] font-bold leading-5 text-white">
-              {c.unread}
-            </motion.span>
-          ) : c.assignedUserId ? (
-            <span className="shrink-0 text-[10px] text-muted-foreground">{c.assignedUserId === me ? 'Tú' : c.assignedName?.split(' ')[0]}</span>
-          ) : null}
-        </div>
-      </div>
-    </motion.button>
+        <ChatRowMenu
+          c={c}
+          me={me}
+          canAssign={canAssign}
+          team={team}
+          open={menu}
+          onOpenChange={setMenu}
+          onChange={onChange}
+          className={cn(
+            'absolute right-2 top-1/2 -translate-y-1/2 transition-opacity',
+            menu ? 'opacity-100' : touch ? 'pointer-events-none opacity-0' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+          )}
+        />
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function SwipeAction({ onClick, className, style, children }: { onClick: () => void; className: string; style: React.CSSProperties; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} style={style} className={cn('flex h-full flex-col items-center justify-center gap-1 text-[11px] font-semibold text-white active:brightness-90', className)}>
+      {children}
+    </button>
   );
 }
 

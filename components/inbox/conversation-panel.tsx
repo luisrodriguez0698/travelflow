@@ -529,7 +529,6 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
             <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
               <UserRound className="h-3 w-3" />
               <span className="shrink-0">{card.assignedUserId ? (card.assignedUserId === me ? 'Lo atiendes tú' : `Atiende ${card.assignedName}`) : 'Sin asignar'}</span>
-              <TagChips ids={card.tags} max={compact ? 1 : 3} />
             </p>
           </div>
           <StageMenu stage={card.stage} onPick={(s) => patch({ stage: s }, `Movido a ${LEAD_STAGES[s].label}`)} />

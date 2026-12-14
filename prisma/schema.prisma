@@ -1375,6 +1375,7 @@ model InboxConversation {
   snoozedUntil   DateTime? // "recordarmelo": se oculta hasta esta fecha y vuelve arriba
   snoozedBy      String?
   tags           String[]  @default([]) // ids de InboxTag
+  pinnedBy       String[]  @default([]) // usuarios que lo fijaron arriba (cada quien los suyos)
   awaySentAt     DateTime? // ultima respuesta automatica "fuera de horario" (no se repite en cada mensaje)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
