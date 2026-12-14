@@ -725,6 +725,32 @@ export async function markRead(conv: FullConversation): Promise<void> {
   notify(conv.tenantId, conv.id);
 }
 
+// Ultimo "escribiendo…" mandado al cliente por chat (Meta lo muestra ~25 s)
+const typingSentAt = new Map<string, number>();
+
+/** El cliente ve "escribiendo…" en su app. Solo dentro de las 24 h (si no, no se le puede escribir). */
+export async function sendTypingToCustomer(conv: FullConversation): Promise<void> {
+  const now = Date.now();
+  if (now - (typingSentAt.get(conv.id) ?? 0) < 20_000) return;
+  if (!conv.lastInboundAt || now - conv.lastInboundAt.getTime() > 24 * 3_600_000) return;
+  if (conv.connection.status === 'DISCONNECTED') return;
+  const token = tokenOf(conv.connection);
+  if (!token) return;
+  typingSentAt.set(conv.id, now);
+  if (typingSentAt.size > 5000) typingSentAt.clear();
+  if (conv.connection.channel === 'WHATSAPP') {
+    const last = await prisma.inboxMessage.findFirst({
+      where: { conversationId: conv.id, direction: 'IN', externalId: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      select: { externalId: true },
+    });
+    if (last?.externalId) await meta.waTyping(conv.connection.externalId, token, last.externalId);
+  } else if (conv.contact.externalId) {
+    const pageId = conv.connection.channel === 'INSTAGRAM' ? (conv.connection.parentId ?? conv.connection.externalId) : conv.connection.externalId;
+    await meta.pageTyping(pageId, token, conv.contact.externalId);
+  }
+}
+
 /**
  * Plantilla aprobada (avisos automaticos). Se guarda en la conversacion del
  * cliente para que el equipo vea lo que se le envio.

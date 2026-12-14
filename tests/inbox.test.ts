@@ -153,3 +153,21 @@ test('tiempo habil: solo cuenta lo que cae dentro del horario', () => {
   assert.equal(b(mx(0, 11), mx(0, 12)), 0, 'domingo cerrado');
   assert.equal(b(mx(1, 12), mx(1, 11)), 0);
 });
+
+test('mergeCards: actualiza, agrega y quita chats sin bajar toda la lista', async () => {
+  const { mergeCards } = await import('../lib/inbox-cache');
+  const list = [
+    { id: 'aaaaa', v: 1 },
+    { id: 'bbbbb', v: 1 },
+    { id: 'ccccc', v: 1 },
+  ];
+  // bbbbb cambio, ddddd es nuevo, ccccc ya no aplica al filtro (archivado)
+  const r = mergeCards(list, [{ id: 'bbbbb', v: 2 }, { id: 'ddddd', v: 1 }], ['bbbbb', 'ddddd', 'ccccc']);
+  assert.deepEqual(r.cards.map((c) => `${c.id}:${c.v}`), ['ddddd:1', 'aaaaa:1', 'bbbbb:2']);
+  assert.equal(r.added, true);
+  assert.equal(r.removed, true);
+  // Solo un cambio de contenido: no es estructural
+  const s = mergeCards(list, [{ id: 'aaaaa', v: 3 }], ['aaaaa']);
+  assert.equal(s.added || s.removed, false);
+  assert.equal(s.cards[0].v, 3);
+});

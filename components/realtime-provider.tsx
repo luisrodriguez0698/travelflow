@@ -24,7 +24,7 @@ interface RealtimeContextValue {
 
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 
-const EVENTS = ['ready', 'activity', 'data-changed', 'presence', 'editing', 'session', 'celebrate', 'raffle-draw', 'cobrowse', 'chat', 'chat-read', 'chat-typing', 'chat-react', 'chat-update', 'chat-pin', 'chat-reminder', 'inbox:update', 'inbox:quick-replies', 'inbox:mention', 'inbox:tags'] as const;
+const EVENTS = ['ready', 'activity', 'data-changed', 'presence', 'editing', 'session', 'celebrate', 'raffle-draw', 'cobrowse', 'chat', 'chat-read', 'chat-typing', 'chat-react', 'chat-update', 'chat-pin', 'chat-reminder', 'inbox:update', 'inbox:quick-replies', 'inbox:mention', 'inbox:tags', 'inbox:typing'] as const;
 
 export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();

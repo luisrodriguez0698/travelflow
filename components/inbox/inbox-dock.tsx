@@ -13,8 +13,10 @@ import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
 import { isChannel, type InboxCardDTO } from '@/lib/inbox-shared';
 import { dockConversation, setDockActive, setDockOpen, undockConversation, useChatBubbleState, useDock, type DockItem } from '@/lib/inbox-dock';
-import { cacheList, getCachedList, prefetchConversation } from '@/lib/inbox-cache';
+import { cacheList, getCachedList, mergeCards, prefetchConversation } from '@/lib/inbox-cache';
 import { draftPreview, useChatDraftsVersion } from '@/lib/chat-drafts';
+import { clearInboxTyping, noteInboxTyping } from '@/lib/inbox-typing';
+import { TypingOr } from './typing-preview';
 import { badgeLabel, useInboxAllowed, useNavBadges, useNavOff } from '@/hooks/use-nav-badges';
 import { ContactAvatar } from './channel-icon';
 import { ConversationPanel } from './conversation-panel';
@@ -28,6 +30,8 @@ interface ListData {
 }
 
 const EDGE_KEY = 'tf-inbox-bubble-docked';
+const DOCK_PAGE = 40;
+const ID_RE = /^[A-Za-z0-9_-]{5,40}$/;
 
 const shortTime = (iso: string) => {
   const d = new Date(iso);
@@ -44,6 +48,9 @@ const shortTime = (iso: string) => {
 export function InboxDock() {
   const dock = useDock();
   const chatBubble = useChatBubbleState();
+  // Unico oyente de "escribiendo…" de la Bandeja (esta ventana siempre esta montada)
+  useRealtimeEvent('inbox:typing', noteInboxTyping);
+  useRealtimeEvent<{ conversationId?: string } | undefined>('inbox:update', (d) => clearInboxTyping(d?.conversationId));
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
@@ -271,9 +278,51 @@ function DockList() {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [load]);
-  useRealtimeEvent('inbox:update', () => {
+  // Tiempo real: solo los chats que cambiaron (el que recibe un mensaje sube animado)
+  const changed = useRef(new Set<string>());
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const flush = useCallback(async () => {
+    const ids = Array.from(changed.current);
+    changed.current.clear();
+    if (!dataRef.current || ids.includes('*') || ids.length > 20) return load();
+    const r = req.current;
+    try {
+      const res = await fetch(`/api/inbox/conversations?ids=${ids.join(',')}`, { cache: 'no-store' });
+      if (!res.ok) return load();
+      const body = (await res.json()) as { cards: InboxCardDTO[] };
+      if (r !== req.current) return;
+      setData((d) => {
+        if (!d) return d;
+        const next = { ...d, cards: mergeCards(d.cards, body.cards, ids).cards };
+        cacheList('', next);
+        return next;
+      });
+    } catch {
+      /* sin red: se queda la ultima lista */
+    }
+  }, [load]);
+  useRealtimeEvent<{ conversationId?: string } | undefined>('inbox:update', (d) => {
+    changed.current.add(d?.conversationId && ID_RE.test(d.conversationId) ? d.conversationId : '*');
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(load, 300);
+    timer.current = setTimeout(flush, 150);
+  });
+  useEffect(() => {
+    const onBack = () => load();
+    window.addEventListener('tf-connection-back', onBack);
+    return () => window.removeEventListener('tf-connection-back', onBack);
+  }, [load]);
+
+  // Por tandas al hacer scroll
+  const [shown, setShown] = useState(DOCK_PAGE);
+  useEffect(() => setShown(DOCK_PAGE), [q]);
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el) return;
+    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && setShown((n) => n + DOCK_PAGE), { rootMargin: '400px' });
+    io.observe(el);
+    return () => io.disconnect();
   });
 
   const cards = useMemo(() => {
@@ -308,9 +357,11 @@ function DockList() {
         ) : cards.length === 0 ? (
           <p className="px-6 py-12 text-center text-sm text-muted-foreground">{q ? `Nada con «${q.trim()}»` : 'Aún no hay chats'}</p>
         ) : (
-          cards.map((c) => (
-            <button
+          cards.slice(0, shown).map((c) => (
+            <motion.button
               key={c.id}
+              layout="position"
+              transition={{ type: 'spring', stiffness: 520, damping: 42 }}
               type="button"
               onPointerEnter={() => prefetchConversation(c.id)}
               onClick={() => dockConversation({ id: c.id, name: c.contactName, channel: c.channel })}
@@ -324,6 +375,7 @@ function DockList() {
                 </span>
                 <span className="mt-0.5 flex items-center gap-2">
                   <span className={cn('min-w-0 flex-1 truncate text-[13px]', c.unread > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                    <TypingOr id={c.id} me={me}>
                     {draftPreview(me, `inbox:${c.id}`) ? (
                       <>
                         <span className="font-medium text-[#1da851]">Borrador: </span>
@@ -335,15 +387,17 @@ function DockList() {
                         {c.lastPreview || '—'}
                       </>
                     )}
+                    </TypingOr>
                   </span>
                   {c.unread > 0 && (
                     <span className="min-w-[1.25rem] shrink-0 rounded-full bg-[#25D366] px-1.5 text-center text-[10px] font-bold leading-5 text-white">{c.unread}</span>
                   )}
                 </span>
               </span>
-            </button>
+            </motion.button>
           ))
         )}
+        {cards.length > shown && <div ref={sentinel} className="h-10" aria-hidden />}
       </div>
     </div>
   );

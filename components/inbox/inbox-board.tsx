@@ -25,8 +25,9 @@ import { TAG_STYLE, TagChips, useInboxTags } from './tags';
 import { InboxMetrics } from './inbox-metrics';
 import { ChatRowMenu, archiveChange, pinChange, type RowChange } from './chat-row-menu';
 import { presets } from './snooze-menu';
-import { cacheList, getCachedList, prefetchConversation } from '@/lib/inbox-cache';
+import { cacheList, getCachedList, mergeCards, prefetchConversation } from '@/lib/inbox-cache';
 import { draftPreview, useChatDraftsVersion } from '@/lib/chat-drafts';
+import { TypingOr } from './typing-preview';
 import { MobileChatShell } from '@/components/chat/mobile-chat-shell';
 
 interface BoardData {
@@ -41,6 +42,8 @@ type View = 'chats' | 'board' | 'metrics';
 type Tab = 'all' | 'unread' | 'mine' | 'snoozed';
 
 const VIEW_KEY = 'tf-inbox-view';
+/** Chats que se pintan por tanda en la lista */
+const PAGE = 60;
 const FOCUS_KEY = 'tf-inbox-focus';
 /** Filtros que se recuerdan (p. ej. un supervisor que prefiere ver solo "Míos") */
 const FILTERS_KEY = 'tf-inbox-filters';
@@ -172,8 +175,8 @@ export function InboxBoard() {
     localStorage.setItem(VIEW_KEY, v);
   };
 
-  const load = useCallback(async () => {
-    const id = ++reqId.current;
+  // Filtros de la lista como parametros (los usan la carga completa y la de tiempo real)
+  const listParams = useCallback(() => {
     const sp = new URLSearchParams();
     if (channel !== 'ALL') sp.set('channel', channel);
     if (tab === 'mine') sp.set('mine', '1');
@@ -182,6 +185,12 @@ export function InboxBoard() {
     if (assigned !== 'ALL') sp.set('assigned', assigned);
     if (tagFilter !== 'ALL') sp.set('tag', tagFilter);
     if (q.trim()) sp.set('q', q.trim());
+    return sp;
+  }, [channel, tab, history, assigned, tagFilter, q, archivedView, view]);
+
+  const load = useCallback(async () => {
+    const id = ++reqId.current;
+    const sp = listParams();
     try {
       const res = await fetch(`/api/inbox/conversations?${sp}`, { cache: 'no-store' });
       const body = await res.json().catch(() => null);
@@ -196,7 +205,7 @@ export function InboxBoard() {
     } catch {
       if (id === reqId.current) setError('Sin conexión. Reintentando…');
     }
-  }, [channel, tab, history, assigned, tagFilter, q, archivedView, view]);
+  }, [listParams]);
 
   useEffect(() => {
     if (!restored) return;
@@ -204,11 +213,62 @@ export function InboxBoard() {
     return () => clearTimeout(t);
   }, [load, q, restored]);
 
-  // Tiempo real: cualquier cambio en una conversacion recarga la lista (agrupado)
+  // Tiempo real: solo se piden los chats que cambiaron y se acomodan en la lista (el que
+  // recibe un mensaje sube solo, animado, respetando los fijados). Sin bajar toda la lista:
+  // asi aguanta agencias con muchos chats y mensajes. Si cambian muchos a la vez, carga completa.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useRealtimeEvent('inbox:update', () => {
+  const reconcile = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changed = useRef(new Set<string>());
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const flush = useCallback(async () => {
+    const ids = Array.from(changed.current);
+    changed.current.clear();
+    if (!dataRef.current || ids.includes('*') || ids.length > 20) return load();
+    const req = reqId.current;
+    const sp = listParams();
+    sp.set('ids', ids.join(','));
+    try {
+      const res = await fetch(`/api/inbox/conversations?${sp}`, { cache: 'no-store' });
+      if (!res.ok) return load();
+      const body = (await res.json()) as { cards: InboxCardDTO[] };
+      // Empezo una carga completa mientras tanto: esa trae lo mas nuevo
+      if (req !== reqId.current) return;
+      const current = dataRef.current;
+      if (!current) return;
+      const m = mergeCards(current.cards, body.cards, ids);
+      setData((d) => (d ? { ...d, cards: mergeCards(d.cards, body.cards, ids).cards } : d));
+      // Entro o salio un chat (nuevo, archivado...): en un momento se cuadran los contadores
+      if (m.added || m.removed) {
+        if (reconcile.current) clearTimeout(reconcile.current);
+        reconcile.current = setTimeout(load, 3000);
+      }
+    } catch {
+      /* sin red: al volver la conexion se recarga */
+    }
+  }, [listParams, load]);
+  useRealtimeEvent<{ conversationId?: string } | undefined>('inbox:update', (d) => {
+    changed.current.add(d?.conversationId && /^[\w-]{5,40}$/.test(d.conversationId) ? d.conversationId : '*');
     if (pending.current) clearTimeout(pending.current);
-    pending.current = setTimeout(load, 350);
+    pending.current = setTimeout(flush, 150);
+  });
+  // Al volver la conexion: lista completa (pudo cambiar mucho)
+  useEffect(() => {
+    const onBack = () => load();
+    window.addEventListener('tf-connection-back', onBack);
+    return () => window.removeEventListener('tf-connection-back', onBack);
+  }, [load]);
+
+  // Se pintan por tandas al hacer scroll (cientos de chats sin trabar el celular)
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [channel, tab, history, assigned, tagFilter, q, archivedView, view]);
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el) return;
+    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && setShown((n) => n + PAGE), { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
   });
 
   const open = (id: string | null) => {
@@ -421,10 +481,11 @@ export function InboxBoard() {
                   )}
                   {searching && listCards.length > 0 && <SectionLabel>Chats</SectionLabel>}
                   <AnimatePresence initial={false}>
-                    {listCards.map((c) => (
+                    {listCards.slice(0, shown).map((c) => (
                       <ChatRow key={c.id} c={c} me={data.me} now={now} active={openId === c.id} onOpen={() => open(c.id)} canAssign={data.canAssign} team={data.team} onChange={(ch) => changeRow(c, ch)} />
                     ))}
                   </AnimatePresence>
+                  {listCards.length > shown && <div ref={sentinel} className="h-12" aria-hidden />}
                   {/* Buscar dentro de los mensajes */}
                   {searching && (
                     <>
@@ -855,6 +916,7 @@ function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowP
           </div>
           <div className="mt-1 flex items-center gap-2">
             <p className={cn('min-w-0 flex-1 truncate text-[13px]', unread ? 'text-foreground' : 'text-muted-foreground')}>
+              <TypingOr id={c.id} me={me}>
               {draft ? (
                       <>
                         <span className="font-medium text-[#1da851]">Borrador: </span>
@@ -866,6 +928,7 @@ function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowP
                         {c.lastPreview || '—'}
                       </>
                     )}
+              </TypingOr>
             </p>
             {unread ? (
               <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="min-w-[1.25rem] shrink-0 rounded-full bg-[#25D366] px-1.5 text-center text-[10px] font-bold leading-5 text-white">

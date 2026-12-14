@@ -57,3 +57,27 @@ export function getCachedList<T>(key: string): T | null {
 export function cacheList(key: string, data: unknown) {
   lastList = { key, data };
 }
+
+/**
+ * Tiempo real sin bajar toda la lista: aplica los chats que cambiaron.
+ * `requested` son los ids pedidos; los que no regresaron ya no aplican al filtro
+ * (archivado, reasignado...) y se quitan. El orden lo pone la lista al pintar.
+ */
+export function mergeCards<T extends { id: string }>(cards: T[], updates: T[], requested: string[]): { cards: T[]; added: boolean; removed: boolean } {
+  const byId = new Map(updates.map((c) => [c.id, c]));
+  const gone = new Set(requested.filter((id) => !byId.has(id)));
+  let removed = false;
+  const next: T[] = [];
+  for (const c of cards) {
+    if (gone.has(c.id)) {
+      removed = true;
+      continue;
+    }
+    const u = byId.get(c.id);
+    next.push(u ?? c);
+    if (u) byId.delete(c.id);
+  }
+  const added = byId.size > 0;
+  // Chats nuevos (o que vuelven a aplicar): arriba; la lista los ordena por fecha
+  return { cards: added ? [...Array.from(byId.values()), ...next] : next, added, removed };
+}

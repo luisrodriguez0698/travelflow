@@ -134,6 +134,25 @@ export async function waMarkRead(phoneNumberId: string, token: string, wamid: st
   }).catch(() => undefined);
 }
 
+/**
+ * WhatsApp: el cliente ve "escribiendo…" (hasta 25 s o hasta que llegue la respuesta).
+ * Meta lo pide junto con marcar como leido su ultimo mensaje.
+ */
+export async function waTyping(phoneNumberId: string, token: string, wamid: string): Promise<void> {
+  await graph(`${encodeURIComponent(phoneNumberId)}/messages`, token, {
+    method: 'POST',
+    body: { messaging_product: 'whatsapp', status: 'read', message_id: wamid, typing_indicator: { type: 'text' } },
+  }).catch(() => undefined);
+}
+
+/** Messenger / Instagram: el cliente ve "escribiendo…". */
+export async function pageTyping(pageId: string, token: string, recipientId: string): Promise<void> {
+  await graph(`${encodeURIComponent(pageId)}/messages`, token, {
+    method: 'POST',
+    body: { recipient: { id: recipientId }, sender_action: 'typing_on' },
+  }).catch(() => undefined);
+}
+
 /** Messenger / Instagram: envia por la pagina (Instagram usa la pagina ligada). */
 export async function pageSend(pageId: string, token: string, recipientId: string, msg: OutMessage): Promise<string> {
   const message =

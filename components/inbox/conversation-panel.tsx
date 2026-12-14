@@ -51,6 +51,10 @@ import { dockConversation, useComposerDraft, useRegisterComposer } from '@/lib/i
 import { cacheConversation, getCachedConversation } from '@/lib/inbox-cache';
 import { getMemoryDraft, loadTextDraft, saveTextDraft, setMemoryDraft, sweepTextDrafts } from '@/lib/chat-drafts';
 import { IDEMPOTENCY_HEADER, newIdempotencyKey, onConnectionBack } from '@/lib/offline-save';
+import { useInboxTyping } from '@/lib/inbox-typing';
+import { TypingDots } from './typing-preview';
+import { ImageViewer } from '@/components/chat/image-viewer';
+import { VoicePlayer } from '@/components/chat/voice-player';
 import { ClientCard, CLIENT_LINKED_EVENT } from './client-card';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -450,6 +454,19 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     }
   };
 
+  // "Escribiendo…": aviso a los compañeros y al cliente (a este no en notas internas). Cada 3 s como mucho.
+  const lastTyping = useRef(0);
+  const pingTyping = (value: string) => {
+    if (!value.trim() || Date.now() - lastTyping.current < 3000) return;
+    lastTyping.current = Date.now();
+    void fetch(`/api/inbox/conversations/${id}/typing`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer: !noteMode }),
+    }).catch(() => undefined);
+  };
+  const teammateTyping = useInboxTyping(id, me);
+
   // Sin señal al enviar: el mensaje queda en la caja y se envia solo al volver la conexion
   const [queued, setQueued] = useState(false);
   const sendRef = useRef<() => Promise<void>>();
@@ -807,6 +824,12 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                 </button>
               </div>
               )}
+              {teammateTyping && (
+                <div className="flex items-center gap-1.5 border-b bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-800 animate-in fade-in dark:bg-emerald-500/10 dark:text-emerald-200">
+                  <TypingDots />
+                  {teammateTyping.split(' ')[0]} está respondiendo este chat…
+                </div>
+              )}
               {queued && !noteMode && (
                 <div className="flex items-center gap-2 border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
                   <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber-500" />
@@ -844,6 +867,7 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                 value={text}
                 onChange={(e) => {
                   setText(e.target.value);
+                  pingTyping(e.target.value);
                   trackMention(e.target.value, e.target.selectionStart ?? e.target.value.length);
                 }}
                 onKeyDown={(e) => {
@@ -1306,6 +1330,8 @@ function QuoteBlock({ q, contactName, onJump }: { q: NonNullable<InboxMessageDTO
 function MessageBubble({ m, showName = true, contactName, onReply, onReact, onJump }: BubbleProps) {
   // Celular: mantener presionado muestra responder/reaccionar (sin hover)
   const [touchMenu, setTouchMenu] = useState(false);
+  // Foto en grande dentro del sistema (como el chat interno), sin abrir otra pestaña
+  const [zoom, setZoom] = useState(false);
   const press = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!touchMenu) return;
@@ -1366,16 +1392,18 @@ function MessageBubble({ m, showName = true, contactName, onReply, onReact, onJu
         )}
         {m.replyTo && <QuoteBlock q={m.replyTo} contactName={contactName} onJump={onJump} />}
         {m.file && m.type === 'IMAGE' && (
-          <a href={fileUrl} target="_blank" rel="noreferrer" className="-mx-1.5 -mt-0.5 mb-1.5 block overflow-hidden rounded-xl">
+          <button type="button" onClick={() => setZoom(true)} aria-label="Ver foto en grande" className="-mx-1.5 -mt-0.5 mb-1.5 block w-[calc(100%+0.75rem)] cursor-zoom-in overflow-hidden rounded-xl">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={fileUrl} alt={m.file.name} loading="lazy" className="max-h-72 w-full object-cover transition hover:scale-[1.02]" />
-          </a>
+          </button>
         )}
+        {zoom && m.file && <ImageViewer src={fileUrl} name={m.file.name} onClose={() => setZoom(false)} />}
         {m.file && m.type === 'STICKER' && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={fileUrl} alt="Sticker" loading="lazy" className="h-28 w-28 object-contain" />
         )}
-        {m.file && m.type === 'AUDIO' && <audio controls preload="none" src={fileUrl} className="h-10 w-64 max-w-full" />}
+        {/* Nota de voz estilo WhatsApp: onda real que se pinta conforme suena, adelantar y velocidad */}
+        {m.file && m.type === 'AUDIO' && <VoicePlayer src={fileUrl} light={false} voice={/voice|ptt|\.ogg$|\.opus$|\.webm$/i.test(m.file.name)} />}
         {m.file && m.type === 'VIDEO' && <video controls preload="metadata" src={fileUrl} className="max-h-72 w-full rounded-xl" />}
         {m.file && m.type === 'DOCUMENT' && (
           <a href={`${fileUrl}?download=1`} className="mb-1 flex items-center gap-2.5 rounded-xl bg-black/[0.04] px-2.5 py-2 text-xs font-medium transition hover:bg-black/[0.08] dark:bg-white/5">
