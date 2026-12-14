@@ -218,7 +218,8 @@ async function addWatermarkToAllPages(doc: jsPDF, logoBase64: string) {
   }
 }
 
-export async function generateReceiptPdf(sale: SaleData) {
+/** Descarga el PDF; con { download: false } solo lo devuelve (p. ej. para mandarlo por WhatsApp). */
+export async function generateReceiptPdf(sale: SaleData, opts: { download?: boolean } = {}): Promise<{ blob: Blob; fileName: string }> {
   const doc = new jsPDF('p', 'mm', 'a4');
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 15;
@@ -840,5 +841,6 @@ export async function generateReceiptPdf(sale: SaleData) {
 
   // Download
   const fileName = `estado_cuenta_${sale.client?.fullName?.replace(/\s+/g, '_') || 'cliente'}_${format(new Date(), 'yyyyMMdd')}.pdf`;
-  doc.save(fileName);
+  if (opts.download !== false) doc.save(fileName);
+  return { blob: doc.output("blob"), fileName };
 }

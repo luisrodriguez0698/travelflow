@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { format, isSameDay, isToday, isYesterday } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -24,18 +25,22 @@ import {
   UserRound,
   X,
   Zap,
+  PanelRightClose,
+  PictureInPicture2,
+  Settings2,
+  PanelRightOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useRealtimeEvent } from '@/components/realtime-provider';
+import { QuickRepliesManager, useQuickReplies } from './quick-replies';
+import { dockConversation, useComposerDraft, useRegisterComposer } from '@/lib/inbox-dock';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { LEAD_STAGES, STAGE_ORDER, type LeadStage } from '@/lib/lead-rules';
 import {
   CHANNELS,
-  DEFAULT_QUICK_REPLIES,
   fillQuickReply,
   SERVICE_WINDOW_MS,
   windowHoursLeft,
@@ -43,7 +48,6 @@ import {
   type Channel,
   type InboxCardDTO,
   type InboxMessageDTO,
-  type QuickReply,
 } from '@/lib/inbox-shared';
 import { ContactAvatar } from './channel-icon';
 
@@ -69,24 +73,6 @@ export function StagePill({ stage, className }: { stage: string; className?: str
 }
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4,audio/mpeg,audio/mp4,audio/ogg,audio/aac,application/pdf,.doc,.docx,.xls,.xlsx';
-const QUICK_KEY = 'tf-inbox-quick-replies';
-
-function useQuickReplies() {
-  const [list, setList] = useState<QuickReply[]>(DEFAULT_QUICK_REPLIES);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(QUICK_KEY) ?? 'null');
-      if (Array.isArray(saved)) setList(saved.filter((q) => q && typeof q.text === 'string').slice(0, 20));
-    } catch {
-      /* sin guardadas */
-    }
-  }, []);
-  const save = (next: QuickReply[]) => {
-    setList(next);
-    localStorage.setItem(QUICK_KEY, JSON.stringify(next));
-  };
-  return { list, save };
-}
 
 const dayLabel = (d: Date) => (isToday(d) ? 'Hoy' : isYesterday(d) ? 'Ayer' : format(d, "EEEE d 'de' MMMM", { locale: es }));
 
@@ -98,12 +84,30 @@ interface Props {
   onChanged: () => void;
   /** Celular: regresar a la lista */
   onBack?: () => void;
+  /** Boton X en el encabezado (panel lateral del tablero). */
+  onClose?: () => void;
   /** Ficha del cliente a la derecha (pantallas grandes) */
   details?: boolean;
+  /** Ventana flotante: encabezado compacto, sin "Vender" ni ficha */
+  compact?: boolean;
 }
 
-export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, details = false }: Props) {
+export type DealKind = 'quote' | 'sale';
+
+export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, onClose, details = false, compact = false }: Props) {
+  const router = useRouter();
   const [card, setCard] = useState<InboxCardDTO | null>(null);
+  const [starting, setStarting] = useState<DealKind | null>(null);
+  // Ficha del contacto a la derecha: se puede ocultar para darle mas espacio al chat
+  const [showInfo, setShowInfo] = useState(true);
+  useEffect(() => {
+    if (localStorage.getItem('tf-inbox-info') === '0') setShowInfo(false);
+  }, []);
+  const toggleInfo = () =>
+    setShowInfo((v) => {
+      localStorage.setItem('tf-inbox-info', v ? '0' : '1');
+      return !v;
+    });
   const [messages, setMessages] = useState<InboxMessageDTO[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +119,17 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
   const seen = useRef<Set<string>>(new Set());
   const fileInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  // La burbuja del chat interno se hace a la orilla mientras este chat esta abierto (no tapa "Enviar")
+  useRegisterComposer(!compact);
+  // La caja crece con el texto (hasta ~6 renglones) y vuelve a su tamaño al enviar
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [text]);
   const quick = useQuickReplies();
+  const [manage, setManage] = useState<{ text?: string } | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/inbox/conversations/${id}`, { cache: 'no-store' });
@@ -139,6 +153,27 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     seen.current = new Set();
     load();
   }, [load]);
+  // Mensaje listo desde un boton de WhatsApp del sistema (modo NIIX): queda en la caja para revisarlo y enviarlo
+  const focusDraft = useRef(false);
+  const focusComposer = () =>
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  useComposerDraft(id, (t) => {
+    setText(t);
+    // Chat ya abierto: enfoca de una vez; si aun carga, al terminar
+    if (input.current) focusComposer();
+    else focusDraft.current = true;
+  });
+  useEffect(() => {
+    if (!card || !focusDraft.current) return;
+    focusDraft.current = false;
+    focusComposer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card]);
 
   useRealtimeEvent<{ conversationId: string }>('inbox:update', (d) => {
     if (d?.conversationId === id) load();
@@ -178,6 +213,33 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     setCard(body.card);
     if (ok) toast.success(ok);
     onChanged();
+  };
+
+  // Precarga los formularios para que "Cotizar"/"Vender" abra al instante
+  useEffect(() => {
+    if (compact) return;
+    router.prefetch('/quotations/new');
+    router.prefetch('/sales/new');
+  }, [compact, router]);
+
+  // Cotizar o vender sin perder el chat: se prepara el cliente, el chat queda flotando y se abre el formulario
+  const startDeal = async (kind: DealKind) => {
+    if (!card || starting) return;
+    setStarting(kind);
+    try {
+      const res = await fetch(`/api/inbox/conversations/${id}/client`, { method: 'POST' });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? 'No se pudo preparar el cliente');
+      if (body.created) toast.success(`${card.contactName} quedó registrado como cliente`);
+      dockConversation({ id, name: card.contactName, channel: card.channel });
+      const sp = new URLSearchParams({ client: body.clientId, conversation: id });
+      if (body.leadId) sp.set('lead', body.leadId);
+      router.push(`/${kind === 'quote' ? 'quotations' : 'sales'}/new?${sp}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setStarting(null);
+    }
   };
 
   const send = async () => {
@@ -236,7 +298,7 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
       {/* ── Conversacion ── */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Encabezado */}
-        <div className="flex items-center gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur">
+        <div className={cn('flex items-center gap-3 border-b bg-background/80 backdrop-blur', compact ? 'px-3 py-2' : 'px-4 py-3')}>
           {onBack && (
             <Button size="icon" variant="ghost" className="-ml-2 h-8 w-8 shrink-0 md:hidden" onClick={onBack} aria-label="Regresar">
               <ArrowLeft className="h-4 w-4" />
@@ -251,11 +313,38 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
             </p>
           </div>
           <StageMenu stage={card.stage} onPick={(s) => patch({ stage: s }, `Movido a ${LEAD_STAGES[s].label}`)} />
-          {card.leadId && (
-            <Button asChild size="sm" className="hidden h-8 bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm hover:from-emerald-600 hover:to-teal-600 sm:inline-flex">
-              <Link href={`/sales/new?lead=${card.leadId}`}>
-                <ShoppingCart className="mr-1.5 h-3.5 w-3.5" /> Vender
-              </Link>
+          {!compact && (
+            <Button
+              size="sm"
+              disabled={!!starting}
+              onClick={() => startDeal('sale')}
+              className="hidden h-8 bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm hover:from-emerald-600 hover:to-teal-600 sm:inline-flex"
+            >
+              {starting === 'sale' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <ShoppingCart className="mr-1.5 h-3.5 w-3.5" />} Vender
+            </Button>
+          )}
+          {!compact && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="hidden h-8 w-8 shrink-0 text-muted-foreground lg:inline-flex"
+              onClick={() => {
+                dockConversation({ id, name: card.contactName, channel: card.channel });
+                toast.success('Chat flotante listo: te acompaña en cualquier página de NIIX');
+              }}
+              title="Ventana flotante: el chat te acompaña mientras cotizas o vendes"
+            >
+              <PictureInPicture2 className="h-4 w-4" />
+            </Button>
+          )}
+          {details && (
+            <Button size="icon" variant="ghost" className="hidden h-8 w-8 shrink-0 text-muted-foreground xl:inline-flex" onClick={toggleInfo} title={showInfo ? 'Ocultar ficha del contacto' : 'Ver ficha del contacto'} aria-pressed={showInfo}>
+              {showInfo ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+            </Button>
+          )}
+          {onClose && (
+            <Button size="icon" variant="ghost" className="-mr-2 h-8 w-8 shrink-0 text-muted-foreground" onClick={onClose} aria-label="Cerrar chat" title="Cerrar">
+              <X className="h-4 w-4" />
             </Button>
           )}
         </div>
@@ -287,14 +376,14 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                   initial={seen.current.has(m.id) ? false : { opacity: 0, y: 10, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className={grouped ? 'mt-0.5' : 'mt-2.5'}
+                  className={grouped ? 'mt-[3px]' : 'mt-3'}
                 >
                   {day && (
                     <div className="my-4 flex justify-center">
                       <span className="rounded-full bg-background/90 px-3 py-1 text-[11px] font-medium capitalize text-muted-foreground shadow-sm ring-1 ring-border/60">{dayLabel(new Date(m.createdAt))}</span>
                     </div>
                   )}
-                  <Bubble m={m} />
+                  <Bubble m={m} showName={!grouped || prev?.senderName !== m.senderName || prev?.sender !== m.sender} />
                 </motion.div>
               );
             })}
@@ -311,14 +400,14 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
               Pasaron más de 24 h desde el último mensaje del cliente. Por reglas de Meta podrás escribirle en cuanto él vuelva a escribir (o con un aviso automático aprobado).
             </Notice>
           ) : (
-            <div className="rounded-2xl border bg-card shadow-sm transition-shadow focus-within:shadow-md focus-within:ring-2 focus-within:ring-primary/15">
+            <div className="rounded-2xl border bg-card shadow-sm transition-[box-shadow,border-color] focus-within:border-primary/30 focus-within:shadow-md">
               {/* Respuestas rapidas */}
               <div className="flex items-center gap-1.5 overflow-x-auto border-b px-3 py-2 [scrollbar-width:none]">
                 <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-violet-600 dark:text-violet-300">
                   <Zap className="h-3.5 w-3.5 fill-current" /> Rápidas
                 </span>
                 {quick.list.map((q) => (
-                  <span key={q.id} className="group relative shrink-0">
+                  <span key={q.id} className="shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -330,29 +419,17 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                     >
                       {q.label}
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Quitar ${q.label}`}
-                      onClick={() => quick.save(quick.list.filter((x) => x.id !== q.id))}
-                      className="absolute -right-1.5 -top-1.5 hidden h-4 w-4 items-center justify-center rounded-full bg-foreground/70 text-background group-hover:flex"
-                    >
-                      <X className="h-2.5 w-2.5" />
-                    </button>
                   </span>
                 ))}
+                {quick.loaded && quick.list.length === 0 && <span className="shrink-0 text-[11px] text-muted-foreground">Sin respuestas guardadas</span>}
                 <button
                   type="button"
-                  disabled={!text.trim()}
-                  onClick={() => {
-                    const label = window.prompt('Nombre del botón (p. ej. «Datos de pago»)', text.trim().slice(0, 18));
-                    if (!label?.trim()) return;
-                    quick.save([...quick.list, { id: `${Date.now()}`, label: label.trim().slice(0, 24), text: text.trim() }]);
-                    toast.success('Respuesta rápida guardada');
-                  }}
-                  title={text.trim() ? 'Guardar lo que escribiste como respuesta rápida' : 'Escribe un texto para guardarlo como respuesta rápida'}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-dashed text-muted-foreground transition hover:border-violet-300 hover:text-violet-600 disabled:opacity-40"
+                  onClick={() => setManage({ text: quick.canEdit ? text : undefined })}
+                  title={quick.canEdit ? (text.trim() ? 'Guardar lo que escribiste como respuesta rápida' : 'Administrar respuestas rápidas') : 'Ver respuestas rápidas'}
+                  className="ml-auto flex h-6 shrink-0 items-center gap-1 rounded-lg border border-dashed px-1.5 text-[11px] font-medium text-muted-foreground transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-600 dark:hover:bg-violet-500/10"
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  {quick.canEdit && text.trim() ? <Plus className="h-3.5 w-3.5" /> : <Settings2 className="h-3.5 w-3.5" />}
+                  {quick.canEdit && text.trim() ? 'Guardar' : 'Editar'}
                 </button>
               </div>
               {file && (
@@ -364,7 +441,7 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                   </button>
                 </div>
               )}
-              <Textarea
+              <textarea
                 ref={input}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -374,10 +451,10 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                     send();
                   }
                 }}
-                rows={2}
+                rows={1}
                 maxLength={4000}
                 placeholder={file ? 'Agrega un texto (opcional)' : 'Escribe un mensaje…'}
-                className="max-h-40 min-h-[52px] resize-none border-0 bg-transparent px-3 shadow-none focus-visible:ring-0"
+                className="block max-h-40 min-h-[44px] w-full resize-none bg-transparent px-3.5 pb-1 pt-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
               />
               <div className="flex items-center gap-1 px-2 pb-2">
                 <input
@@ -413,8 +490,10 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
         </div>
       </div>
 
+      <QuickRepliesManager open={!!manage} onOpenChange={(v) => !v && setManage(null)} initialText={manage?.text} />
+
       {/* ── Ficha del cliente ── */}
-      {details && <DetailsAside card={card} me={me} canAssign={canAssign} team={team} patch={patch} />}
+      {details && showInfo && !compact && <DetailsAside card={card} me={me} canAssign={canAssign} team={team} patch={patch} onStart={startDeal} starting={starting} />}
     </div>
   );
 }
@@ -459,12 +538,16 @@ function DetailsAside({
   canAssign,
   team,
   patch,
+  onStart,
+  starting,
 }: {
   card: InboxCardDTO;
   me: string;
   canAssign: boolean;
   team: { id: string; name: string }[];
   patch: (data: Record<string, unknown>, ok?: string) => void;
+  onStart: (kind: DealKind) => void;
+  starting: DealKind | null;
 }) {
   const hours = windowHoursLeft(card.lastInboundAt);
   const pct = card.lastInboundAt ? Math.max(0, Math.min(100, ((SERVICE_WINDOW_MS - (Date.now() - new Date(card.lastInboundAt).getTime())) / SERVICE_WINDOW_MS) * 100)) : 0;
@@ -549,28 +632,25 @@ function DetailsAside({
       </div>
 
       {/* Acciones */}
-      {card.leadId && (
-        <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Acciones</p>
-          <div className="grid gap-1.5">
-            <Button asChild variant="outline" size="sm" className="justify-start bg-card">
-              <Link href={`/quotations/new?lead=${card.leadId}`}>
-                <FileText className="mr-2 h-3.5 w-3.5 text-violet-500" /> Crear cotización
-              </Link>
-            </Button>
-            <Button asChild size="sm" className="justify-start bg-gradient-to-r from-emerald-500 to-teal-500 text-white hover:from-emerald-600 hover:to-teal-600">
-              <Link href={`/sales/new?lead=${card.leadId}`}>
-                <ShoppingCart className="mr-2 h-3.5 w-3.5" /> Registrar venta
-              </Link>
-            </Button>
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Acciones</p>
+        <div className="grid gap-1.5">
+          <Button variant="outline" size="sm" className="justify-start bg-card" disabled={!!starting} onClick={() => onStart('quote')}>
+            {starting === 'quote' ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <FileText className="mr-2 h-3.5 w-3.5 text-violet-500" />} Crear cotización
+          </Button>
+          <Button size="sm" className="justify-start bg-gradient-to-r from-emerald-500 to-teal-500 text-white hover:from-emerald-600 hover:to-teal-600" disabled={!!starting} onClick={() => onStart('sale')}>
+            {starting === 'sale' ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ShoppingCart className="mr-2 h-3.5 w-3.5" />} Registrar venta
+          </Button>
+          {card.leadId && (
             <Button asChild variant="ghost" size="sm" className="justify-start">
               <Link href={`/leads?id=${card.leadId}`}>
                 <ExternalLink className="mr-2 h-3.5 w-3.5" /> Ver prospecto
               </Link>
             </Button>
-          </div>
+          )}
         </div>
-      )}
+        <p className="text-[11px] leading-snug text-muted-foreground">El chat queda en una ventana flotante mientras llenas el formulario.</p>
+      </div>
     </aside>
   );
 }
@@ -582,22 +662,34 @@ function Ticks({ status }: { status: string }) {
   return <CheckCheck className={cn('h-3 w-3', status === 'READ' && 'text-sky-500')} />;
 }
 
-function Bubble({ m }: { m: InboxMessageDTO }) {
+function Bubble({ m, showName = true }: { m: InboxMessageDTO; showName?: boolean }) {
   const out = m.direction === 'OUT';
   const auto = m.sender === 'AUTO' || m.sender === 'AI';
   const fileUrl = `/api/inbox/file/${m.id}`;
+  // Hora y palomitas en la misma linea del texto (como WhatsApp): las burbujas cortas quedan de una linea
+  const meta = (
+    <span className={cn('float-right ml-2.5 mt-[5px] inline-flex translate-y-[3px] items-center gap-1 whitespace-nowrap text-[10px] leading-none', auto ? 'text-violet-600 dark:text-violet-300' : 'text-muted-foreground')}>
+      {format(new Date(m.createdAt), 'HH:mm')}
+      {out && <Ticks status={m.status} />}
+    </span>
+  );
   return (
     <div className={cn('flex', out ? 'justify-end' : 'justify-start')}>
       <div
         className={cn(
-          'max-w-[78%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed shadow-sm ring-1',
+          'max-w-[72%] rounded-xl px-2.5 py-1.5 text-[13.5px] leading-[1.4] shadow-[0_1px_0.5px_rgba(0,0,0,0.12)]',
           out
             ? auto
-              ? 'rounded-br-md bg-violet-100 ring-violet-200/70 dark:bg-violet-500/20 dark:ring-violet-400/20'
-              : 'rounded-br-md bg-[#dcf8e6] ring-emerald-200/70 dark:bg-emerald-900/50 dark:ring-emerald-400/10'
-            : 'rounded-bl-md bg-background ring-border/60'
+              ? 'rounded-tr-sm bg-violet-100 dark:bg-violet-500/20'
+              : 'rounded-tr-sm bg-[#dcf8e6] dark:bg-emerald-900/50'
+            : 'rounded-tl-sm bg-background'
         )}
       >
+        {out && showName && (auto || m.senderName) && (
+          <p className={cn('mb-0.5 text-[11px] font-semibold leading-tight', auto ? 'text-violet-600 dark:text-violet-300' : 'text-emerald-700 dark:text-emerald-300')}>
+            {auto ? (m.type === 'TEMPLATE' ? 'Aviso automático' : 'Automático') : m.senderName}
+          </p>
+        )}
         {m.file && m.type === 'IMAGE' && (
           <a href={fileUrl} target="_blank" rel="noreferrer" className="-mx-1.5 -mt-0.5 mb-1.5 block overflow-hidden rounded-xl">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -620,12 +712,14 @@ function Bubble({ m }: { m: InboxMessageDTO }) {
         )}
         {!m.file && ['IMAGE', 'AUDIO', 'VIDEO', 'DOCUMENT', 'STICKER'].includes(m.type) && <p className="text-xs italic text-muted-foreground">Archivo no disponible</p>}
         {/* Texto plano: React lo escapa (sin HTML del cliente) */}
-        {m.body && <p className={cn('whitespace-pre-wrap break-words', m.type === 'UNSUPPORTED' && 'italic text-muted-foreground')}>{m.body}</p>}
-        <div className={cn('mt-0.5 flex items-center justify-end gap-1 text-[10px]', auto ? 'text-violet-600 dark:text-violet-300' : 'text-muted-foreground')}>
-          {out && (auto || m.senderName) && <span className="mr-1 font-medium">{auto ? (m.type === 'TEMPLATE' ? 'Aviso automático' : 'Automático') : m.senderName} ·</span>}
-          {format(new Date(m.createdAt), 'HH:mm')}
-          {out && <Ticks status={m.status} />}
-        </div>
+        {m.body ? (
+          <p className={cn('whitespace-pre-wrap break-words', m.type === 'UNSUPPORTED' && 'italic text-muted-foreground')}>
+            {m.body}
+            {meta}
+          </p>
+        ) : (
+          <div className="flow-root">{meta}</div>
+        )}
         {m.status === 'FAILED' && m.error && <p className="mt-1 text-[11px] text-red-600">{m.error}</p>}
       </div>
     </div>

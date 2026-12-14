@@ -70,6 +70,7 @@ import { SalePassport } from '@/components/sale-passport';
 import { SaleProgressBar } from '@/components/sale-progress-bar';
 import { celebratePayment } from '@/components/payment-celebration';
 import { ClientLinkButton } from '@/components/client-link-dialog';
+import { SendToChatButton, useSendIntent } from '@/components/inbox/send-to-chat';
 import { SupplierAllocation, allocationError, useSupplierDebts, type AllocationValue } from '@/components/supplier-allocation';
 import { DatePicker } from '@/components/ui/date-picker';
 import { PaymentMethodSelect } from '@/components/payment-method-select';
@@ -224,6 +225,7 @@ const isSaleTab = (v: string): v is SaleTab => (SALE_TABS as readonly string[]).
 export default function SaleDetailPage() {
   const can = useCan();
   const params = useParams();
+  const sendIntent = useSendIntent();
   const id = params.id as string;
   const { toast } = useToast();
   const [sale, setSale] = useState<Sale | null>(null);
@@ -671,6 +673,14 @@ export default function SaleDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2 sm:justify-end">
+          <SendToChatButton
+            kind="sale"
+            docId={sale.id}
+            clientId={sale.client.id}
+            buildPdf={() => generateReceiptPdf(sale, { download: false })}
+            autoOpen={sendIntent.open}
+            conversationId={sendIntent.conversation}
+          />
           <ClientLinkButton saleId={sale.id} />
           {can('ventas', 'edit') && sale.status !== 'CANCELLED' && (
             <Button variant="outline" className="text-red-600 hover:bg-red-500/10 hover:text-red-700" onClick={() => setCancelOpen(true)}>

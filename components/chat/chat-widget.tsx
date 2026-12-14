@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { cn } from '@/lib/utils';
+import { useInboxComposerOpen } from '@/lib/inbox-dock';
 import { MessageCircle, Minus, Pin, X } from 'lucide-react';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
@@ -29,6 +31,8 @@ export function ChatWidget() {
   const openRef = useRef(open);
   openRef.current = open;
   const onChatPage = pathname === '/chat' || pathname.startsWith('/chat/');
+  // Con un chat de la Bandeja abierto la burbuja pasa a la orilla (a media altura) para no tapar "Enviar"
+  const inboxOpen = useInboxComposerOpen();
   // Burbuja minimizada a la orilla (se recuerda en este navegador)
   const [docked, setDocked] = useState(false);
   useEffect(() => {
@@ -139,7 +143,7 @@ export function ChatWidget() {
       </AnimatePresence>
 
       {/* Minimizado: pestaña delgada en la orilla derecha que no tapa la pantalla */}
-      {docked && !open && (
+      {(docked || inboxOpen) && !open && (
         <button
           type="button"
           onClick={() => {
@@ -148,7 +152,7 @@ export function ChatWidget() {
           }}
           aria-label={unread > 0 ? `Abrir chat (${unread} sin leer)` : 'Abrir chat'}
           title="Abrir chat"
-          className="fixed bottom-24 right-0 z-[60] hidden h-12 w-3 items-center justify-center overflow-hidden rounded-l-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white opacity-70 shadow-lg shadow-blue-600/30 transition-all duration-200 hover:w-10 hover:opacity-100 focus-visible:w-10 focus-visible:opacity-100 lg:flex group"
+          className={cn(inboxOpen ? 'top-1/2 -translate-y-1/2' : 'bottom-24', 'fixed right-0 z-[60] hidden h-12 w-3 items-center justify-center overflow-hidden rounded-l-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white opacity-70 shadow-lg shadow-blue-600/30 transition-all duration-200 hover:w-10 hover:opacity-100 focus-visible:w-10 focus-visible:opacity-100 lg:flex group')}
         >
           <MessageCircle className="h-5 w-5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
           {unread > 0 && <span className="absolute left-0.5 top-1 h-2 w-2 rounded-full bg-rose-500 ring-1 ring-white" />}
@@ -158,7 +162,7 @@ export function ChatWidget() {
       {/* Burbuja (oculta si esta minimizada y el chat cerrado) */}
       <div
         // En celular, con el chat abierto se cierra con la X de arriba (no tapa el boton de enviar)
-        style={(open && mobile) || (docked && !open) ? { display: 'none' } : undefined}
+        style={(open && mobile) || ((docked || inboxOpen) && !open) ? { display: 'none' } : undefined}
         className="group fixed bottom-4 right-4 z-[60] hidden lg:block"
       >
         <motion.button

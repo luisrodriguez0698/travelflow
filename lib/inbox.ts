@@ -39,7 +39,11 @@ export const canManageShared = (access: Access) => access.can('configuracion', '
 
 export function conversationScope(access: Access): Prisma.InboxConversationWhereInput {
   if (canSupervise(access)) return { tenantId: access.tenantId };
-  return { tenantId: access.tenantId, connection: { OR: [{ ownerUserId: null }, { ownerUserId: access.userId }] } };
+  // Ve: canales de la agencia (Facebook/Instagram), su propio WhatsApp y los chats que le asignaron
+  return {
+    tenantId: access.tenantId,
+    OR: [{ connection: { OR: [{ ownerUserId: null }, { ownerUserId: access.userId }] } }, { assignedUserId: access.userId }],
+  };
 }
 
 export async function loadConversation(id: string, access: Access) {

@@ -26,6 +26,7 @@ import { EmailVerifyBanner } from '@/components/email-verify-banner';
 import { ViewAsBanner } from '@/components/view-as-banner';
 import { Cobrowse } from '@/components/cobrowse';
 import { ChatWidget } from '@/components/chat/chat-widget';
+import { InboxDock } from '@/components/inbox/inbox-dock';
 import { prisma } from '@/lib/prisma';
 import { PageTransition } from '@/components/page-transition';
 import { ActivityBar } from '@/components/activity-bar';
@@ -92,6 +93,8 @@ export default async function DashboardLayout({
             )}
             {/* Chat: equipo (segun el plan) y Soporte NIIX. Soporte viendo la agencia no lo ve */}
             {tenantId && !(session.user as any)?.viewAs && !(session.user as any)?.demo && <ChatWidget />}
+            {/* Chats de la Bandeja flotando (para cotizar o vender sin perder la conversacion) */}
+            {tenantId && !(session.user as any)?.viewAs && <InboxDock />}
             {/* Aviso de la plataforma (mantenimiento, novedades) */}
             <AnnouncementBanner announcement={announcement} />
             {(session.user as any)?.demo && <DemoBar />}

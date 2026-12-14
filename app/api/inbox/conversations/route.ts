@@ -7,7 +7,7 @@ import { isChannel } from '@/lib/inbox-shared';
 
 export const dynamic = 'force-dynamic';
 
-// Tarjetas del tablero. ?channel=WHATSAPP|INSTAGRAM|MESSENGER  ?mine=1  ?history=1 (canales desconectados)  ?q=
+// Tarjetas del tablero. ?channel=WHATSAPP|INSTAGRAM|MESSENGER  ?mine=1  ?assigned=none|ai|<userId>  ?history=1 (canales desconectados)  ?q=
 export async function GET(request: NextRequest) {
   try {
     const access = await inboxAccess();
@@ -18,6 +18,11 @@ export async function GET(request: NextRequest) {
     and.push(p.get('history') === '1' ? { connection: { status: 'DISCONNECTED' } } : { connection: { status: { not: 'DISCONNECTED' } } });
     if (isChannel(channel)) and.push({ connection: { channel } });
     if (p.get('mine') === '1') and.push({ assignedUserId: access.userId });
+    // ?assigned=none (nadie lo atiende) | ai (lo atiende la IA) | <userId>
+    const assigned = p.get('assigned');
+    if (assigned === 'none') and.push({ assignedUserId: null, attention: { not: 'AI' } });
+    else if (assigned === 'ai') and.push({ attention: 'AI' });
+    else if (assigned && /^[\w-]{5,40}$/.test(assigned)) and.push({ assignedUserId: assigned });
     if (q) {
       and.push({
         OR: [

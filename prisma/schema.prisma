@@ -22,6 +22,8 @@ model Tenant {
   // Boton "Conectar con Facebook" (un clic) en la Bandeja. Mientras la app de Meta esta en desarrollo,
   // solo para agencias piloto cuyos usuarios son evaluadores de la app. Se activa en /admin
   metaOneClick Boolean @default(false)
+  // Respuestas rapidas de la Bandeja: true cuando ya se crearon las de ejemplo (si las borran todas, no vuelven)
+  quickRepliesSeeded Boolean @default(false)
   // Chat del equipo: dias que se guardan los mensajes (7, 30 o 90). Soporte NIIX siempre 7 dias
   chatRetentionDays Int @default(30)
   supportAccessUntil DateTime? // la agencia autoriza a soporte de NIIX a ver su cuenta (solo lectura) hasta esta fecha
@@ -91,6 +93,7 @@ model Tenant {
   channelConnections      ChannelConnection[]
   inboxConversations      InboxConversation[]
   waTemplates             WaTemplate[]
+  inboxQuickReplies       InboxQuickReply[]
 
   @@map("tenants")
 }
@@ -1436,6 +1439,24 @@ model WaTemplate {
 
   @@unique([tenantId, key])
   @@map("wa_templates")
+}
+
+// Respuestas rapidas de la Bandeja: botones con texto listo, compartidos por toda la agencia.
+// {nombre} se cambia por el nombre del contacto al usarlas.
+model InboxQuickReply {
+  id        String   @id @default(cuid())
+  tenantId  String
+  label     String // texto del boton (corto)
+  text      String   @db.Text
+  position  Int      @default(0)
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, position])
+  @@map("inbox_quick_replies")
 }
 
 // Novedades ya anunciadas a los usuarios (lib/changelog.ts): evita repetir la

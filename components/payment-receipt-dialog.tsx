@@ -17,6 +17,9 @@ import { useToast } from '@/hooks/use-toast';
 import { paymentMethodLabel } from '@/lib/payment-methods';
 import { coverPlan, planStanding, type PlanRow } from '@/lib/payment-allocation';
 import { whatsappTo } from '@/components/client-link-dialog';
+import { fetchClientChats, sendToChat, type ClientChat } from '@/components/inbox/send-to-chat';
+import { CHANNELS } from '@/lib/inbox-shared';
+import { getWhatsAppMode } from '@/lib/whatsapp-open';
 
 // Comprobante de pago para el cliente (uno por cobro) y resumen de todo lo pagado.
 // Se dibuja como tarjeta HTML y se exporta a PNG (ideal para WhatsApp) o PDF.
@@ -29,7 +32,7 @@ export interface ReceiptSale {
   paymentType?: string;
   departureDate?: string | null;
   returnDate?: string | null;
-  client: { fullName: string; phone?: string | null; email?: string | null };
+  client: { id?: string; fullName: string; phone?: string | null; email?: string | null };
   destination?: { name: string } | null;
   payments: PlanRow[];
   tenant?: { name: string; phone?: string | null; email?: string | null; logo?: string | null } | null;
@@ -140,6 +143,18 @@ export function PaymentReceiptDialog({
   const [logoReady, setLogoReady] = useState(!sale.tenant?.logo);
   const [busy, setBusy] = useState<'png' | 'pdf' | 'share' | null>(null);
   const open = !!target;
+
+  // Chat del cliente en la Bandeja (con la ventana de 24 h abierta): se envia directo ahi
+  const [chat, setChat] = useState<ClientChat | null>(null);
+  useEffect(() => {
+    // Solo si en su perfil eligio enviar "Desde NIIX" (se elige solo si tiene la Bandeja)
+    if (!open || !sale.client.id || getWhatsAppMode() !== 'niix') return;
+    let alive = true;
+    fetchClientChats(sale.client.id).then((d) => alive && setChat(d.chats.find((c) => c.windowOpen) ?? null));
+    return () => {
+      alive = false;
+    };
+  }, [open, sale.client.id]);
 
   useEffect(() => {
     if (!open || !sale.tenant?.logo || logo) return;
@@ -282,6 +297,7 @@ export function PaymentReceiptDialog({
    * bloquea abrir WhatsApp y copiar.
    */
   const sendWhatsapp = () => {
+    if (chat) return void sendViaInbox(chat);
     const phone = sale.client.phone;
     if (isTouch() && phone) {
       const ready = prepared.current?.key === prepKey ? prepared.current : null;
@@ -302,6 +318,23 @@ export function PaymentReceiptDialog({
       return;
     }
     void shareOrDownload();
+  };
+
+  /** Directo al chat de la Bandeja: imagen + mensaje, sin descargar ni pegar nada. */
+  const sendViaInbox = async (target: ClientChat) => {
+    setBusy('share');
+    try {
+      // La imagen normalmente ya esta lista; se genera antes de cerrar (necesita la tarjeta en pantalla)
+      const { blob } = await render();
+      const text = message;
+      const name = `${fileBase}.png`;
+      onClose();
+      void sendToChat(target, async () => ({ text, file: { blob, name, type: 'image/png' } }));
+    } catch {
+      toast({ title: 'No se pudo preparar el comprobante', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+    } finally {
+      setBusy(null);
+    }
   };
 
   /** Sin telefono (celular) o en computadora: menu de compartir o descarga + chat */
@@ -367,6 +400,11 @@ export function PaymentReceiptDialog({
             WhatsApp
           </Button>
         </div>
+        {chat && (
+          <p className="-mt-1 text-center text-[11px] text-muted-foreground">
+            WhatsApp lo manda directo a su chat de {CHANNELS[chat.channel].label} en la Bandeja.
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { HistoryButton } from '@/components/record-history';
 import { QuoteLinkButton } from '@/components/quote-link-dialog';
+import { SendToChatButton, useSendIntent } from '@/components/inbox/send-to-chat';
 import {
   ResponsiveDialog as Dialog,
   ResponsiveDialogContent as DialogContent,
@@ -172,6 +173,7 @@ export default function QuotationDetailPage() {
   const can = useCan();
   const params = useParams();
   const router = useRouter();
+  const sendIntent = useSendIntent();
   const id = params.id as string;
   const { toast } = useToast();
   const [quotation, setQuotation] = useState<Quotation | null>(null);
@@ -360,6 +362,14 @@ export default function QuotationDetailPage() {
             )}
             Descargar Cotización PDF
           </Button>
+          <SendToChatButton
+            kind="quote"
+            docId={quotation.id}
+            clientId={quotation.client.id}
+            buildPdf={() => generateQuotationPdf(quotation, { download: false })}
+            autoOpen={sendIntent.open}
+            conversationId={sendIntent.conversation}
+          />
           <QuoteLinkButton quoteId={quotation.id} />
           {can('cotizaciones', 'edit') && can('ventas', 'create') && (<Button
             onClick={() => setShowConvertDialog(true)}

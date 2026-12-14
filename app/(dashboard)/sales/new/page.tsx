@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { LeadLinkBanner } from '@/components/lead-link-banner';
+import { useFormDraft } from '@/lib/use-form-draft';
+import { DraftStatus, AiPrefillButton } from '@/components/form-draft';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -93,6 +95,10 @@ export default function NewSalePage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [bookingItems, setBookingItems] = useState<BookingItemData[]>([]);
   const [formData, setFormData] = useState<FormData>(initialFormData);
+  // Borrador automatico (se recupera si sales, recargas o cierras la pestaña)
+  const [draftScope, setDraftScope] = useState<string | null>(null);
+  const [fromChat, setFromChat] = useState(false);
+  const [fromTemplate, setFromTemplate] = useState(false);
 
   const [clientComboOpen, setClientComboOpen] = useState(false);
 
@@ -143,6 +149,13 @@ export default function NewSalePage() {
     const q = new URLSearchParams(window.location.search);
     const lead = q.get('lead');
     const client = q.get('client');
+    const conversation = q.get('conversation');
+    // Un borrador por contexto: por chat, por prospecto o el formulario "suelto"
+    const ctx = [conversation && /^[\w-]{5,40}$/.test(conversation) ? `chat:${conversation}` : null, lead ? `lead:${lead}` : null]
+      .find(Boolean) || 'new';
+    setDraftScope(`sale:${ctx}`);
+    setFromChat(!!conversation);
+    setFromTemplate(!!q.get('template'));
     if (lead) setLeadId(lead);
     if (client) setFormData((p) => ({ ...p, clientId: client }));
   }, []);
@@ -156,6 +169,25 @@ export default function NewSalePage() {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const draftValue = useMemo(() => ({ formData, bookingItems, sellerId, paymentAmounts, paymentDates, bankAccountId, bankAccountName, initialNote, initialMethod, supplierAllocations }), [formData, bookingItems, sellerId, paymentAmounts, paymentDates, bankAccountId, bankAccountName, initialNote, initialMethod, supplierAllocations]);
+  const draft = useFormDraft({
+    scope: draftScope,
+    value: draftValue,
+    allowRestore: !fromTemplate,
+    isEmpty: (d) => d.bookingItems.length === 0 && !d.formData.totalPrice && !d.formData.notes.trim() && !d.formData.departureDate,
+    restore: (d) => {
+      setFormData({ ...initialFormData, ...d.formData });
+      setBookingItems(Array.isArray(d.bookingItems) ? d.bookingItems : []);
+      setSellerId(d.sellerId ?? null);
+      setPaymentAmounts(d.paymentAmounts ?? null);
+      setPaymentDates(d.paymentDates ?? null);
+      if (d.bankAccountId !== undefined) setBankAccountId(d.bankAccountId);
+      if (d.bankAccountName !== undefined) setBankAccountName(d.bankAccountName);
+      if (d.initialNote !== undefined) setInitialNote(d.initialNote);
+      if (d.initialMethod !== undefined) setInitialMethod(d.initialMethod);
+      if (d.supplierAllocations !== undefined) setSupplierAllocations(d.supplierAllocations);
+    },
+  });
   const profit = formData.totalPrice - netCost;
   const profitPercent = netCost > 0 ? ((profit / netCost) * 100) : 0;
 
@@ -238,7 +270,9 @@ export default function NewSalePage() {
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '');
       const created = await res.json();
       toast({ title: 'Exito', description: 'Venta creada exitosamente' });
-      router.push(`/sales/${created.id}`);
+      draft.discard();
+      const conv = new URLSearchParams(window.location.search).get('conversation');
+      router.push(conv ? `/sales/${created.id}?enviar=1&conversation=${encodeURIComponent(conv)}` : `/sales/${created.id}`);
     } catch (err) {
       toast({ title: 'Error', description: (err as Error).message || 'No se pudo crear la venta', variant: 'destructive' });
     } finally {
@@ -296,9 +330,11 @@ export default function NewSalePage() {
           <div>
             <h1 className="text-xl font-bold">Nueva Venta</h1>
             <p className="text-xs text-muted-foreground">Completa la informacion y los servicios del paquete</p>
+            <DraftStatus savedAt={draft.savedAt} />
           </div>
         </div>
         <div data-tour="form-actions" className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-end gap-2 w-full sm:w-auto">
+          {fromChat && <AiPrefillButton />}
           <TemplateActions items={bookingItems} totalPrice={formData.totalPrice} notes={formData.notes} onApply={handleApplyTemplate} />
           <Button onClick={() => handleSave()} disabled={saving} variant="gradient" className="w-full sm:w-auto">
             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
