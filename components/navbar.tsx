@@ -17,6 +17,7 @@ import { TripStatusPanel } from './trip-status-panel';
 import Link from 'next/link';
 import { HelpMenu } from './help-tour';
 import { useSidebar } from './sidebar-context';
+import { badgeTotal, useNavBadges } from '@/hooks/use-nav-badges';
 import { useCan } from '@/hooks/use-can';
 import { UserAvatar } from './user-avatar';
 import { OnlineStack } from './online-stack';
@@ -29,6 +30,7 @@ export function Navbar() {
   const { data: session } = useSession() || {};
   const { theme, setTheme } = useTheme();
   const { setMobileOpen } = useSidebar();
+  const pending = badgeTotal(useNavBadges());
   const can = useCan();
   const userName = session?.user?.name || session?.user?.email || '';
   const isDark = theme === 'dark';
@@ -49,9 +51,12 @@ export function Navbar() {
             size="icon"
             className="lg:hidden shrink-0"
             onClick={() => setMobileOpen(true)}
-            aria-label="Abrir menú"
+            aria-label={pending ? `Abrir menú, ${pending} pendientes` : 'Abrir menú'}
           >
-            <Menu className="h-5 w-5" />
+            <span className="relative">
+              <Menu className="h-5 w-5" />
+              {pending > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#25D366] ring-2 ring-background" />}
+            </span>
           </Button>
           <h2 className="text-base sm:text-lg lg:text-xl font-semibold text-foreground truncate">
             {(session?.user as any)?.tenantName || 'NIIX'}

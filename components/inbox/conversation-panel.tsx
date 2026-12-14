@@ -235,6 +235,22 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     messages.forEach((m) => seen.current.add(m.id));
   }, [messages]);
 
+  // Las fotos y videos cargan despues y empujan el chat hacia arriba: si estabas abajo, se queda abajo
+  const ready = !!card;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const keepDown = () => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    };
+    el.addEventListener('load', keepDown, true);
+    el.addEventListener('loadedmetadata', keepDown, true);
+    return () => {
+      el.removeEventListener('load', keepDown, true);
+      el.removeEventListener('loadedmetadata', keepDown, true);
+    };
+  }, [ready]);
+
   const loadOlder = async () => {
     const first = messages[0];
     if (!first) return;

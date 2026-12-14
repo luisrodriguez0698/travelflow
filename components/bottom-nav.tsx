@@ -8,6 +8,7 @@ import { LayoutDashboard, ShoppingCart, Users, FileText, Menu, MessageCircle } f
 import { CHAT_TOGGLE_EVENT, CHAT_UNREAD_EVENT } from './chat/chat-widget';
 import { cn } from '@/lib/utils';
 import { useSidebar } from './sidebar-context';
+import { badgeTotal, useNavBadges } from '@/hooks/use-nav-badges';
 
 type NavItem = {
   title: string;
@@ -27,6 +28,7 @@ export function BottomNav() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const { setMobileOpen } = useSidebar();
+  const pending = badgeTotal(useNavBadges());
 
   const permissions = (session?.user as any)?.permissions as string[] | undefined;
   const userRole = (session?.user as any)?.role;
@@ -119,7 +121,10 @@ export function BottomNav() {
           </button>
         ) : (
           <button type="button" onClick={() => setMobileOpen(true)} className={cn(pill, 'text-muted-foreground')}>
-            <Menu className="w-5 h-5" />
+            <span className="relative">
+              <Menu className="w-5 h-5" />
+              {pending > 0 && <span className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-[#25D366] ring-2 ring-card" />}
+            </span>
             <span className={label}>Más</span>
           </button>
         )}

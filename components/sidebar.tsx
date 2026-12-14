@@ -12,12 +12,22 @@ import { destinationFor, menuGroups, visibleGroups, visibleTabs, type MenuItem }
 import { usePlan } from '@/hooks/use-plan';
 import { PlanBadge } from './billing/plan-badge';
 import { APP_VERSION_LABEL } from '@/lib/app-version';
+import { badgeHint, badgeLabel, useNavBadges } from '@/hooks/use-nav-badges';
+
+// Color de cada numerito: verde = mensajes, rojo = dinero atrasado, ambar = por vencer, azul = por atender
+const BADGE_TONE: Record<string, { idle: string; active: string }> = {
+  '/bandeja': { idle: 'bg-[#25D366] text-white', active: 'bg-white text-emerald-600' },
+  '/sales': { idle: 'bg-rose-500 text-white', active: 'bg-white text-rose-600' },
+  '/quotations': { idle: 'bg-amber-500 text-white', active: 'bg-white text-amber-600' },
+};
+const DEFAULT_TONE = { idle: 'bg-blue-600 text-white', active: 'bg-white text-blue-600' };
 
 // El menu vive en lib/navigation.ts (ordenado por tarea, con pestañas por seccion)
 export { menuGroups, type MenuGroup, type MenuItem } from '@/lib/navigation';
 
 export function Sidebar() {
   const { collapsed, setCollapsed, mobileOpen, setMobileOpen } = useSidebar();
+  const badges = useNavBadges();
   const pathname = usePathname();
   const { data: session } = useSession();
 
@@ -105,6 +115,7 @@ export function Sidebar() {
     const iconOnly = collapsed && !isMobile;
     const hasTabs = tabs.length >= 2 && !iconOnly;
     const expanded = hasTabs && (openItems[item.title] ?? isActive);
+    const count = badges[item.href] ?? 0;
     const link = (
       <Link
         href={item.href}
@@ -117,10 +128,29 @@ export function Sidebar() {
           iconOnly && 'justify-center px-2',
           hasTabs && 'pr-10',
         )}
-        title={iconOnly ? item.title : undefined}
+        title={count ? `${item.title} · ${badgeHint(item.href)}` : iconOnly ? item.title : undefined}
       >
-        <item.icon className="w-5 h-5 flex-shrink-0" />
-        {!iconOnly && <span className="font-medium">{item.title}</span>}
+        <span className="relative flex-shrink-0">
+          <item.icon className="w-5 h-5" />
+          {/* Menu angosto: el numero va sobre el icono */}
+          {iconOnly && count > 0 && (
+            <span className={cn('absolute -right-2 -top-2 min-w-[1.1rem] rounded-full px-1 text-center text-[10px] font-bold leading-[1.1rem] ring-2 ring-card', (BADGE_TONE[item.href] ?? DEFAULT_TONE).idle)}>
+              {badgeLabel(count)}
+            </span>
+          )}
+        </span>
+        {!iconOnly && <span className="flex-1 truncate font-medium">{item.title}</span>}
+        {!iconOnly && count > 0 && (
+          <span
+            aria-label={badgeHint(item.href)}
+            className={cn(
+              'min-w-[1.35rem] shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-[1.35rem] tabular-nums',
+              isActive ? (BADGE_TONE[item.href] ?? DEFAULT_TONE).active : (BADGE_TONE[item.href] ?? DEFAULT_TONE).idle,
+            )}
+          >
+            {badgeLabel(count)}
+          </span>
+        )}
       </Link>
     );
     if (!hasTabs) return link;
