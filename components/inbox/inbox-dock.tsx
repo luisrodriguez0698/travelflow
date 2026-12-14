@@ -12,7 +12,7 @@ import { useRealtimeEvent } from '@/components/realtime-provider';
 import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
 import { isChannel, type InboxCardDTO } from '@/lib/inbox-shared';
-import { dockConversation, setDockActive, setDockOpen, undockConversation, useDock, type DockItem } from '@/lib/inbox-dock';
+import { dockConversation, setDockActive, setDockOpen, undockConversation, useChatBubbleState, useDock, type DockItem } from '@/lib/inbox-dock';
 import { cacheList, getCachedList, prefetchConversation } from '@/lib/inbox-cache';
 import { draftPreview, useChatDraftsVersion } from '@/lib/chat-drafts';
 import { badgeLabel, useInboxAllowed, useNavBadges, useNavOff } from '@/hooks/use-nav-badges';
@@ -43,6 +43,7 @@ const shortTime = (iso: string) => {
  */
 export function InboxDock() {
   const dock = useDock();
+  const chatBubble = useChatBubbleState();
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
@@ -159,7 +160,11 @@ export function InboxDock() {
       {/* Burbuja verde (encima de la del chat interno). En el celular solo si hay chats abiertos y lleva a la Bandeja */}
       <div
         className={cn(
-          'group fixed right-4 z-[48] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-20',
+          'group fixed right-4 z-[48] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] transition-[bottom] duration-300',
+          // Escritorio: arriba de la burbuja del chat interno; si esa se minimizo, baja a la esquina
+          chatBubble.bubble ? 'lg:bottom-20' : 'lg:bottom-4',
+          // Con la ventana del chat interno abierta no se asoma por detras
+          chatBubble.open && !dock.open && 'lg:pointer-events-none lg:opacity-0',
           !dock.items.length && 'hidden lg:block',
           // Minimizada a la orilla: en escritorio no se ve la burbuja (salvo con la ventana abierta, para cerrarla)
           docked && !dock.open && 'lg:hidden'
@@ -279,7 +284,8 @@ function DockList() {
   }, [data, q]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // min-w-0: sin esto la lista crece al ancho del texto mas largo y se corta a la derecha
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="border-b p-2">
         <label className="flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-1.5 text-sm">
           <Search className="h-3.5 w-3.5 text-muted-foreground" />

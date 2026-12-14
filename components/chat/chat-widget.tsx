@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { useInboxComposerOpen } from '@/lib/inbox-dock';
+import { setChatBubbleState, useInboxComposerOpen } from '@/lib/inbox-dock';
 import { MessageCircle, Minus, Pin, X } from 'lucide-react';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
@@ -43,6 +43,11 @@ export function ChatWidget() {
     }
   }, []);
   const mobile = useIsMobile();
+  // La burbuja de la Bandeja se acomoda segun esta (baja a la esquina si esta se minimiza)
+  useEffect(() => {
+    setChatBubbleState({ bubble: !onChatPage && !((docked || inboxOpen) && !open), open: !onChatPage && open });
+  }, [onChatPage, docked, inboxOpen, open]);
+  useEffect(() => () => setChatBubbleState({ bubble: false, open: false }), []);
 
   const refreshCount = useCallback(() => {
     fetch('/api/chat?count=1', { cache: 'no-store' })

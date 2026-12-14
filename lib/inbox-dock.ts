@@ -166,3 +166,33 @@ export function useInboxComposerOpen(): boolean {
   }, []);
   return open;
 }
+
+// ─── Burbuja del chat interno (para acomodar la de la Bandeja) ────────────
+// El chat interno avisa si su burbuja redonda se ve (abajo a la derecha) y si su
+// ventana esta abierta: la burbuja de la Bandeja baja a su lugar o se oculta.
+
+export interface ChatBubbleState {
+  /** La burbuja redonda del chat interno ocupa la esquina */
+  bubble: boolean;
+  /** La ventana del chat interno esta abierta */
+  open: boolean;
+}
+const CHAT_BUBBLE_EVENT = 'tf-chat-bubble';
+let chatBubble: ChatBubbleState = { bubble: false, open: false };
+
+export function setChatBubbleState(next: ChatBubbleState) {
+  if (next.bubble === chatBubble.bubble && next.open === chatBubble.open) return;
+  chatBubble = next;
+  window.dispatchEvent(new Event(CHAT_BUBBLE_EVENT));
+}
+
+export function useChatBubbleState(): ChatBubbleState {
+  const [state, setState] = useState(chatBubble);
+  useEffect(() => {
+    const sync = () => setState(chatBubble);
+    sync();
+    window.addEventListener(CHAT_BUBBLE_EVENT, sync);
+    return () => window.removeEventListener(CHAT_BUBBLE_EVENT, sync);
+  }, []);
+  return state;
+}
