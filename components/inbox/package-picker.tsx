@@ -9,11 +9,16 @@ import { ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogTitle } from
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import type { InboxMessageDTO } from '@/lib/inbox-shared';
+import type { HotelCardData } from '@/lib/inbox-package';
+import { HotelCardImageModal } from '@/components/hotel-card-image-modal';
 
 interface PackageItem {
-  id: string;
+  ref: string;
+  kind: 'template' | 'destination' | 'package' | 'hotel';
   name: string;
   image: string | null;
+  subtitle: string | null;
+  hotel: HotelCardData | null;
   canAttach: boolean;
   fromPrice: number | null;
   nextDeparture: string | null;
@@ -31,6 +36,13 @@ export function prefetchPackages(conversationId: string) {
     .then((b) => b?.packages && cache.set(conversationId, b.packages))
     .catch(() => {});
 }
+
+const KIND = {
+  template: { label: 'Plantilla', tone: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
+  destination: { label: 'Destino', tone: 'bg-sky-500/10 text-sky-700 dark:text-sky-300' },
+  package: { label: 'Con salidas', tone: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
+  hotel: { label: 'Hotel', tone: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' },
+} as const;
 
 const money = (n: number) => `$${n.toLocaleString('es-MX', { maximumFractionDigits: 0 })}`;
 
@@ -79,7 +91,15 @@ export function PackagePicker({
     return (items ?? []).filter((p) => !t || p.name.toLowerCase().includes(t));
   }, [items, q]);
 
+  // Hotel: se abre su tarjeta (foto + logo) para mandarla como imagen
+  const [hotelCard, setHotelCard] = useState<PackageItem | null>(null);
+
   const pick = (p: PackageItem) => {
+    if (p.kind === 'hotel' && p.hotel) {
+      onOpenChange(false);
+      setHotelCard(p);
+      return;
+    }
     setPicked(p);
     setText(p.text);
     setWithImage(p.canAttach);
@@ -88,7 +108,7 @@ export function PackagePicker({
   const send = () => {
     if (!picked) return;
     const p = picked;
-    const body = { packageId: p.id, text: text.trim() === p.text.trim() ? undefined : text.trim(), withImage: withImage && p.canAttach };
+    const body = { ref: p.ref, text: text.trim() === p.text.trim() ? undefined : text.trim(), withImage: withImage && p.canAttach };
     onOpenChange(false);
     toast.promise(
       (async () => {
@@ -108,7 +128,44 @@ export function PackagePicker({
     );
   };
 
+    /** Sube la tarjeta y la manda; si el mensaje es largo va aparte (WhatsApp corta el pie de foto) */
+  const sendCard = (p: PackageItem, image: Blob, caption: string) => {
+    setHotelCard(null);
+    const post = async (body: object) => {
+      const res = await fetch(`/api/inbox/conversations/${conversationId}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const b = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(b?.error ?? 'No se pudo enviar');
+      return b.message as InboxMessageDTO;
+    };
+    toast.promise(
+      (async () => {
+        const name = `${p.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-').toLowerCase() || 'hotel'}.jpg`;
+        const prep = await fetch('/api/inbox/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName: name, contentType: 'image/jpeg', size: image.size }) });
+        const pb = await prep.json().catch(() => null);
+        if (!prep.ok) throw new Error(pb?.error ?? 'No se pudo subir la tarjeta');
+        const up = await fetch(pb.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: image });
+        if (!up.ok) throw new Error('No se pudo subir la tarjeta');
+        const file = { key: pb.key, name, type: 'image/jpeg', size: image.size };
+        const short = caption.length <= 1000;
+        const msgs = [await post({ file, text: short && caption ? caption : undefined })];
+        if (!short) msgs.push(await post({ text: caption }));
+        onSent(msgs);
+        const failed = msgs.find((m) => m.status === 'FAILED');
+        if (failed) throw new Error(failed.error ?? 'Meta no aceptó el mensaje');
+      })(),
+      { loading: `Enviando ${p.name}…`, success: `${p.name} enviado`, error: (e: Error) => e.message }
+    );
+  };
+
   return (
+    <>
+    <HotelCardImageModal
+      hotel={hotelCard?.hotel ?? null}
+      open={!!hotelCard}
+      onClose={() => setHotelCard(null)}
+      caption={hotelCard?.text ?? ''}
+      onSend={(img, caption) => hotelCard && sendCard(hotelCard, img, caption)}
+    />
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
       <ResponsiveDialogContent
         className="flex max-h-[85vh] max-w-lg flex-col gap-0 overflow-hidden p-0"
@@ -135,7 +192,7 @@ export function PackagePicker({
                 ref={search}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Buscar destino…"
+                placeholder="Buscar paquete, plantilla o destino…"
                 className="h-10 w-full rounded-xl border bg-muted/40 pl-9 pr-3 text-base outline-none ring-primary/30 focus:ring-2 sm:text-sm"
               />
             </div>
@@ -147,23 +204,27 @@ export function PackagePicker({
               ) : !allowed ? (
                 <p className="py-12 text-center text-sm text-muted-foreground">No tienes permiso para ver paquetes.</p>
               ) : shown.length === 0 ? (
-                <p className="py-12 text-center text-sm text-muted-foreground">{q ? 'Ningún paquete con ese nombre' : 'Aún no tienes paquetes. Créalos en Destinos.'}</p>
+                <p className="py-12 text-center text-sm text-muted-foreground">{q ? 'Ningún paquete con ese nombre' : 'Aún no tienes paquetes. Crea una plantilla en Cotizaciones › Plantillas o un destino en Catálogo.'}</p>
               ) : (
                 <div className="grid gap-1">
                   {shown.map((p) => (
                     <button
-                      key={p.id}
+                      key={p.ref}
                       type="button"
                       onClick={() => pick(p)}
                       className="flex items-center gap-3 rounded-xl p-2 text-left transition hover:bg-muted active:scale-[0.99]"
                     >
                       <Thumb src={p.image} className="h-14 w-14" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">{p.name}</p>
+                        <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+                          <span className="truncate">{p.name}</span>
+                          <span className={cn('shrink-0 rounded px-1 py-px text-[10px] font-medium', KIND[p.kind].tone)}>{KIND[p.kind].label}</span>
+                        </p>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {p.fromPrice ? `Desde ${money(p.fromPrice)}` : 'Sin precio vigente'}
+                          {p.subtitle && `${p.subtitle} · `}
+                          {p.fromPrice ? `${p.kind === 'template' ? '' : 'Desde '}${money(p.fromPrice)}` : p.kind === 'destination' ? 'Destino' : 'Sin precio'}
                           {p.nextDeparture && ` · Sale ${format(new Date(p.nextDeparture), "d 'de' MMM", { locale: es })}`}
-                          {p.includes > 0 && ` · ${p.includes} incluidos`}
+                          {p.includes > 0 && ` · ${p.includes} ${p.kind === 'destination' ? 'hoteles' : 'servicios'}`}
                         </p>
                       </div>
                     </button>
@@ -206,6 +267,7 @@ export function PackagePicker({
         )}
       </ResponsiveDialogContent>
     </ResponsiveDialog>
+    </>
   );
 }
 

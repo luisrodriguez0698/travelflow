@@ -510,7 +510,7 @@ function ListFilters({
         </div>
         <AssignedFilter value={assigned} onChange={setAssigned} me={me} canAssign={canAssign} team={team} />
       </div>
-      <div className={cn('flex items-center gap-1', inline && 'order-3')}>
+      <div className={cn('flex min-w-0 items-center gap-1', inline && 'order-3')}>
         <button
           type="button"
           onClick={() => setChannel('ALL')}
@@ -531,15 +531,17 @@ function ListFilters({
           </button>
         ))}
         <span className="flex-1" />
-        <TagFilter value={tagFilter} onChange={setTagFilter} />
+        <TagFilter value={tagFilter} onChange={setTagFilter} compact={!inline} />
         <button
           type="button"
           onClick={() => setHistory((v) => !v)}
           aria-pressed={history}
           title="Chats de canales desconectados (historial)"
-          className={cn('flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition', history ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent')}
+          className={cn('flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition', history ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent')}
         >
-          <History className="h-3.5 w-3.5" /> Historial
+          <History className="h-3.5 w-3.5" />
+          {/* En la lista angosta solo el icono (el nombre sale al pasar el mouse) */}
+          <span className={cn(!inline && 'sr-only')}>Historial</span>
         </button>
       </div>
     </div>
@@ -548,7 +550,7 @@ function ListFilters({
 
 /** Filtro "quien atiende": cualquiera, nadie, tu, la IA o (quien supervisa) cada persona del equipo. */
 /** Filtro por etiqueta: solo aparece cuando la agencia ya tiene etiquetas. */
-function TagFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function TagFilter({ value, onChange, compact = false }: { value: string; onChange: (v: string) => void; compact?: boolean }) {
   const { tags, byId } = useInboxTags();
   // Si borran la etiqueta filtrada, se quita el filtro
   useEffect(() => {
@@ -560,13 +562,13 @@ function TagFilter({ value, onChange }: { value: string; onChange: (v: string) =
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
         title="Filtrar por etiqueta"
-        className={cn('h-7 w-auto max-w-[8.5rem] shrink-0 gap-1 rounded-lg border-0 px-2 text-[11px] font-medium [&>span]:truncate', active ? TAG_STYLE[active.color].chip + ' ring-1 ring-inset' : 'bg-transparent text-muted-foreground hover:bg-accent')}
+        className={cn('h-7 w-auto shrink-0 gap-1', compact ? 'max-w-[6.5rem]' : 'max-w-[8.5rem]', ' rounded-lg border-0 px-2 text-[11px] font-medium [&>span]:truncate', active ? TAG_STYLE[active.color].chip + ' ring-1 ring-inset' : 'bg-transparent text-muted-foreground hover:bg-accent')}
       >
         <TagIcon className="h-3.5 w-3.5 shrink-0" />
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">
-        <SelectItem value="ALL">Etiqueta: todas</SelectItem>
+        <SelectItem value="ALL">Etiquetas</SelectItem>
         <SelectSeparator />
         {tags.map((t) => (
           <SelectItem key={t.id} value={t.id}>

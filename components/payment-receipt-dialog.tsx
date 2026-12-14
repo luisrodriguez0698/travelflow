@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getFontEmbedCSS, toPng } from 'html-to-image';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { CalendarDays, CheckCircle2, Download, FileText, Loader2, MapPin, Share2, Sparkles, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Download, ExternalLink, FileText, Loader2, MapPin, Send, Share2, Sparkles, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ResponsiveDialog as Dialog,
@@ -152,15 +152,24 @@ export function PaymentReceiptDialog({
 
   // Chat del cliente en la Bandeja (con la ventana de 24 h abierta): se envia directo ahi
   const [chat, setChat] = useState<ClientChat | null>(null);
+  // Modo NIIX: al tocar WhatsApp se confirma aqui mismo (mensaje opcional) en vez de abrir WhatsApp Web
+  const [niix, setNiix] = useState<{ chats: ClientChat[] } | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState('');
   useEffect(() => {
+    setConfirm(false);
     // Solo si en su perfil eligio enviar "Desde NIIX" (se elige solo si tiene la Bandeja)
-    if (!open || !sale.client.id || getWhatsAppMode() !== 'niix') return;
+    if (!open || getWhatsAppMode() !== 'niix' || (!sale.client.id && !sale.client.phone)) return;
     let alive = true;
-    fetchClientChats(sale.client.id).then((d) => alive && setChat(d.chats.find((c) => c.windowOpen) ?? null));
+    fetchClientChats(sale.client.id ?? '', sale.client.id ? undefined : (sale.client.phone ?? undefined)).then((d) => {
+      if (!alive) return;
+      setNiix(d.available ? { chats: d.chats } : null);
+      setChat(d.chats.find((c) => c.windowOpen) ?? null);
+    });
     return () => {
       alive = false;
     };
-  }, [open, sale.client.id]);
+  }, [open, sale.client.id, sale.client.phone]);
 
   useEffect(() => {
     if (!open || !sale.tenant?.logo || logo) return;
@@ -305,6 +314,11 @@ export function PaymentReceiptDialog({
    * bloquea abrir WhatsApp y copiar.
    */
   const sendWhatsapp = () => {
+    if (niix) {
+      setNote(message);
+      setConfirm(true);
+      return;
+    }
     if (chat) return void sendViaInbox(chat);
     const phone = sale.client.phone;
     if (isTouch() && phone) {
@@ -329,12 +343,12 @@ export function PaymentReceiptDialog({
   };
 
   /** Directo al chat de la Bandeja: imagen + mensaje, sin descargar ni pegar nada. */
-  const sendViaInbox = async (target: ClientChat) => {
+  const sendViaInbox = async (target: ClientChat, custom?: string) => {
     setBusy('share');
     try {
       // La imagen normalmente ya esta lista; se genera antes de cerrar (necesita la tarjeta en pantalla)
       const { blob } = await render();
-      const text = message;
+      const text = (custom ?? message).trim() || undefined;
       const name = `${fileBase}.png`;
       onClose();
       void sendToChat(target, async () => ({ text, file: { blob, name, type: 'image/png' } }));
@@ -409,8 +423,75 @@ export function PaymentReceiptDialog({
           </div>
         </div>
 
+        {/* Confirmar envio desde NIIX: mensaje opcional y Enviar, sin salir de la app */}
+        {confirm && niix && (
+          <div className="sticky bottom-0 z-10 -mx-4 space-y-3 bg-background px-4 pb-1 pt-3 md:static md:mx-0 md:p-0">
+            <div className="flex items-center gap-2">
+              <Button size="icon" variant="ghost" className="-ml-2 h-8 w-8" onClick={() => setConfirm(false)} aria-label="Regresar">
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+              <p className="text-sm font-semibold">
+                Enviar a {sale.client.fullName.split(' ')[0] || 'tu cliente'}
+                {chat && <span className="font-normal text-muted-foreground"> · {CHANNELS[chat.channel].label}</span>}
+              </p>
+            </div>
+            {chat ? (
+              <>
+                <div className="grid gap-1.5">
+                  <label htmlFor="receipt-note" className="text-xs text-muted-foreground">Mensaje (opcional)</label>
+                  <textarea
+                    id="receipt-note"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={4}
+                    maxLength={1000}
+                    placeholder="Se envía solo el comprobante"
+                    className="w-full resize-none rounded-xl border bg-muted/30 px-3 py-2 text-base outline-none ring-primary/30 focus:ring-2 sm:text-sm"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" className="flex-1" onClick={() => setConfirm(false)}>
+                    Cancelar
+                  </Button>
+                  <Button className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700" disabled={!!busy || !logoReady} onClick={() => void sendViaInbox(chat, note)}>
+                    {busy === 'share' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Enviar
+                  </Button>
+                </div>
+                <p className="text-center text-[11px] text-muted-foreground">Le llega como imagen a su WhatsApp y queda guardado en su chat de la Bandeja.</p>
+              </>
+            ) : (
+              <>
+                <p className="flex gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    {niix.chats.length
+                      ? 'Pasaron más de 24 h desde su último mensaje: Meta no deja escribirle desde NIIX hasta que vuelva a escribir.'
+                      : 'Aún no tiene un chat contigo en la Bandeja: Meta solo deja escribirle desde NIIX después de que él te escriba.'}{' '}
+                    Mientras, envíalo por WhatsApp Web (la imagen queda copiada para pegarla).
+                  </span>
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" className="flex-1" onClick={() => setConfirm(false)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700"
+                    disabled={!!busy || !logoReady}
+                    onClick={() => {
+                      setConfirm(false);
+                      void shareOrDownload();
+                    }}
+                  >
+                    <ExternalLink className="mr-1.5 h-4 w-4" /> WhatsApp Web
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {/* Siempre a la vista, encima de la vista previa (no hay que bajar hasta el final) */}
-        <div className="sticky bottom-0 z-10 -mx-4 grid grid-cols-3 gap-2 bg-gradient-to-t from-background via-background to-background/80 px-4 pb-1 pt-3 md:static md:mx-0 md:bg-none md:p-0">
+        {!confirm && <div className="sticky bottom-0 z-10 -mx-4 grid grid-cols-3 gap-2 bg-gradient-to-t from-background via-background to-background/80 px-4 pb-1 pt-3 md:static md:mx-0 md:bg-none md:p-0">
           <Button variant="outline" onClick={downloadPng} disabled={!!busy || !logoReady}>
             {busy === 'png' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
             PNG
@@ -423,8 +504,8 @@ export function PaymentReceiptDialog({
             {busy === 'share' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Share2 className="mr-1.5 h-4 w-4" />}
             WhatsApp
           </Button>
-        </div>
-        {chat && (
+        </div>}
+        {chat && !confirm && (
           <p className="-mt-1 text-center text-[11px] text-muted-foreground">
             WhatsApp lo manda directo a su chat de {CHANNELS[chat.channel].label} en la Bandeja.
           </p>

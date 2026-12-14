@@ -1,51 +1,38 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { prisma } from '@/lib/prisma';
 import { getFileUrl } from '@/lib/s3';
 import { rateLimit } from '@/lib/rate-limit';
 import { InboxError, loadConversation, sendMessage } from '@/lib/inbox';
 import { inboxAccess, inboxErrorResponse } from '@/lib/inbox-api';
-import { CHAT_IMAGE, fromPrice, imageMime, packageText, parseList, upcoming } from '@/lib/inbox-package';
+import { CHAT_IMAGE, chatPackages, imageMime } from '@/lib/inbox-package';
 
 export const dynamic = 'force-dynamic';
 
-const select = {
-  id: true,
-  name: true,
-  description: true,
-  images: true,
-  servicesIncluded: true,
-  departures: { select: { departureDate: true, returnDate: true, priceAdult: true, priceChild: true, availableSlots: true } },
-} as const;
+// Los hoteles los ve quien vende, cotiza o maneja el catalogo (igual que la pantalla de Hoteles)
+const canHotels = (access: { can: (m: string) => boolean }) => access.can('destinos') || access.can('ventas') || access.can('cotizaciones');
 
-// Paquetes de la agencia para mandarlos por el chat (con su texto ya armado)
+// Plantillas, destinos y paquetes de la agencia para mandarlos por el chat (texto ya armado)
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const access = await inboxAccess('edit');
     await loadConversation(params.id, access);
-    if (!access.can('destinos')) return NextResponse.json({ packages: [], allowed: false });
     const q = (request.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 60);
-    const rows = await prisma.package.findMany({
-      where: { tenantId: access.tenantId, ...(q ? { name: { contains: q, mode: 'insensitive' as const } } : {}) },
-      select,
-      orderBy: { updatedAt: 'desc' },
-      take: 30,
-    });
+    const list = await chatPackages(access.tenantId, { q, canCatalog: access.can('destinos'), canHotels: canHotels(access) });
+    const url = (k: string) => (/^https?:\/\//.test(k) ? Promise.resolve(k) : getFileUrl(k).catch(() => null));
     const packages = await Promise.all(
-      rows.map(async (p) => {
-        const cover = p.images.find((k) => CHAT_IMAGE.test(k)) ?? p.images[0] ?? null;
-        const next = upcoming(p)[0];
-        return {
-          id: p.id,
-          name: p.name,
-          image: cover ? await getFileUrl(cover).catch(() => null) : null,
-          canAttach: !!p.images.find((k) => CHAT_IMAGE.test(k)),
-          fromPrice: fromPrice(p),
-          nextDeparture: next?.departureDate ?? null,
-          includes: parseList(p.servicesIncluded).length,
-          text: packageText(p),
-        };
-      })
+      list.map(async (p) => ({
+        ref: p.ref,
+        kind: p.kind,
+        name: p.name,
+        image: p.imageKey ? await url(p.imageKey) : null,
+        subtitle: p.subtitle ?? null,
+        hotel: p.hotel ? { ...p.hotel, images: (await Promise.all(p.hotel.images.slice(0, 6).map(url))).filter((x): x is string => !!x) } : null,
+        canAttach: !!p.imageKey && CHAT_IMAGE.test(p.imageKey),
+        fromPrice: p.fromPrice,
+        nextDeparture: p.nextDeparture,
+        includes: p.includes.length,
+        text: p.text,
+      }))
     );
     return NextResponse.json({ packages, allowed: true });
   } catch (error) {
@@ -54,27 +41,26 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 }
 
 const schema = z.object({
-  packageId: z.string().min(1).max(40),
+  ref: z.string().regex(/^(template|destination|package|hotel):[\w-]{5,40}$/, 'Paquete no válido'),
   text: z.string().trim().max(4000).optional(),
   withImage: z.boolean().default(true),
 });
 
-// Mandar un paquete: la foto de portada con el texto como pie (o solo texto)
+// Mandar un paquete: la foto (si tiene) con el texto como pie, o solo el texto
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const access = await inboxAccess('edit');
-    if (!access.can('destinos')) throw new InboxError('No tienes permiso para ver paquetes', 403);
     if (!rateLimit(`inbox-send:${access.userId}`, 40, 60_000).allowed) {
       return NextResponse.json({ error: 'Vas muy rápido: espera unos segundos.' }, { status: 429 });
     }
     const conv = await loadConversation(params.id, access);
     const input = schema.parse(await request.json().catch(() => null));
-    // El paquete debe ser de esta agencia
-    const pkg = await prisma.package.findFirst({ where: { id: input.packageId, tenantId: access.tenantId }, select });
+    // Debe ser de esta agencia (y del catalogo solo con permiso de Destinos)
+    const [pkg] = await chatPackages(access.tenantId, { ref: input.ref, canCatalog: access.can('destinos'), canHotels: canHotels(access) });
     if (!pkg) throw new InboxError('Paquete no encontrado', 404);
 
-    const text = input.text || packageText(pkg);
-    const cover = input.withImage ? pkg.images.find((k) => CHAT_IMAGE.test(k)) : undefined;
+    const text = input.text || pkg.text;
+    const cover = input.withImage && pkg.imageKey && CHAT_IMAGE.test(pkg.imageKey) ? pkg.imageKey : null;
     const by = { userId: access.userId, sender: 'USER' as const };
     const messages = [];
     if (cover) {
