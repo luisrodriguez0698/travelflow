@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Maximize2, Minus, X } from 'lucide-react';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { cn } from '@/lib/utils';
-import { setDockMinimized, undockConversation, useDock, type DockItem } from '@/lib/inbox-dock';
+import { toast } from '@/lib/toast';
+import { isChannel } from '@/lib/inbox-shared';
+import { dockConversation, setDockMinimized, undockConversation, useDock, type DockItem } from '@/lib/inbox-dock';
 import { ContactAvatar } from './channel-icon';
 import { ConversationPanel } from './conversation-panel';
 
@@ -20,8 +22,26 @@ import { ConversationPanel } from './conversation-panel';
 export function InboxDock() {
   const items = useDock();
   const pathname = usePathname();
+  const router = useRouter();
   const { data: session } = useSession();
   const me = (session?.user as { id?: string } | undefined)?.id ?? '';
+
+  // Te mencionaron en una nota interna: aviso con acceso directo al chat
+  useRealtimeEvent<{ conversationId: string; channel?: string; contact: string; by: string; text: string }>('inbox:mention', (d) => {
+    if (!d?.conversationId) return;
+    toast(`${d.by} te mencionó · ${d.contact}`, {
+      description: d.text,
+      duration: 10_000,
+      action: {
+        label: 'Ver chat',
+        onClick: () => {
+          const desktop = window.matchMedia('(min-width: 1024px)').matches;
+          if (desktop && !window.location.pathname.startsWith('/bandeja')) dockConversation({ id: d.conversationId, name: d.contact, channel: isChannel(d.channel) ? d.channel : 'WHATSAPP' });
+          else router.push(`/bandeja?c=${encodeURIComponent(d.conversationId)}`);
+        },
+      },
+    });
+  });
 
   if (!items.length || pathname?.startsWith('/bandeja')) return null;
   const open = items.filter((i) => !i.minimized);

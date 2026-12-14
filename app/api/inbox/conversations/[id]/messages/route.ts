@@ -17,6 +17,7 @@ const schema = z
         size: z.number().int().min(1).max(100 * 1024 * 1024),
       })
       .optional(),
+    replyToId: z.string().min(1).max(40).optional(),
   })
   .refine((v) => !!v.text?.trim() || !!v.file, 'Escribe un mensaje o adjunta un archivo');
 
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (input.file && !new RegExp(`^tenants/${access.tenantId}/(chat-private|chat)/inbox/`).test(input.file.key)) {
       throw new InboxError('Archivo no válido');
     }
-    const message = await sendMessage(conv.id, { text: input.text, file: input.file }, { userId: access.userId, sender: 'USER' });
+    const message = await sendMessage(conv.id, { text: input.text, file: input.file, replyToId: input.replyToId }, { userId: access.userId, sender: 'USER' });
     return NextResponse.json({ message });
   } catch (error) {
     return inboxErrorResponse(error, 'No se pudo enviar el mensaje');

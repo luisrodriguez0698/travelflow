@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { CHANNELS, WA_TEMPLATE_KEY_LIST, WA_TEMPLATE_KEYS, type Channel, type ConnectionDTO, type WaTemplateKey } from '@/lib/inbox-shared';
 import { ChannelBadge } from './conversation-panel';
 import { ChannelIcon } from './channel-icon';
+import { HoursSettings } from './hours-settings';
 import { FacebookPagesButton, WhatsAppConnectButton, type SignupConfig } from './facebook-connect';
 
 interface ConnData {
@@ -172,6 +173,8 @@ export function InboxConnections() {
           ))}
         </Section>
       )}
+
+      <HoursSettings />
 
       {settings && <AutoReminders settings={settings} onSaved={load} />}
 

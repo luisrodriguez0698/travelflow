@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { toPng } from 'html-to-image';
+import { getFontEmbedCSS, toPng } from 'html-to-image';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { CalendarDays, CheckCircle2, Download, FileText, Loader2, MapPin, Share2, Sparkles, Wallet } from 'lucide-react';
@@ -19,7 +19,7 @@ import { coverPlan, planStanding, type PlanRow } from '@/lib/payment-allocation'
 import { whatsappTo } from '@/components/client-link-dialog';
 import { fetchClientChats, sendToChat, type ClientChat } from '@/components/inbox/send-to-chat';
 import { CHANNELS } from '@/lib/inbox-shared';
-import { getWhatsAppMode } from '@/lib/whatsapp-open';
+import { getWhatsAppMode, openExternal } from '@/lib/whatsapp-open';
 
 // Comprobante de pago para el cliente (uno por cobro) y resumen de todo lo pagado.
 // Se dibuja como tarjeta HTML y se exporta a PNG (ideal para WhatsApp) o PDF.
@@ -57,6 +57,12 @@ const longDate = (d: string | Date) => format(new Date(d), "d 'de' MMMM 'de' yyy
 const shortDate = (d: string | Date) => format(new Date(d), 'd MMM yyyy', { locale: es });
 const KIND_TITLE = { anticipo: 'Anticipo recibido', contado: 'Pago recibido', abono: 'Abono recibido' } as const;
 const KIND_LABEL = { anticipo: 'Anticipo', contado: 'Pago de contado', abono: 'Abono' } as const;
+/**
+ * Las fuentes incrustadas en la imagen se calculan una sola vez por sesion: era lo
+ * mas lento al generar el comprobante (y lo que "atoraba" el celular al abrirlo).
+ */
+let fontCss: Promise<string> | null = null;
+
 /** Fondo detras de la tarjeta (tambien el color de los cortes tipo boleto) */
 const BACKDROP = '#E9EEF6';
 
@@ -222,7 +228,9 @@ export function PaymentReceiptDialog({
     const node = cardRef.current;
     if (!node) throw new Error('sin tarjeta');
     const pixelRatio = isTouch() ? 2 : 3;
-    const opts = { pixelRatio, backgroundColor: BACKDROP, cacheBust: false, width: CARD_WIDTH, style: { transform: 'none' } };
+    fontCss ??= getFontEmbedCSS(node).catch(() => '');
+    const fontEmbedCSS = await fontCss;
+    const opts = { pixelRatio, backgroundColor: BACKDROP, cacheBust: false, width: CARD_WIDTH, style: { transform: 'none' }, fontEmbedCSS };
     let dataUrl = await toPng(node, opts);
     // Pasada extra solo si hay logo (Safari lo omite en la primera)
     if (logo) dataUrl = await toPng(node, opts);
@@ -244,7 +252,7 @@ export function PaymentReceiptDialog({
       const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
       if (w.requestIdleCallback) idle = w.requestIdleCallback(run, { timeout: 1500 });
       else run();
-    }, 700);
+    }, 900);
     return () => {
       clearTimeout(t);
       const w = window as Window & { cancelIdleCallback?: (id: number) => void };
@@ -343,11 +351,27 @@ export function PaymentReceiptDialog({
     try {
       const { blob } = await render();
       const file = new File([blob], `${fileBase}.png`, { type: 'image/png' });
+      const href = whatsappTo(sale.client.phone ?? null, message);
+      if (!isTouch()) {
+        // Computadora: la imagen queda copiada y se abre WhatsApp Web (o la app, segun su perfil): solo pegar
+        const copied = await navigator.clipboard
+          ?.write([new ClipboardItem({ 'image/png': blob })])
+          .then(() => true)
+          .catch(() => false);
+        if (!copied) saveFile(blob, file.name);
+        openExternal(href);
+        toast(
+          copied
+            ? { title: 'Comprobante copiado 📋', description: 'En el chat de WhatsApp que se abrió, pega la imagen con Ctrl+V y envía.' }
+            : { title: 'Imagen descargada', description: 'Adjúntala en el chat de WhatsApp que se abrió (arrástrala a la conversación).' }
+        );
+        return;
+      }
       const shared = await shareFile(file, message);
       if (shared !== 'unsupported') return;
       saveFile(blob, file.name);
-      window.open(whatsappTo(sale.client.phone ?? null, message), '_blank', 'noopener,noreferrer');
-      toast({ title: 'Imagen descargada', description: 'Adjúntala en el chat de WhatsApp que se abrió (arrástrala a la conversación).' });
+      openExternal(href);
+      toast({ title: 'Imagen descargada', description: 'Adjúntala en el chat de WhatsApp que se abrió.' });
     } catch {
       toast({ title: 'No se pudo preparar el comprobante', description: 'Inténtalo de nuevo.', variant: 'destructive' });
     } finally {

@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
     and.push(p.get('history') === '1' ? { connection: { status: 'DISCONNECTED' } } : { connection: { status: { not: 'DISCONNECTED' } } });
     if (isChannel(channel)) and.push({ connection: { channel } });
     if (p.get('mine') === '1') and.push({ assignedUserId: access.userId });
+    const tag = p.get('tag');
+    if (tag && /^[\w-]{5,40}$/.test(tag)) and.push({ tags: { has: tag } });
     // ?assigned=none (nadie lo atiende) | ai (lo atiende la IA) | <userId>
     const assigned = p.get('assigned');
     if (assigned === 'none') and.push({ assignedUserId: null, attention: { not: 'AI' } });

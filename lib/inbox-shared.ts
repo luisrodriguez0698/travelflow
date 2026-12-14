@@ -92,11 +92,33 @@ export interface InboxCardDTO {
   lastDirection: string | null;
   unread: number;
   connectionActive: boolean;
+  /** Pospuesto: oculto hasta esta fecha; al pasar vuelve arriba como recordatorio */
+  snoozedUntil: string | null;
+  snoozedBy: string | null;
+  /** ids de etiquetas (InboxTagDTO) */
+  tags: string[];
+}
+
+// ── Etiquetas ───────────────────────────────────────────────────────────────
+
+/** Colores disponibles (las clases viven en components/inbox/tags.tsx) */
+export const TAG_COLOR_KEYS = ['violet', 'sky', 'emerald', 'amber', 'rose', 'orange', 'teal', 'slate'] as const;
+export type TagColor = (typeof TAG_COLOR_KEYS)[number];
+export const isTagColor = (v: unknown): v is TagColor => typeof v === 'string' && (TAG_COLOR_KEYS as readonly string[]).includes(v);
+export const MAX_TAGS_PER_CHAT = 8;
+
+export interface InboxTagDTO {
+  id: string;
+  name: string;
+  color: TagColor;
+  /** chats abiertos que la tienen */
+  count?: number;
 }
 
 export interface InboxMessageDTO {
   id: string;
-  direction: 'IN' | 'OUT';
+  /** NOTE = nota interna del equipo (no se envia al cliente) */
+  direction: 'IN' | 'OUT' | 'NOTE';
   sender: string;
   senderName: string | null;
   type: string;
@@ -105,7 +127,15 @@ export interface InboxMessageDTO {
   status: string;
   error: string | null;
   createdAt: string;
+  /** Mensaje citado ("responder") */
+  replyTo: { id: string; direction: 'IN' | 'OUT' | 'NOTE'; senderName: string | null; type: string; body: string | null; fileName: string | null } | null;
+  /** Reaccion del cliente y de la agencia (un emoji cada uno, como WhatsApp) */
+  reactionIn: string | null;
+  reactionOut: string | null;
 }
+
+/** Emojis rapidos para reaccionar */
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '✈️'] as const;
 
 export interface ConnectionDTO {
   id: string;
@@ -192,3 +222,36 @@ export const DEFAULT_QUICK_REPLIES: QuickReply[] = [
   { id: 'gracias', label: 'Gracias', text: '¡Gracias {nombre}! Cualquier duda aquí estoy 😊' },
 ];
 export const fillQuickReply = (text: string, contactName: string) => text.replace(/\{nombre\}/g, contactName.trim().split(/\s+/)[0] || '');
+
+// ── Seguimiento: chats esperando respuesta y recordatorios ──────────────────
+
+/** Sigue pospuesto (oculto de la lista) */
+export const isSnoozed = (c: Pick<InboxCardDTO, 'snoozedUntil'>, now = Date.now()) => !!c.snoozedUntil && new Date(c.snoozedUntil).getTime() > now;
+
+/** El recordatorio ya llego y nadie ha escrito desde entonces */
+export const isReminder = (c: Pick<InboxCardDTO, 'snoozedUntil'>, now = Date.now()) => !!c.snoozedUntil && new Date(c.snoozedUntil).getTime() <= now;
+
+/** Minutos que lleva el cliente esperando respuesta (null si ya se le contesto) */
+export function waitingMinutes(c: Pick<InboxCardDTO, 'lastDirection' | 'lastInboundAt'>, now = Date.now()): number | null {
+  if (c.lastDirection !== 'IN' || !c.lastInboundAt) return null;
+  return Math.max(0, Math.floor((now - new Date(c.lastInboundAt).getTime()) / 60_000));
+}
+
+export function waitingLabel(min: number): string {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h`;
+  return `${Math.floor(h / 24)} d`;
+}
+
+/** Resultado de buscar dentro de los mensajes */
+export interface MessageHit {
+  messageId: string;
+  conversationId: string;
+  contactName: string;
+  channel: Channel;
+  direction: 'IN' | 'OUT' | 'NOTE';
+  createdAt: string;
+  /** Pedazo del mensaje alrededor de lo que se busco */
+  snippet: string;
+}

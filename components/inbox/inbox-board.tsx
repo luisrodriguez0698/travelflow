@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { formatDistanceToNowStrict, isToday, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bot, Columns3, History, Inbox, Maximize2, MessagesSquare, Minimize2, PlugZap, Search, UserRound, UserX, Users } from 'lucide-react';
+import { AlarmClock, BarChart3, BellRing, Bot, Loader2, Tag as TagIcon, Columns3, History, Inbox, Maximize2, MessagesSquare, Minimize2, PlugZap, Search, UserRound, UserX, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -17,9 +18,11 @@ import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { LEAD_STAGES, STAGE_ORDER, type LeadStage } from '@/lib/lead-rules';
-import { CHANNEL_KEYS, CHANNELS, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
+import { CHANNEL_KEYS, CHANNELS, type MessageHit, isReminder, isSnoozed, waitingLabel, waitingMinutes, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
 import { ChannelIcon, ContactAvatar } from './channel-icon';
 import { ConversationPanel, StagePill } from './conversation-panel';
+import { TAG_STYLE, TagChips, useInboxTags } from './tags';
+import { InboxMetrics } from './inbox-metrics';
 import { MobileChatShell } from '@/components/chat/mobile-chat-shell';
 
 interface BoardData {
@@ -28,8 +31,8 @@ interface BoardData {
   canAssign: boolean;
   team: { id: string; name: string }[];
 }
-type View = 'chats' | 'board';
-type Tab = 'all' | 'unread' | 'mine';
+type View = 'chats' | 'board' | 'metrics';
+type Tab = 'all' | 'unread' | 'mine' | 'snoozed';
 
 const VIEW_KEY = 'tf-inbox-view';
 const FOCUS_KEY = 'tf-inbox-focus';
@@ -48,11 +51,39 @@ export function InboxBoard() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>('chats');
   const [tab, setTab] = useState<Tab>('all');
+  // Reloj de la bandeja: cada minuto se actualizan "sin responder" y los recordatorios
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   const [channel, setChannel] = useState<Channel | 'ALL'>('ALL');
   const [history, setHistory] = useState(false);
   const [q, setQ] = useState('');
   // Quien atiende: 'ALL' | 'none' | 'ai' | userId
   const [assigned, setAssigned] = useState('ALL');
+  // Buscar dentro de los mensajes (ademas de contactos): resultados y mensaje a abrir
+  const [hits, setHits] = useState<MessageHit[] | null>(null);
+  const [focusMsg, setFocusMsg] = useState<{ id: string; conversationId: string; nonce: number } | null>(null);
+  const searching = q.trim().length >= 2;
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return void setHits(null);
+    setHits(null);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/inbox/search?q=${encodeURIComponent(term)}`, { cache: 'no-store', signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : { hits: [] }))
+        .then((b) => setHits(b.hits ?? []))
+        .catch(() => {});
+    }, 300);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [q]);
+  // Filtro por etiqueta ('ALL' o id)
+  const [tagFilter, setTagFilter] = useState('ALL');
   // Pantalla completa (como WhatsApp Web): la bandeja cubre todo, sin perder lista ni ficha
   const [focus, setFocus] = useState(false);
   const [openId, setOpenId] = useState<string | null>(params.get('c'));
@@ -68,7 +99,7 @@ export function InboxBoard() {
 
   useEffect(() => {
     const saved = localStorage.getItem(VIEW_KEY);
-    if (saved === 'board' || saved === 'chats') setView(saved);
+    if (saved === 'board' || saved === 'chats' || saved === 'metrics') setView(saved);
     if (localStorage.getItem(FOCUS_KEY) === '1') setFocus(true);
   }, []);
   const toggleFocus = useCallback((v: boolean) => {
@@ -118,6 +149,7 @@ export function InboxBoard() {
     if (tab === 'mine') sp.set('mine', '1');
     if (history) sp.set('history', '1');
     if (assigned !== 'ALL') sp.set('assigned', assigned);
+    if (tagFilter !== 'ALL') sp.set('tag', tagFilter);
     if (q.trim()) sp.set('q', q.trim());
     try {
       const res = await fetch(`/api/inbox/conversations?${sp}`, { cache: 'no-store' });
@@ -132,7 +164,7 @@ export function InboxBoard() {
     } catch {
       if (id === reqId.current) setError('Sin conexión. Reintentando…');
     }
-  }, [channel, tab, history, assigned, q]);
+  }, [channel, tab, history, assigned, tagFilter, q]);
 
   useEffect(() => {
     const t = setTimeout(load, q ? 250 : 0);
@@ -156,6 +188,13 @@ export function InboxBoard() {
     if (id) setData((d) => (d ? { ...d, cards: d.cards.map((c) => (c.id === id ? { ...c, unread: 0 } : c)) } : d));
   };
 
+  const openHit = (h: MessageHit) => {
+    setView('chats');
+    setFocusMsg({ id: h.messageId, conversationId: h.conversationId, nonce: Date.now() });
+    open(h.conversationId);
+  };
+  const focusFor = (cid: string) => (focusMsg && focusMsg.conversationId === cid ? { id: focusMsg.id, nonce: focusMsg.nonce } : null);
+
   const moveTo = async (card: InboxCardDTO, stage: LeadStage) => {
     if (card.stage === stage) return;
     setData((d) => (d ? { ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, stage } : c)) } : d));
@@ -169,10 +208,33 @@ export function InboxBoard() {
   };
 
   const all = useMemo(() => data?.cards ?? [], [data]);
-  const cards = useMemo(() => (tab === 'unread' ? all.filter((c) => c.unread > 0) : all), [all, tab]);
+  const snoozedCount = useMemo(() => all.filter((c) => isSnoozed(c, now)).length, [all, now]);
+  const cards = useMemo(() => {
+    if (tab === 'snoozed') return all.filter((c) => isSnoozed(c, now)).sort((a, b) => Date.parse(a.snoozedUntil!) - Date.parse(b.snoozedUntil!));
+    const awake = all.filter((c) => !isSnoozed(c, now) && (tab !== 'unread' || c.unread > 0));
+    // Un recordatorio que ya llego sube como si fuera un mensaje nuevo
+    const at = (c: InboxCardDTO) => Math.max(Date.parse(c.lastMessageAt), isReminder(c, now) ? Date.parse(c.snoozedUntil!) : 0);
+    return awake.sort((a, b) => at(b) - at(a));
+  }, [all, tab, now]);
+
+  // Aviso cuando llega la hora de un recordatorio que pusiste tu
+  const asleep = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const sleeping = new Set(data.cards.filter((c) => isSnoozed(c, now)).map((c) => c.id));
+    const before = asleep.current;
+    asleep.current = sleeping;
+    if (!before) return;
+    for (const c of data.cards) {
+      if (before.has(c.id) && isReminder(c, now) && c.snoozedBy === data.me) {
+        toast(`⏰ Recordatorio: escríbele a ${c.contactName}`, { action: { label: 'Abrir', onClick: () => open(c.id) }, duration: 15_000 });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, now]);
   const unreadChats = all.filter((c) => c.unread > 0).length;
-  const empty = all.length === 0 && !q && channel === 'ALL' && tab === 'all' && !history && assigned === 'ALL';
-  const filterProps = { tab, setTab, channel, setChannel, history, setHistory, q, setQ, unread: unreadChats, assigned, setAssigned, me: data?.me ?? '', canAssign: !!data?.canAssign, team: data?.team ?? [] };
+  const empty = all.length === 0 && !q && channel === 'ALL' && tab === 'all' && !history && assigned === 'ALL' && tagFilter === 'ALL';
+  const filterProps = { tagFilter, setTagFilter, snoozed: snoozedCount, tab, setTab, channel, setChannel, history, setHistory, q, setQ, unread: unreadChats, assigned, setAssigned, me: data?.me ?? '', canAssign: !!data?.canAssign, team: data?.team ?? [] };
 
   if (error && !data) {
     return (
@@ -214,12 +276,13 @@ export function InboxBoard() {
               [
                 ['chats', MessagesSquare, 'Chats'],
                 ['board', Columns3, 'Tablero'],
+                ['metrics', BarChart3, 'Métricas'],
               ] as const
             ).map(([v, Icon, label]) => (
               <button key={v} type="button" onClick={() => changeView(v)} aria-pressed={view === v} className="relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
                 {view === v && <motion.span layoutId="inbox-view-pill" className="absolute inset-0 rounded-lg bg-background shadow-sm" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
                 <Icon className={cn('relative h-3.5 w-3.5', view === v ? 'text-primary' : 'text-muted-foreground')} />
-                <span className={cn('relative', view === v ? 'text-foreground' : 'text-muted-foreground')}>{label}</span>
+                <span className={cn('relative', view === v ? 'text-foreground' : 'text-muted-foreground', v !== view && 'hidden sm:inline')}>{label}</span>
               </button>
             ))}
           </div>
@@ -253,11 +316,12 @@ export function InboxBoard() {
         </Card>
       ) : view === 'chats' ? (
         /* ── Vista de chats: lista · conversacion · ficha ── */
+        <FocusPortal active={focus}>
         <Card
           className={cn(
             'flex overflow-hidden shadow-sm',
             focus
-              ? 'fixed inset-0 z-[45] h-[100dvh] rounded-none border-0 md:animate-in md:fade-in-0 md:zoom-in-95'
+              ? 'fixed inset-0 z-[49] h-[100dvh] rounded-none border-0 md:animate-in md:fade-in-0 md:zoom-in-95'
               : 'h-[calc(100dvh-11rem)] min-h-[34rem] rounded-2xl',
           )}
         >
@@ -276,25 +340,41 @@ export function InboxBoard() {
             <div className="flex-1 overflow-y-auto">
               {!data ? (
                 <ListSkeleton />
-              ) : cards.length === 0 ? (
-                <p className="px-6 py-12 text-center text-sm text-muted-foreground">{tab === 'unread' ? '¡Todo leído! 🎉' : 'Nada por aquí'}</p>
+              ) : cards.length === 0 && !(searching && (hits === null || hits.length > 0)) ? (
+                <p className="px-6 py-12 text-center text-sm text-muted-foreground">{searching ? `Nada con «${q.trim()}»` : tab === 'unread' ? '¡Todo leído! 🎉' : 'Nada por aquí'}</p>
               ) : (
-                <AnimatePresence initial={false}>
-                  {cards.map((c) => (
-                    <ChatRow key={c.id} c={c} me={data.me} active={openId === c.id} onOpen={() => open(c.id)} />
-                  ))}
-                </AnimatePresence>
+                <>
+                  {searching && cards.length > 0 && <SectionLabel>Chats</SectionLabel>}
+                  <AnimatePresence initial={false}>
+                    {cards.map((c) => (
+                      <ChatRow key={c.id} c={c} me={data.me} now={now} active={openId === c.id} onOpen={() => open(c.id)} />
+                    ))}
+                  </AnimatePresence>
+                  {/* Buscar dentro de los mensajes */}
+                  {searching && (
+                    <>
+                      <SectionLabel>
+                        Mensajes{hits && hits.length > 0 && ` · ${hits.length === 40 ? '40+' : hits.length}`}
+                        {hits === null && <Loader2 className="ml-1.5 inline h-3 w-3 animate-spin" />}
+                      </SectionLabel>
+                      {hits?.length === 0 && <p className="px-4 py-3 text-xs text-muted-foreground">Ningún mensaje dice «{q.trim()}»</p>}
+                      {hits?.map((h) => (
+                        <MessageHitRow key={h.messageId} h={h} q={q.trim()} active={focusMsg?.id === h.messageId && openId === h.conversationId} onOpen={() => openHit(h)} />
+                      ))}
+                    </>
+                  )}
+                </>
               )}
             </div>
           </div>
           {openId && data && phone && (
             <MobileChatShell layer="page">
-              <ConversationPanel key={openId} id={openId} me={data.me} canAssign={data.canAssign} team={data.team} onChanged={load} onBack={() => open(null)} />
+              <ConversationPanel key={openId} id={openId} me={data.me} canAssign={data.canAssign} team={data.team} onChanged={load} onBack={() => open(null)} focusMessage={focusFor(openId)} />
             </MobileChatShell>
           )}
           <div className="hidden min-w-0 flex-1 flex-col md:flex">
             {openId && data && !phone ? (
-              <ConversationPanel key={openId} id={openId} me={data.me} canAssign={data.canAssign} team={data.team} onChanged={load} onBack={() => open(null)} details />
+              <ConversationPanel key={openId} id={openId} me={data.me} canAssign={data.canAssign} team={data.team} onChanged={load} onBack={() => open(null)} focusMessage={focusFor(openId)} details />
             ) : (
               <div className="tf-inbox-canvas flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
                 <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex -space-x-2">
@@ -308,6 +388,9 @@ export function InboxBoard() {
             )}
           </div>
         </Card>
+        </FocusPortal>
+      ) : view === 'metrics' ? (
+        <InboxMetrics />
       ) : (
         /* ── Vista de tablero (embudo) ── */
         <div className="space-y-3">
@@ -342,7 +425,7 @@ export function InboxBoard() {
                     <div className="flex max-h-[calc(100dvh-19rem)] min-h-[8rem] flex-col gap-2 overflow-y-auto px-2 pb-2">
                       <AnimatePresence initial={false}>
                         {items.map((c) => (
-                          <BoardCard key={c.id} c={c} me={data?.me ?? ''} onOpen={() => open(c.id)} />
+                          <BoardCard key={c.id} c={c} me={data?.me ?? ''} now={now} onOpen={() => open(c.id)} />
                         ))}
                       </AnimatePresence>
                       {items.length === 0 && <p className="rounded-xl border border-dashed px-3 py-6 text-center text-[11px] text-muted-foreground">{droppable ? 'Arrastra aquí' : 'Vacío'}</p>}
@@ -365,6 +448,9 @@ export function InboxBoard() {
 }
 
 function ListFilters({
+  tagFilter,
+  setTagFilter,
+  snoozed,
   tab,
   setTab,
   channel,
@@ -381,6 +467,9 @@ function ListFilters({
   team,
   inline,
 }: {
+  tagFilter: string;
+  setTagFilter: (v: string) => void;
+  snoozed: number;
   tab: Tab;
   setTab: (t: Tab) => void;
   channel: Channel | 'ALL';
@@ -405,9 +494,10 @@ function ListFilters({
             ['all', 'Todos'],
             ['unread', unread ? `Sin leer · ${unread}` : 'Sin leer'],
             ['mine', 'Míos'],
+            ...(snoozed || tab === 'snoozed' ? ([['snoozed', `💤 ${snoozed}`]] as const) : []),
           ] as const
         ).map(([t, label]) => (
-          <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className="relative flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold">
+          <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} title={t === 'snoozed' ? 'Pospuestos: vuelven solos a la hora que elegiste' : undefined} className="relative flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold">
             {tab === t && <motion.span layoutId={inline ? 'inbox-tab-inline' : 'inbox-tab'} className="absolute inset-0 rounded-lg bg-background shadow-sm" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
             <span className={cn('relative whitespace-nowrap', tab === t ? 'text-foreground' : 'text-muted-foreground')}>{label}</span>
           </button>
@@ -416,7 +506,7 @@ function ListFilters({
       <div className={cn('flex items-center gap-2', inline && 'order-1 min-w-[14rem] flex-1 sm:max-w-sm')}>
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar contactos" className="h-9 rounded-xl bg-muted/40 pl-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar chats y mensajes" className="h-9 rounded-xl bg-muted/40 pl-9" />
         </div>
         <AssignedFilter value={assigned} onChange={setAssigned} me={me} canAssign={canAssign} team={team} />
       </div>
@@ -440,12 +530,14 @@ function ListFilters({
             <ChannelIcon channel={c} className="h-6 w-6" />
           </button>
         ))}
+        <span className="flex-1" />
+        <TagFilter value={tagFilter} onChange={setTagFilter} />
         <button
           type="button"
           onClick={() => setHistory((v) => !v)}
           aria-pressed={history}
           title="Chats de canales desconectados (historial)"
-          className={cn('ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition', history ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent')}
+          className={cn('flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition', history ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent')}
         >
           <History className="h-3.5 w-3.5" /> Historial
         </button>
@@ -455,6 +547,41 @@ function ListFilters({
 }
 
 /** Filtro "quien atiende": cualquiera, nadie, tu, la IA o (quien supervisa) cada persona del equipo. */
+/** Filtro por etiqueta: solo aparece cuando la agencia ya tiene etiquetas. */
+function TagFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { tags, byId } = useInboxTags();
+  // Si borran la etiqueta filtrada, se quita el filtro
+  useEffect(() => {
+    if (value !== 'ALL' && tags.length && !byId.has(value)) onChange('ALL');
+  }, [value, tags, byId, onChange]);
+  if (!tags.length) return null;
+  const active = value !== 'ALL' ? byId.get(value) : undefined;
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger
+        title="Filtrar por etiqueta"
+        className={cn('h-7 w-auto max-w-[8.5rem] shrink-0 gap-1 rounded-lg border-0 px-2 text-[11px] font-medium [&>span]:truncate', active ? TAG_STYLE[active.color].chip + ' ring-1 ring-inset' : 'bg-transparent text-muted-foreground hover:bg-accent')}
+      >
+        <TagIcon className="h-3.5 w-3.5 shrink-0" />
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="end">
+        <SelectItem value="ALL">Etiqueta: todas</SelectItem>
+        <SelectSeparator />
+        {tags.map((t) => (
+          <SelectItem key={t.id} value={t.id}>
+            <span className="flex items-center gap-1.5">
+              <span className={cn('h-2 w-2 rounded-full', TAG_STYLE[t.color].dot)} />
+              {t.name}
+              {!!t.count && <span className="text-muted-foreground">· {t.count}</span>}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function AssignedFilter({ value, onChange, me, canAssign, team }: { value: string; onChange: (v: string) => void; me: string; canAssign: boolean; team: { id: string; name: string }[] }) {
   const others = canAssign ? team.filter((u) => u.id !== me) : [];
   const active = value !== 'ALL';
@@ -491,7 +618,7 @@ function AssignedFilter({ value, onChange, me, canAssign, team }: { value: strin
   );
 }
 
-function ChatRow({ c, me, active, onOpen }: { c: InboxCardDTO; me: string; active: boolean; onOpen: () => void }) {
+function ChatRow({ c, me, now, active, onOpen }: { c: InboxCardDTO; me: string; now: number; active: boolean; onOpen: () => void }) {
   const hours = windowHoursLeft(c.lastInboundAt);
   return (
     <motion.button
@@ -515,8 +642,10 @@ function ChatRow({ c, me, active, onOpen }: { c: InboxCardDTO; me: string; activ
           <p className={cn('min-w-0 flex-1 truncate text-sm', c.unread > 0 ? 'font-bold' : 'font-semibold')}>{c.contactName}</p>
           <span className={cn('shrink-0 text-[11px] tabular-nums', c.unread > 0 ? 'font-semibold text-[#1da851]' : 'text-muted-foreground')}>{shortTime(c.lastMessageAt)}</span>
         </div>
-        <div className="mt-1 flex items-center gap-1.5">
+        <div className="mt-1 flex items-center gap-1.5 overflow-hidden">
           <StagePill stage={c.stage} />
+          <FollowUp c={c} now={now} />
+          <TagChips ids={c.tags} max={1} />
           {hours > 0 && hours <= 3 && <span className="text-[10px] font-medium text-amber-600">⏳ {hours} h</span>}
         </div>
         <div className="mt-1 flex items-center gap-2">
@@ -537,7 +666,7 @@ function ChatRow({ c, me, active, onOpen }: { c: InboxCardDTO; me: string; activ
   );
 }
 
-function BoardCard({ c, me, onOpen }: { c: InboxCardDTO; me: string; onOpen: () => void }) {
+function BoardCard({ c, me, now, onOpen }: { c: InboxCardDTO; me: string; now: number; onOpen: () => void }) {
   return (
     <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.2 }}>
       <button
@@ -566,10 +695,84 @@ function BoardCard({ c, me, onOpen }: { c: InboxCardDTO; me: string; onOpen: () 
         </div>
         <div className="mt-2 flex items-center gap-1.5 pl-[2.6rem]">
           <span className="truncate text-[10px] text-muted-foreground">{c.assignedUserId ? (c.assignedUserId === me ? 'Tú' : c.assignedName) : 'Sin asignar'}</span>
+          <FollowUp c={c} now={now} />
           {c.unread > 0 && <span className="ml-auto min-w-[1.25rem] rounded-full bg-[#25D366] px-1.5 text-center text-[10px] font-bold leading-5 text-white">{c.unread}</span>}
         </div>
+        {c.tags.length > 0 && <TagChips ids={c.tags} max={3} className="mt-1.5 pl-[2.6rem]" />}
       </button>
     </motion.div>
+  );
+}
+
+/** Seguimiento: recordatorio que ya llego, pospuesto, o cuanto lleva el cliente esperando. */
+function FollowUp({ c, now }: { c: InboxCardDTO; now: number }) {
+  if (isReminder(c, now)) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-violet-500/10 px-1.5 py-px text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+        <BellRing className="h-2.5 w-2.5" /> Recordatorio
+      </span>
+    );
+  }
+  if (isSnoozed(c, now)) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-medium text-muted-foreground">
+        <AlarmClock className="h-2.5 w-2.5" /> {snoozeLabel(c.snoozedUntil!)}
+      </span>
+    );
+  }
+  const min = waitingMinutes(c, now);
+  if (min === null || min < 15) return null;
+  return (
+    <span
+      title="Tiempo que lleva el cliente esperando respuesta"
+      className={cn(
+        'inline-flex shrink-0 items-center rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums',
+        min >= 240 ? 'bg-red-500/10 text-red-600 dark:text-red-400' : min >= 60 ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'bg-muted text-muted-foreground'
+      )}
+    >
+      ⏱ {waitingLabel(min)} sin responder
+    </span>
+  );
+}
+
+export function snoozeLabel(iso: string) {
+  const d = new Date(iso);
+  return isToday(d) ? `Hoy ${format(d, 'HH:mm')}` : format(d, "EEE d MMM, HH:mm", { locale: es });
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <p className="sticky top-0 z-[1] border-b bg-muted/80 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">{children}</p>;
+}
+
+/** Resalta lo buscado (texto plano: React lo escapa). */
+function Highlight({ text, q }: { text: string; q: string }) {
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  if (!q || i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded bg-amber-200/80 px-0.5 text-foreground dark:bg-amber-500/40">{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
+  );
+}
+
+function MessageHitRow({ h, q, active, onOpen }: { h: MessageHit; q: string; active: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className={cn('flex w-full gap-3 border-b px-3 py-2.5 text-left transition-colors', active ? 'bg-primary/[0.06]' : 'hover:bg-muted/50')}>
+      <ContactAvatar name={h.contactName} channel={h.channel} size={36} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold">{h.contactName}</p>
+          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{shortTime(h.createdAt)}</span>
+        </div>
+        <p className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">
+          {h.direction === 'OUT' && <span>Tú: </span>}
+          {h.direction === 'NOTE' && <span className="font-medium text-amber-700 dark:text-amber-300">Nota: </span>}
+          <Highlight text={h.snippet} q={q} />
+        </p>
+      </div>
+    </button>
   );
 }
 
@@ -588,4 +791,13 @@ function ListSkeleton() {
       ))}
     </div>
   );
+}
+
+/**
+ * Pantalla completa: se dibuja directo sobre la ventana (fuera del contenido de la
+ * pagina), asi nada de la barra superior ni de los contenedores la puede desplazar.
+ */
+function FocusPortal({ active, children }: { active: boolean; children: React.ReactNode }) {
+  if (!active || typeof document === 'undefined') return <>{children}</>;
+  return createPortal(children, document.body);
 }

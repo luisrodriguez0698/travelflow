@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { CARD_INCLUDE, canSupervise, InboxError, loadConversation, markRead, toCard, toMessage, userNames } from '@/lib/inbox';
+import { CARD_INCLUDE, canSupervise, InboxError, loadConversation, markRead, MESSAGE_INCLUDE, toCard, toMessage, userNames } from '@/lib/inbox';
 import { inboxAccess, inboxErrorResponse } from '@/lib/inbox-api';
 import { actorName, logLeadActivity, validAssignee } from '@/lib/leads';
 import { LEAD_STAGES, STAGE_ORDER, type LeadStage } from '@/lib/lead-rules';
 import { CHANNELS, digitsOnly, type Channel } from '@/lib/inbox-shared';
 import { publishToTenant } from '@/lib/realtime';
+import { validTagIds } from '@/lib/inbox-tags';
+import { MAX_TAGS_PER_CHAT } from '@/lib/inbox-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,14 +17,33 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   try {
     const access = await inboxAccess();
     const conv = await loadConversation(params.id, access);
+    const names0 = userNames(access.tenantId);
+    // ?around=<messageId>: los mensajes alrededor de uno (resultado de busqueda o cita vieja)
+    const aroundId = request.nextUrl.searchParams.get('around');
+    if (aroundId) {
+      const target = await prisma.inboxMessage.findFirst({ where: { id: aroundId, conversationId: conv.id }, include: MESSAGE_INCLUDE });
+      if (!target) throw new InboxError('Ese mensaje ya no existe', 404);
+      const [olderRows, newerRows, names] = await Promise.all([
+        prisma.inboxMessage.findMany({ where: { conversationId: conv.id, createdAt: { lt: target.createdAt } }, orderBy: { createdAt: 'desc' }, include: MESSAGE_INCLUDE, take: 30 }),
+        prisma.inboxMessage.findMany({ where: { conversationId: conv.id, createdAt: { gt: target.createdAt } }, orderBy: { createdAt: 'asc' }, include: MESSAGE_INCLUDE, take: 31 }),
+        names0,
+      ]);
+      const newer = newerRows.slice(0, 30);
+      return NextResponse.json({
+        messages: [...olderRows.reverse(), target, ...newer].map((m) => toMessage(m, names)),
+        hasMore: olderRows.length === 30,
+        hasNewer: newerRows.length > 30,
+      });
+    }
     const beforeRaw = request.nextUrl.searchParams.get('before');
     const before = beforeRaw && !Number.isNaN(Date.parse(beforeRaw)) ? new Date(beforeRaw) : null;
     const rows = await prisma.inboxMessage.findMany({
       where: { conversationId: conv.id, ...(before ? { createdAt: { lt: before } } : {}) },
       orderBy: { createdAt: 'desc' },
+      include: MESSAGE_INCLUDE,
       take: 80,
     });
-    const names = await userNames(access.tenantId);
+    const names = await names0;
     if (!before) await markRead(conv);
     const card = await prisma.inboxConversation.findUniqueOrThrow({ where: { id: conv.id }, include: CARD_INCLUDE });
     return NextResponse.json({
@@ -40,7 +61,11 @@ const patchSchema = z.object({
   attention: z.enum(['HUMAN', 'AI']).optional(),
   status: z.enum(['OPEN', 'CLOSED']).optional(),
   stage: z.enum(STAGE_ORDER as [LeadStage, ...LeadStage[]]).optional(),
+  snoozedUntil: z.string().datetime({ offset: true }).nullable().optional(),
+  tags: z.array(z.string().min(1).max(40)).max(MAX_TAGS_PER_CHAT, `Máximo ${MAX_TAGS_PER_CHAT} etiquetas por chat`).optional(),
 });
+
+const MAX_SNOOZE_MS = 90 * 24 * 60 * 60 * 1000;
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -64,6 +89,20 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
     if (input.attention) await prisma.inboxConversation.update({ where: { id: conv.id }, data: { attention: input.attention } });
     if (input.status) await prisma.inboxConversation.update({ where: { id: conv.id }, data: { status: input.status } });
+
+    if (input.tags) {
+      // Solo etiquetas de esta agencia
+      const tags = await validTagIds(access.tenantId, input.tags);
+      await prisma.inboxConversation.update({ where: { id: conv.id }, data: { tags } });
+    }
+
+    if (input.snoozedUntil !== undefined) {
+      const until = input.snoozedUntil ? new Date(input.snoozedUntil) : null;
+      if (until && (until.getTime() <= Date.now() || until.getTime() - Date.now() > MAX_SNOOZE_MS)) {
+        throw new InboxError('Elige una fecha futura (máximo 90 días).');
+      }
+      await prisma.inboxConversation.update({ where: { id: conv.id }, data: { snoozedUntil: until, snoozedBy: until ? access.userId : null } });
+    }
 
     if (input.stage) {
       let leadId = conv.leadId;

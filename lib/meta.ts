@@ -73,6 +73,8 @@ export interface OutMessage {
   /** URL temporal (firmada) desde donde Meta descarga el archivo */
   link?: string;
   fileName?: string;
+  /** WhatsApp: wamid del mensaje que se cita ("responder") */
+  replyTo?: string;
 }
 
 /** WhatsApp: envia texto o archivo. Devuelve el wamid. */
@@ -89,10 +91,19 @@ export async function waSend(phoneNumberId: string, token: string, to: string, m
     body.type = type;
     body[type] = media;
   }
+  if (msg.replyTo) body.context = { message_id: msg.replyTo };
   const res = await graph<{ messages?: { id: string }[] }>(`${encodeURIComponent(phoneNumberId)}/messages`, token, { method: 'POST', body });
   const id = res.messages?.[0]?.id;
   if (!id) throw new MetaError('Meta no confirmó el envío');
   return id;
+}
+
+/** WhatsApp: reacciona con un emoji a un mensaje (emoji vacio = quitar la reaccion). */
+export async function waReact(phoneNumberId: string, token: string, to: string, wamid: string, emoji: string): Promise<void> {
+  await graph(`${encodeURIComponent(phoneNumberId)}/messages`, token, {
+    method: 'POST',
+    body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: waRecipient(to), type: 'reaction', reaction: { message_id: wamid, emoji } },
+  });
 }
 
 /** WhatsApp: plantilla aprobada con variables del cuerpo ({{1}}, {{2}}...). */
@@ -201,7 +212,7 @@ export async function subscribeApp(channel: string, id: string, token: string): 
     await graph(`${encodeURIComponent(id)}/subscribed_apps`, token, { method: 'POST' });
     return;
   }
-  const fields = 'messages,message_echoes,message_deliveries,message_reads';
+  const fields = 'messages,message_echoes,message_deliveries,message_reads,message_reactions';
   await graph(`${encodeURIComponent(id)}/subscribed_apps?subscribed_fields=${fields}`, token, { method: 'POST' });
 }
 

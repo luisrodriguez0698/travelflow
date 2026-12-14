@@ -9,19 +9,24 @@ import { windowOpen, type Channel } from '@/lib/inbox-shared';
 export const dynamic = 'force-dynamic';
 
 const ID = /^[\w-]{5,40}$/;
+const PHONE = /^\d{10,15}$/;
+
+/** Chats de WhatsApp de un numero (ultimos 10 digitos del wa_id). */
+const byPhone = (digits: string): Prisma.InboxConversationWhereInput => ({
+  contact: { externalId: { endsWith: digits.slice(-10) } },
+  connection: { channel: 'WHATSAPP' },
+});
 
 /**
- * Chats de la Bandeja de un cliente (para enviarle su cotizacion o venta).
- * Sin bandeja en el plan o sin permiso responde `available: false` (el boton usa wa.me).
+ * Chats de la Bandeja de un cliente (para enviarle su cotizacion, venta o comprobante),
+ * por cliente (ligado o con el mismo telefono) o por telefono (links de WhatsApp del sistema).
+ * Sin bandeja en el plan o sin permiso responde `available: false` (se usa WhatsApp Web).
  */
 export async function GET(request: NextRequest) {
   const clientId = request.nextUrl.searchParams.get('clientId') ?? '';
-  // O por telefono (links de WhatsApp del sistema): solo chats de WhatsApp, por los ultimos 10 digitos
-  const phone = (request.nextUrl.searchParams.get('phone') ?? '').replace(/D/g, '');
-  if (!ID.test(clientId) && !/^d{10,15}$/.test(phone)) return NextResponse.json({ error: 'Cliente no válido' }, { status: 400 });
-  const match: Prisma.InboxConversationWhereInput = ID.test(clientId)
-    ? { OR: [{ contact: { clientId } }, { lead: { clientId } }] }
-    : { contact: { externalId: { endsWith: phone.slice(-10) } }, connection: { channel: 'WHATSAPP' } };
+  const phone = (request.nextUrl.searchParams.get('phone') ?? '').replace(/\D/g, '');
+  if (!ID.test(clientId) && !PHONE.test(phone)) return NextResponse.json({ error: 'Cliente no válido' }, { status: 400 });
+
   let access;
   try {
     access = await inboxAccess('edit');
@@ -30,13 +35,18 @@ export async function GET(request: NextRequest) {
     throw error;
   }
   try {
+    let match: Prisma.InboxConversationWhereInput;
+    if (ID.test(clientId)) {
+      // Ligado al cliente o, si no, el chat de WhatsApp de su telefono
+      const client = await prisma.client.findFirst({ where: { id: clientId, tenantId: access.tenantId }, select: { phone: true } });
+      const digits = (client?.phone ?? '').replace(/\D/g, '');
+      match = { OR: [{ contact: { clientId } }, { lead: { clientId } }, ...(digits.length >= 10 ? [byPhone(digits)] : [])] };
+    } else {
+      match = byPhone(phone);
+    }
     const rows = await prisma.inboxConversation.findMany({
       where: {
-        AND: [
-          conversationScope(access),
-          match,
-          { connection: { status: { not: 'DISCONNECTED' } } },
-        ],
+        AND: [conversationScope(access), match, { connection: { status: { not: 'DISCONNECTED' } } }],
       },
       orderBy: { lastMessageAt: 'desc' },
       take: 5,

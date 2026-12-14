@@ -11,6 +11,8 @@ import { OPEN_STAGES } from './lead-rules';
 import { notifyUsers } from './activity';
 import { tenantHasPlanItem } from './tenant-plan';
 import * as meta from './meta';
+import { getInboxSettings, takeTurn } from './inbox-settings';
+import { awayMessage, isOpen } from './inbox-hours';
 import { CHANNELS, digitsOnly, isChannel, previewOf, windowOpen, type Channel, type InboxCardDTO, type InboxMessageDTO } from './inbox-shared';
 
 // Bandeja omnicanal (WhatsApp Cloud API, Messenger, Instagram).
@@ -86,6 +88,9 @@ export function toCard(c: CardRow, names: Map<string, string>): InboxCardDTO {
     lastDirection: c.lastDirection,
     unread: c.unread,
     connectionActive: c.connection.status !== 'DISCONNECTED',
+    snoozedUntil: c.snoozedUntil?.toISOString() ?? null,
+    snoozedBy: c.snoozedBy,
+    tags: c.tags,
   };
 }
 
@@ -94,11 +99,17 @@ export async function userNames(tenantId: string): Promise<Map<string, string>> 
   return new Map(users.map((u) => [u.id, u.name?.trim() || u.email.split('@')[0]]));
 }
 
-type MessageRow = Prisma.InboxMessageGetPayload<object>;
+/** Lo que se necesita del mensaje citado para dibujarlo */
+export const MESSAGE_INCLUDE = {
+  replyTo: { select: { id: true, direction: true, sender: true, userId: true, type: true, body: true, fileName: true } },
+} satisfies Prisma.InboxMessageInclude;
+type MessageRow = Prisma.InboxMessageGetPayload<object> & { replyTo?: Prisma.InboxMessageGetPayload<{ include: typeof MESSAGE_INCLUDE }>['replyTo'] };
+const dirOf = (d: string): 'IN' | 'OUT' | 'NOTE' => (d === 'OUT' ? 'OUT' : d === 'NOTE' ? 'NOTE' : 'IN');
 export function toMessage(m: MessageRow, names: Map<string, string>): InboxMessageDTO {
+  const q = m.replyTo;
   return {
     id: m.id,
-    direction: m.direction === 'OUT' ? 'OUT' : 'IN',
+    direction: m.direction === 'OUT' ? 'OUT' : m.direction === 'NOTE' ? 'NOTE' : 'IN',
     sender: m.sender,
     senderName: m.userId ? (names.get(m.userId) ?? null) : m.sender === 'AUTO' ? 'Respuesta automática' : null,
     type: m.type,
@@ -107,6 +118,18 @@ export function toMessage(m: MessageRow, names: Map<string, string>): InboxMessa
     status: m.status,
     error: m.error,
     createdAt: m.createdAt.toISOString(),
+    replyTo: q
+      ? {
+          id: q.id,
+          direction: dirOf(q.direction),
+          senderName: q.userId ? (names.get(q.userId) ?? null) : q.sender === 'AUTO' ? 'Respuesta automática' : null,
+          type: q.type,
+          body: q.body ? q.body.slice(0, 300) : null,
+          fileName: q.fileName,
+        }
+      : null,
+    reactionIn: m.reactionIn,
+    reactionOut: m.reactionOut,
   };
 }
 
@@ -184,6 +207,8 @@ interface WaMsg {
   location?: { latitude?: number; longitude?: number; name?: string; address?: string };
   button?: { text?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
+  context?: { id?: string };
+  reaction?: { message_id?: string; emoji?: string };
 }
 interface WaStatus {
   id: string;
@@ -200,7 +225,8 @@ interface PageEvent {
   sender?: { id?: string };
   recipient?: { id?: string };
   timestamp?: number;
-  message?: { mid?: string; text?: string; is_echo?: boolean; is_deleted?: boolean; attachments?: { type?: string; payload?: { url?: string } }[] };
+  message?: { mid?: string; text?: string; is_echo?: boolean; is_deleted?: boolean; attachments?: { type?: string; payload?: { url?: string } }[]; reply_to?: { mid?: string } };
+  reaction?: { mid?: string; action?: string; emoji?: string; reaction?: string };
   delivery?: { mids?: string[]; watermark?: number };
   read?: { watermark?: number };
 }
@@ -225,6 +251,11 @@ export async function handlePayload(payload: MetaPayload): Promise<void> {
         const conn = await connectionFor('WHATSAPP', v.metadata?.phone_number_id);
         if (!conn) continue;
         for (const m of v.messages ?? []) {
+          // Reaccion del cliente: no es un mensaje nuevo, se pega al mensaje reaccionado
+          if (m.type === 'reaction') {
+            if (m.reaction?.message_id) await applyReaction(conn.tenantId, m.reaction.message_id, m.reaction.emoji || null, 'IN');
+            continue;
+          }
           const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null;
           await ingestInbound(conn, { contactId: m.from, name, phone: m.from, ...normalizeWa(m), at: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date() });
         }
@@ -245,13 +276,15 @@ export async function handlePayload(payload: MetaPayload): Promise<void> {
 
 interface Normalized {
   externalId: string;
+  /** externalId del mensaje que cita (si responde a uno) */
+  replyToExt?: string | null;
   type: string;
   body: string | null;
   media: { waId?: string; url?: string; mime?: string; fileName?: string } | null;
 }
 
 function normalizeWa(m: WaMsg): Normalized {
-  const base = { externalId: m.id };
+  const base = { externalId: m.id, replyToExt: m.context?.id ?? null };
   switch (m.type) {
     case 'text':
       return { ...base, type: 'TEXT', body: m.text?.body ?? '', media: null };
@@ -284,6 +317,12 @@ function normalizeWa(m: WaMsg): Normalized {
 
 async function handlePageEvent(conn: Connection, channel: Channel, ev: PageEvent) {
   const own = conn.externalId;
+  if (ev.reaction?.mid) {
+    const mine = ev.sender?.id === own;
+    const emoji = ev.reaction.action === 'unreact' ? null : ev.reaction.emoji || (ev.reaction.reaction === 'love' ? '❤️' : ev.reaction.reaction) || '❤️';
+    await applyReaction(conn.tenantId, ev.reaction.mid, emoji, mine ? 'OUT' : 'IN');
+    return;
+  }
   if (ev.message && !ev.message.is_deleted) {
     const echo = !!ev.message.is_echo || ev.sender?.id === own;
     const contactExt = echo ? ev.recipient?.id : ev.sender?.id;
@@ -292,6 +331,7 @@ async function handlePageEvent(conn: Connection, channel: Channel, ev: PageEvent
     const kind = att?.type === 'image' ? 'IMAGE' : att?.type === 'audio' ? 'AUDIO' : att?.type === 'video' ? 'VIDEO' : att?.type === 'file' ? 'DOCUMENT' : att ? 'UNSUPPORTED' : 'TEXT';
     const n: Normalized = {
       externalId: ev.message.mid,
+      replyToExt: ev.message.reply_to?.mid ?? null,
       type: kind,
       body: ev.message.text ?? (kind === 'UNSUPPORTED' ? 'Mensaje no compatible (revísalo en la app)' : null),
       media: att?.payload?.url && kind !== 'UNSUPPORTED' ? { url: att.payload.url } : null,
@@ -322,6 +362,22 @@ async function handlePageEvent(conn: Connection, channel: Channel, ev: PageEvent
   }
 }
 
+/** Reaccion (del cliente o desde la app de Meta) a un mensaje que ya tenemos. */
+async function applyReaction(tenantId: string, externalId: string, emoji: string | null, side: 'IN' | 'OUT') {
+  const msg = await prisma.inboxMessage.findUnique({ where: { tenantId_externalId: { tenantId, externalId } }, select: { id: true, conversationId: true } });
+  if (!msg) return;
+  const value = emoji ? emoji.slice(0, 16) : null;
+  await prisma.inboxMessage.update({ where: { id: msg.id }, data: side === 'IN' ? { reactionIn: value } : { reactionOut: value } });
+  notify(tenantId, msg.conversationId);
+}
+
+/** id interno del mensaje citado (si lo tenemos). */
+async function replyIdFor(tenantId: string, externalId: string | null | undefined) {
+  if (!externalId) return null;
+  const q = await prisma.inboxMessage.findUnique({ where: { tenantId_externalId: { tenantId, externalId } }, select: { id: true } });
+  return q?.id ?? null;
+}
+
 const STATUS_RANK: Record<string, number> = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3 };
 
 async function applyStatus(tenantId: string, externalId: string, raw: string, err?: { title?: string; message?: string; error_data?: { details?: string } }) {
@@ -349,7 +405,7 @@ interface Inbound extends Normalized {
 const last10 = (v: string | null | undefined) => digitsOnly(v).slice(-10);
 
 /** Prospecto abierto con ese telefono, o uno nuevo (ligado al cliente si ya existe). */
-async function leadFor(conn: Connection, input: { name: string | null; phone: string | null }) {
+async function leadFor(conn: Connection, input: { name: string | null; phone: string | null }, assignedTo: string | null) {
   const channel = conn.channel as Channel;
   const tail = last10(input.phone);
   if (tail.length === 10) {
@@ -374,7 +430,7 @@ async function leadFor(conn: Connection, input: { name: string | null; phone: st
       phone: input.phone ? `+${digitsOnly(input.phone)}` : null,
       source: CHANNELS[channel].leadSource,
       stage: 'NEW',
-      assignedTo: conn.ownerUserId,
+      assignedTo,
       clientId,
     },
     select: { id: true },
@@ -417,10 +473,13 @@ async function ingestInbound(conn: Connection, input: Inbound) {
   const contact = await contactFor(conn, input.contactId, input.name, input.phone);
   let conv = await prisma.inboxConversation.findUnique({ where: { connectionId_contactId: { connectionId: conn.id, contactId: contact.id } } });
   const isNew = !conv;
+  const settings = await getInboxSettings(conn.tenantId);
   if (!conv) {
-    const leadId = await leadFor(conn, input);
+    // Numero personal: es de su dueño. Canal de la agencia: reparto por turnos (si esta activo)
+    const assignee = conn.ownerUserId ?? (settings.autoAssign === 'ROUND_ROBIN' ? await takeTurn(conn.tenantId, settings.assignPool) : null);
+    const leadId = await leadFor(conn, input, assignee);
     conv = await prisma.inboxConversation.create({
-      data: { tenantId: conn.tenantId, connectionId: conn.id, contactId: contact.id, leadId, assignedUserId: conn.ownerUserId },
+      data: { tenantId: conn.tenantId, connectionId: conn.id, contactId: contact.id, leadId, assignedUserId: assignee },
     });
   }
   const freshSession = isNew || !conv.lastInboundAt || input.at.getTime() - conv.lastInboundAt.getTime() > 24 * 3_600_000;
@@ -440,6 +499,7 @@ async function ingestInbound(conn: Connection, input: Inbound) {
       fileSize: file?.size ?? null,
       externalId: input.externalId,
       status: 'RECEIVED',
+      replyToId: await replyIdFor(conn.tenantId, input.replyToExt),
       createdAt: input.at,
     },
   });
@@ -452,6 +512,9 @@ async function ingestInbound(conn: Connection, input: Inbound) {
       lastDirection: 'IN',
       unread: { increment: 1 },
       status: 'OPEN',
+      // Si el cliente escribe, el recordatorio ya no hace falta: el chat vuelve solo
+      snoozedUntil: null,
+      snoozedBy: null,
     },
   });
   if (conv.leadId) await prisma.lead.update({ where: { id: conv.leadId }, data: { lastActivityAt: new Date() } }).catch(() => undefined);
@@ -467,6 +530,19 @@ async function ingestInbound(conn: Connection, input: Inbound) {
       body: previewOf(input.type, input.body, file?.name).slice(0, 120),
       url: `/bandeja?c=${conv.id}`,
     });
+  }
+
+  // Fuera de horario: avisa cuando le contestan (una vez cada 12 h, no en cada mensaje).
+  // Si toca, reemplaza a la bienvenida para no mandarle dos mensajes seguidos.
+  const closed = settings.hoursEnabled && settings.awayText.trim() && !isOpen(settings.hours, settings.timezone, input.at);
+  if (closed && conv.attention === 'HUMAN') {
+    if (!conv.awaySentAt || input.at.getTime() - conv.awaySentAt.getTime() > 12 * 3_600_000) {
+      await prisma.inboxConversation.update({ where: { id: conv.id }, data: { awaySentAt: input.at } });
+      await sendMessage(conv.id, { text: awayMessage(settings.awayText.trim(), settings.hours, settings.timezone, input.at) }, { userId: null, sender: 'AUTO' }).catch((e) =>
+        console.error('Inbox away reply failed', e)
+      );
+    }
+    return;
   }
 
   // Bienvenida automatica: al primer mensaje o cuando vuelve despues de 24 h
@@ -498,6 +574,7 @@ async function ingestEcho(conn: Connection, contactExt: string, n: Normalized, a
       fileSize: file?.size ?? null,
       externalId: n.externalId,
       status: 'SENT',
+      replyToId: await replyIdFor(conn.tenantId, n.replyToExt),
       createdAt: at,
     },
   });
@@ -513,6 +590,8 @@ async function ingestEcho(conn: Connection, contactExt: string, n: Normalized, a
 export interface SendInput {
   text?: string;
   file?: { key: string; name: string; type: string; size: number };
+  /** id interno del mensaje que se responde (de esta misma conversacion) */
+  replyToId?: string;
 }
 
 const kindOf = (mime: string): meta.OutKind =>
@@ -530,6 +609,9 @@ export async function sendMessage(conversationId: string, input: SendInput, by: 
   }
   const text = input.text?.trim() ?? '';
   const type = input.file ? kindOf(input.file.type) : 'TEXT';
+  const quoted = input.replyToId
+    ? await prisma.inboxMessage.findFirst({ where: { id: input.replyToId, conversationId: conv.id, direction: { in: ['IN', 'OUT'] } }, select: { id: true, externalId: true } })
+    : null;
   const row = await prisma.inboxMessage.create({
     data: {
       tenantId: conv.tenantId,
@@ -544,22 +626,24 @@ export async function sendMessage(conversationId: string, input: SendInput, by: 
       fileType: input.file?.type ?? null,
       fileSize: input.file?.size ?? null,
       status: 'PENDING',
+      replyToId: quoted?.id ?? null,
     },
   });
 
   let saved: MessageRow;
   try {
     const link = input.file ? await getFileUrl(input.file.key) : undefined;
-    const out: meta.OutMessage = { kind: type, text, link, fileName: input.file?.name };
+    // WhatsApp muestra la cita nativa; en Facebook/Instagram la cita se ve solo en NIIX
+    const out: meta.OutMessage = { kind: type, text, link, fileName: input.file?.name, replyTo: quoted?.externalId ?? undefined };
     const externalId =
       conn.channel === 'WHATSAPP'
         ? await meta.waSend(conn.externalId, token, conv.contact.externalId, out)
         : await meta.pageSend(conn.channel === 'INSTAGRAM' ? (conn.parentId ?? conn.externalId) : conn.externalId, token, conv.contact.externalId, out);
-    saved = await prisma.inboxMessage.update({ where: { id: row.id }, data: { status: 'SENT', externalId } });
+    saved = await prisma.inboxMessage.update({ where: { id: row.id }, data: { status: 'SENT', externalId }, include: MESSAGE_INCLUDE });
     if (conn.status === 'ERROR') await prisma.channelConnection.update({ where: { id: conn.id }, data: { status: 'ACTIVE', lastError: null } });
   } catch (error) {
     const message = error instanceof meta.MetaError ? error.message : 'No se pudo enviar el mensaje';
-    saved = await prisma.inboxMessage.update({ where: { id: row.id }, data: { status: 'FAILED', error: message.slice(0, 300) } });
+    saved = await prisma.inboxMessage.update({ where: { id: row.id }, data: { status: 'FAILED', error: message.slice(0, 300) }, include: MESSAGE_INCLUDE });
     if (error instanceof meta.MetaError && error.code === 190) {
       await prisma.channelConnection.update({ where: { id: conn.id }, data: { status: 'ERROR', lastError: message } });
     }
@@ -571,7 +655,7 @@ export async function sendMessage(conversationId: string, input: SendInput, by: 
       lastMessageAt: new Date(),
       lastPreview: previewOf(type, text, input.file?.name).slice(0, 200),
       lastDirection: 'OUT',
-      ...(by.sender === 'USER' ? { unread: 0 } : {}),
+      ...(by.sender === 'USER' ? { unread: 0, snoozedUntil: null, snoozedBy: null } : {}),
     },
   });
   // El prospecto que estaba en "Nuevo" pasa a "Contactado" al primer mensaje de una persona
@@ -581,6 +665,26 @@ export async function sendMessage(conversationId: string, input: SendInput, by: 
   notify(conv.tenantId, conv.id);
   const names = by.userId ? new Map([[by.userId, (await prisma.user.findUnique({ where: { id: by.userId }, select: { name: true, email: true } }))?.name ?? '']]) : new Map<string, string>();
   return toMessage(saved, names);
+}
+
+/**
+ * Reaccionar a un mensaje (WhatsApp). Como en WhatsApp: una reaccion por mensaje;
+ * el mismo emoji otra vez la quita. Tambien necesita la ventana de 24 h.
+ */
+export async function reactTo(conversationId: string, messageId: string, emoji: string | null): Promise<{ reactionOut: string | null }> {
+  const conv = await prisma.inboxConversation.findUnique({ where: { id: conversationId }, include: { connection: true, contact: true } });
+  if (!conv) throw new InboxError('Conversación no encontrada', 404);
+  const conn = conv.connection;
+  if (conn.channel !== 'WHATSAPP') throw new InboxError('Las reacciones desde NIIX por ahora solo van por WhatsApp.');
+  const token = tokenOf(conn);
+  if (conn.status === 'DISCONNECTED' || !token) throw new InboxError('Este canal está desconectado.');
+  if (!windowOpen(conv.lastInboundAt)) throw new InboxError('Pasaron más de 24 h desde el último mensaje del cliente: Meta no deja reaccionar.');
+  const msg = await prisma.inboxMessage.findFirst({ where: { id: messageId, conversationId: conv.id, direction: { in: ['IN', 'OUT'] }, externalId: { not: null } }, select: { id: true, externalId: true } });
+  if (!msg?.externalId) throw new InboxError('No se puede reaccionar a ese mensaje.');
+  await meta.waReact(conn.externalId, token, conv.contact.externalId, msg.externalId, emoji ?? '');
+  await prisma.inboxMessage.update({ where: { id: msg.id }, data: { reactionOut: emoji } });
+  notify(conv.tenantId, conv.id);
+  return { reactionOut: emoji };
 }
 
 /** Marca como leida (y avisa a WhatsApp para las palomitas azules). */
