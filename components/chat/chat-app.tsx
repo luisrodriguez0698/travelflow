@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { AlarmClock, ArrowLeft, AlertCircle, Download, Forward, ImagePlus, Mic, Pause, Play, ArrowUpRight, AtSign, Bell, BellOff, BellRing, Check, CheckCheck, CheckCircle2, ChevronDown, Circle, Clock, Copy, Crown, FileText, Hash, Headset, Loader2, Lock, Maximize2, MessageCircle, MonitorUp, Pencil, Pin, PinOff, Trash2, Paperclip, Reply, Search, Send, SmilePlus, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { EntityLink } from '@/components/entity-link';
+import { fixWebmDuration, isWebm, readWebmDuration } from '@/lib/webm-duration';
 import { ImageViewer } from './image-viewer';
 import { HUMAN_TOPIC, SUPPORT_TOPICS } from '@/lib/support-bot';
 import { chatSoundEnabled, setChatSoundEnabled } from '@/lib/chat-sound';
@@ -375,9 +376,8 @@ const fmtDur = (sec: number) => {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 
-// ─── Onda de las notas de voz ───
+// ─── Notas de voz ───
 const WAVE_BARS = 34;
-const waveCache = new Map<string, { peaks: number[]; duration: number }>();
 
 /** Onda de respaldo (si el audio no se puede leer): siempre la misma para el mismo archivo */
 const fakeWave = (seed: string) => {
@@ -395,34 +395,69 @@ type AudioCtor = typeof AudioContext;
 const audioCtor = (): AudioCtor | null =>
   typeof window === 'undefined' ? null : window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext ?? null;
 
-/** Onda real del audio (y su duracion exacta, que Chrome no guarda en las notas grabadas) */
-async function readWave(src: string): Promise<{ peaks: number[]; duration: number } | null> {
-  const Ctx = audioCtor();
-  if (!Ctx) return null;
-  try {
-    const res = await fetch(src);
-    if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
-    const ctx = new Ctx();
-    const audio = await ctx.decodeAudioData(buf);
-    void ctx.close();
-    const data = audio.getChannelData(0);
-    const step = Math.max(1, Math.floor(data.length / WAVE_BARS));
-    const peaks: number[] = [];
-    for (let b = 0; b < WAVE_BARS; b++) {
-      let sum = 0;
-      let n = 0;
-      for (let i = b * step; i < Math.min(data.length, (b + 1) * step); i += 16) {
-        sum += data[i] * data[i];
-        n++;
-      }
-      peaks.push(Math.sqrt(sum / Math.max(1, n)));
+/** Nota lista para sonar: en memoria (arranca al instante y se puede adelantar), con su onda y duracion reales */
+type LoadedVoice = { url: string; peaks: number[] | null; duration: number };
+const voiceCache = new Map<string, Promise<LoadedVoice | null>>();
+
+function peaksOf(audio: AudioBuffer): number[] {
+  const data = audio.getChannelData(0);
+  const step = Math.max(1, Math.floor(data.length / WAVE_BARS));
+  const peaks: number[] = [];
+  for (let b = 0; b < WAVE_BARS; b++) {
+    let sum = 0;
+    let n = 0;
+    for (let i = b * step; i < Math.min(data.length, (b + 1) * step); i += 16) {
+      sum += data[i] * data[i];
+      n++;
     }
-    const max = Math.max(...peaks, 0.0001);
-    return { peaks: peaks.map((p) => 0.12 + 0.88 * Math.min(1, p / max)), duration: audio.duration };
-  } catch {
-    return null;
+    peaks.push(Math.sqrt(sum / Math.max(1, n)));
   }
+  const max = Math.max(...peaks, 0.0001);
+  return peaks.map((p) => 0.12 + 0.88 * Math.min(1, p / max));
+}
+
+/**
+ * Baja la nota una sola vez (se comparte entre burbujas), calcula su onda y
+ * duracion y, si es un WebM de Chrome sin duracion, se la escribe: asi el
+ * navegador puede adelantar/regresar y no corta el final.
+ */
+function loadVoice(src: string): Promise<LoadedVoice | null> {
+  const hit = voiceCache.get(src);
+  if (hit) return hit;
+  const job = (async () => {
+    try {
+      const res = await fetch(src);
+      if (!res.ok) return null;
+      const type = res.headers.get('content-type')?.split(';')[0] || 'audio/webm';
+      let bytes = new Uint8Array(await res.arrayBuffer());
+      let peaks: number[] | null = null;
+      let duration = 0;
+      const Ctx = audioCtor();
+      if (Ctx) {
+        try {
+          const ctx = new Ctx();
+          const audio = await ctx.decodeAudioData(bytes.slice().buffer);
+          void ctx.close().catch(() => undefined);
+          peaks = peaksOf(audio);
+          duration = audio.duration;
+        } catch {
+          /* el navegador no lo decodifica: se toca igual con <audio> */
+        }
+      }
+      if (isWebm(bytes)) {
+        const known = readWebmDuration(bytes);
+        if (known) duration = duration || known;
+        else if (duration > 0) bytes = fixWebmDuration(bytes, duration) ?? bytes;
+      }
+      return { url: URL.createObjectURL(new Blob([bytes], { type: isWebm(bytes) ? 'audio/webm' : type })), peaks, duration };
+    } catch {
+      return null;
+    }
+  })();
+  voiceCache.set(src, job);
+  // Si fallo (sin internet), se puede reintentar despues
+  void job.then((r) => !r && voiceCache.delete(src));
+  return job;
 }
 
 /** Nota de voz / audio como WhatsApp: onda que se va pintando, adelantar tocando la onda y velocidad 1× · 1.5× · 2× */
@@ -430,39 +465,59 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
   const ref = useRef<HTMLAudioElement>(null);
   const boxRef = useRef<HTMLSpanElement>(null);
   const waveRef = useRef<HTMLSpanElement>(null);
-  const fixing = useRef(false);
-  const cached = waveCache.get(src);
+  const wantPlay = useRef(false);
+  const [queued, setQueued] = useState(false);
+  const [loaded, setLoaded] = useState<LoadedVoice | null>(null);
+  // idle: aun no se baja · loading · ready · fallback: se toca directo del servidor
+  const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'fallback'>('idle');
   const [playing, setPlaying] = useState(false);
-  const [dur, setDur] = useState(cached?.duration ?? 0);
+  const [dur, setDur] = useState(0);
   const [t, setT] = useState(0);
   const [rate, setRate] = useState(1);
   const [broken, setBroken] = useState(false);
-  const [wave, setWave] = useState<number[]>(() => cached?.peaks ?? fakeWave(src));
+  const wave = loaded?.peaks ?? fakeWave(src);
 
-  // La onda real se calcula solo cuando la nota se ve en pantalla (una vez por archivo)
+  const ensureLoaded = useCallback(() => {
+    if (phase !== 'idle') return;
+    setPhase('loading');
+    void loadVoice(src).then((v) => {
+      if (v) {
+        setLoaded(v);
+        if (v.duration > 0) setDur(v.duration);
+        setPhase('ready');
+      } else setPhase('fallback');
+    });
+  }, [phase, src]);
+
+  // Se prepara cuando la nota esta por verse (asi al tocar play suena al instante)
   useEffect(() => {
-    if (waveCache.has(src) || !boxRef.current) return;
-    let alive = true;
+    const el = boxRef.current;
+    if (!el || phase !== 'idle') return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        io.disconnect();
-        void readWave(src).then((w) => {
-          if (!w) return;
-          waveCache.set(src, w);
-          if (!alive) return;
-          setWave(w.peaks);
-          if (Number.isFinite(w.duration) && w.duration > 0) setDur((d) => d || w.duration);
-        });
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          ensureLoaded();
+        }
       },
-      { rootMargin: '200px' }
+      { rootMargin: '300px' }
     );
-    io.observe(boxRef.current);
-    return () => {
-      alive = false;
-      io.disconnect();
-    };
-  }, [src]);
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ensureLoaded, phase]);
+
+  // Si tocaron play mientras se preparaba, suena en cuanto esta lista
+  useEffect(() => {
+    if ((phase === 'ready' || phase === 'fallback') && wantPlay.current) {
+      wantPlay.current = false;
+      setQueued(false);
+      const a = ref.current;
+      if (a) {
+        a.playbackRate = rate;
+        void a.play().catch(() => setBroken(true));
+      }
+    }
+  }, [phase, rate]);
 
   // Avance suave mientras suena
   useEffect(() => {
@@ -476,32 +531,24 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
-  // Chrome graba webm sin duracion: si no la tenemos, se adelanta al final para que la calcule
-  const readDuration = () => {
+  const onMeta = () => {
     const a = ref.current;
-    if (!a || fixing.current) return;
-    if (Number.isFinite(a.duration) && a.duration > 0) return setDur(a.duration);
-    if (dur > 0) return;
-    fixing.current = true;
-    a.currentTime = 1e7;
-  };
-  const onTime = () => {
-    const a = ref.current;
-    if (!a) return;
-    if (fixing.current) {
-      fixing.current = false;
-      if (Number.isFinite(a.duration)) setDur(a.duration);
-      a.currentTime = 0;
-      return;
-    }
-    if (!playing) setT(a.currentTime);
+    if (a && Number.isFinite(a.duration) && a.duration > 0 && !dur) setDur(a.duration);
   };
   const toggle = () => {
     const a = ref.current;
+    if (phase === 'idle' || phase === 'loading') {
+      // Aun se prepara: se reproduce en cuanto este lista (un solo toque)
+      wantPlay.current = true;
+      setQueued(true);
+      ensureLoaded();
+      return;
+    }
     if (!a) return;
     if (a.paused) {
       // Solo suena una a la vez
       document.querySelectorAll('audio').forEach((o) => o !== a && o.pause());
+      if (dur > 0 && a.currentTime >= dur - 0.05) a.currentTime = 0;
       a.playbackRate = rate;
       void a.play().catch(() => setBroken(true));
     } else a.pause();
@@ -511,35 +558,49 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
     setRate(next);
     if (ref.current) ref.current.playbackRate = next;
   };
+  const seekTo = (sec: number) => {
+    const a = ref.current;
+    if (!a || !dur) return;
+    const v = Math.min(dur, Math.max(0, sec));
+    a.currentTime = v;
+    setT(v);
+  };
   const seekAt = (clientX: number) => {
     const el = waveRef.current;
-    const a = ref.current;
-    if (!el || !a || !dur) return;
+    if (!el || !dur) return;
     const r = el.getBoundingClientRect();
-    const p = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-    a.currentTime = p * dur;
-    setT(p * dur);
+    seekTo(((clientX - r.left) / r.width) * dur);
   };
   const progress = dur > 0 ? Math.min(1, t / dur) : 0;
   const liveBar = playing ? Math.floor(progress * wave.length) : -1;
+  const audioSrc = phase === 'ready' ? loaded?.url : phase === 'fallback' ? src : undefined;
+  const busy = phase === 'loading' && queued;
 
   return (
     // No abre el menu del mensaje ni activa "deslizar para responder"
     <span ref={boxRef} className="mb-1 flex w-64 max-w-full items-center gap-2.5 py-1 sm:w-72" onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
       <audio
         ref={ref}
-        src={src}
-        preload="metadata"
-        onLoadedMetadata={readDuration}
-        onDurationChange={readDuration}
-        onTimeUpdate={onTime}
-        onPlay={() => setPlaying(true)}
+        src={audioSrc}
+        preload="auto"
+        onLoadedMetadata={onMeta}
+        onDurationChange={onMeta}
+        onTimeUpdate={() => !playing && ref.current && setT(ref.current.currentTime)}
+        onPlay={() => {
+          setPlaying(true);
+          setBroken(false);
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => {
           setPlaying(false);
           setT(0);
+          if (ref.current) ref.current.currentTime = 0;
         }}
-        onError={() => setBroken(true)}
+        onError={() => {
+          // El archivo en memoria fallo: se intenta directo del servidor
+          if (phase === 'ready') setPhase('fallback');
+          else setBroken(true);
+        }}
         className="hidden"
       />
       <button
@@ -552,7 +613,13 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
         )}
       >
         {playing && <span className={cn('absolute inset-0 animate-ping rounded-full opacity-25', light ? 'bg-white' : 'bg-primary')} style={{ animationDuration: '1.6s' }} />}
-        {playing ? <Pause className="relative h-4 w-4 fill-current" /> : <Play className="relative ml-0.5 h-4 w-4 fill-current" />}
+        {busy ? (
+          <Loader2 className="relative h-4 w-4 animate-spin" />
+        ) : playing ? (
+          <Pause className="relative h-4 w-4 fill-current" />
+        ) : (
+          <Play className="relative ml-0.5 h-4 w-4 fill-current" />
+        )}
       </button>
       <span className="min-w-0 flex-1">
         <span
@@ -571,13 +638,10 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
             if (e.buttons) seekAt(e.clientX);
           }}
           onKeyDown={(e) => {
-            const a = ref.current;
-            if (!a || !dur) return;
-            if (e.key === 'ArrowRight') a.currentTime = Math.min(dur, a.currentTime + 5);
-            if (e.key === 'ArrowLeft') a.currentTime = Math.max(0, a.currentTime - 5);
-            setT(a.currentTime);
+            if (e.key === 'ArrowRight') seekTo(t + 5);
+            if (e.key === 'ArrowLeft') seekTo(t - 5);
           }}
-          className="relative flex h-8 cursor-pointer touch-none items-center justify-between outline-none"
+          className={cn('relative flex h-8 touch-none items-center justify-between outline-none', dur > 0 ? 'cursor-pointer' : 'cursor-default')}
         >
           {wave.map((h, i) => {
             const played = (i + 0.5) / wave.length <= progress;
@@ -602,7 +666,7 @@ function VoicePlayer({ src, light, voice }: { src: string; light: boolean; voice
         <span className={cn('mt-0.5 flex items-center justify-between text-[11px]', light ? 'text-white/80' : 'text-muted-foreground')}>
           <span className="flex items-center gap-1 tabular-nums">
             {voice && <Mic className={cn('h-3 w-3', playing ? (light ? 'text-white' : 'text-primary') : '')} aria-label="Nota de voz" />}
-            {broken ? 'No se pudo reproducir' : fmtDur(playing || t > 0 ? t : dur)}
+            {broken ? 'No se pudo reproducir' : dur > 0 || t > 0 ? fmtDur(playing || t > 0 ? t : dur) : '…'}
           </span>
         </span>
       </span>
@@ -1776,8 +1840,15 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
       const type = (mr.mimeType || mime || 'audio/webm').split(';')[0];
       if (!CHAT_FILE_TYPES[type]) return toast.error('Formato de audio no compatible');
       const ext = type === 'audio/mp4' ? 'm4a' : type === 'audio/ogg' ? 'ogg' : 'webm';
-      const file = new File([new Blob(chunks, { type })], `${VOICE_NOTE_NAME}.${ext}`, { type });
-      void attach(file, '', null);
+      void (async () => {
+        let blob = new Blob(chunks, { type });
+        // Chrome no guarda la duracion en el WebM: se escribe aqui para poder adelantar/regresar
+        if (type === 'audio/webm') {
+          const fixed = fixWebmDuration(new Uint8Array(await blob.arrayBuffer()), ms / 1000);
+          if (fixed) blob = new Blob([fixed], { type });
+        }
+        void attach(new File([blob], `${VOICE_NOTE_NAME}.${ext}`, { type }), '', null);
+      })();
     };
     recorderRef.current = mr;
     mr.start(250);
