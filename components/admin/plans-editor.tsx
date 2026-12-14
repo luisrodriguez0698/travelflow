@@ -27,6 +27,7 @@ interface Plan {
   maxUsers: number | null;
   maxStorageMb: number | null;
   maxFileMb: number | null;
+  maxWaMessages: number | null;
   features: string[];
   isActive: boolean;
   isPublic: boolean;
@@ -49,6 +50,7 @@ interface Form {
   maxUsers: string;
   maxStorageGb: string;
   maxFileMb: string;
+  maxWaMessages: string;
   features: string;
   isActive: boolean;
   isPublic: boolean;
@@ -69,6 +71,7 @@ const EMPTY: Form = {
   maxUsers: '5',
   maxStorageGb: '2',
   maxFileMb: '10',
+  maxWaMessages: '100',
   features: '',
   isActive: true,
   isPublic: true,
@@ -89,6 +92,7 @@ const toForm = (p: Plan): Form => ({
   maxUsers: p.maxUsers != null ? String(p.maxUsers) : '',
   maxStorageGb: p.maxStorageMb != null ? String(+(p.maxStorageMb / 1024).toFixed(2)) : '',
   maxFileMb: p.maxFileMb != null ? String(p.maxFileMb) : '',
+  maxWaMessages: p.maxWaMessages != null ? String(p.maxWaMessages) : '',
   features: p.features.join('\n'),
   isActive: p.isActive,
   isPublic: p.isPublic,
@@ -112,6 +116,7 @@ function toPayload(f: Form) {
     maxUsers: intOrNull(f.maxUsers),
     maxStorageMb: f.maxStorageGb.trim() === '' ? null : Math.max(1, Math.round(Number(f.maxStorageGb) * 1024)),
     maxFileMb: intOrNull(f.maxFileMb),
+    maxWaMessages: intOrNull(f.maxWaMessages),
     features: f.features
       .split('\n')
       .map((s) => s.trim())
@@ -239,7 +244,7 @@ export function PlansEditor() {
                 </span>
                 <span className="rounded-full bg-muted px-2 py-0.5">{p._count.subscriptions} agencia(s)</span>
               </div>
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-4">
                 <div className="rounded-lg bg-muted/50 p-2">
                   <dt className="text-muted-foreground">Usuarios</dt>
                   <dd className="font-semibold">{limitText(p.maxUsers)}</dd>
@@ -251,6 +256,10 @@ export function PlansEditor() {
                 <div className="rounded-lg bg-muted/50 p-2">
                   <dt className="text-muted-foreground">Por archivo</dt>
                   <dd className="font-semibold">{limitText(p.maxFileMb, ' MB')}</dd>
+                </div>
+                <div className="rounded-lg bg-muted/50 p-2">
+                  <dt className="text-muted-foreground">WhatsApp/mes</dt>
+                  <dd className="font-semibold">{limitText(p.maxWaMessages)}</dd>
                 </div>
               </dl>
               <div className="mt-3 flex flex-wrap gap-1">
@@ -316,7 +325,7 @@ export function PlansEditor() {
 
             <div className="sm:col-span-2">
               <Label>Límites (vacío = sin límite)</Label>
-              <div className="mt-1.5 grid grid-cols-3 gap-3">
+              <div className="mt-1.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="space-y-1">
                   <span className="text-xs text-muted-foreground">Usuarios</span>
                   <Input type="number" min={1} value={form.maxUsers} onChange={(e) => setForm({ ...form, maxUsers: e.target.value })} />
@@ -328,6 +337,10 @@ export function PlansEditor() {
                 <div className="space-y-1">
                   <span className="text-xs text-muted-foreground">Por archivo (MB)</span>
                   <Input type="number" min={1} value={form.maxFileMb} onChange={(e) => setForm({ ...form, maxFileMb: e.target.value })} />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-xs text-muted-foreground" title="Recordatorios automáticos por WhatsApp. Se reinicia el día 1 y no se acumula.">Avisos WhatsApp / mes</span>
+                  <Input type="number" min={1} value={form.maxWaMessages} onChange={(e) => setForm({ ...form, maxWaMessages: e.target.value })} />
                 </div>
               </div>
             </div>

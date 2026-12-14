@@ -1,0 +1,216 @@
+import crypto from 'crypto';
+
+// Cliente minimo de la Graph API de Meta (WhatsApp Cloud API, Messenger e Instagram).
+// Solo servidor: usa tokens descifrados que nunca salen hacia el navegador.
+
+const GRAPH = 'https://graph.facebook.com';
+export const graphVersion = () => process.env.META_GRAPH_VERSION || 'v23.0';
+
+export class MetaError extends Error {
+  constructor(message: string, readonly code?: number, readonly status?: number) {
+    super(message);
+    this.name = 'MetaError';
+  }
+}
+
+/** Mensaje entendible a partir del error de Meta (sin exponer tokens). */
+function metaMessage(body: unknown, status: number): MetaError {
+  const err = (body as { error?: { message?: string; code?: number; error_user_msg?: string } } | null)?.error;
+  const code = err?.code;
+  if (code === 190) return new MetaError('El token de Meta caducó o es inválido. Vuelve a conectar el canal.', code, status);
+  if (code === 131047 || code === 10) return new MetaError('Pasaron más de 24 h desde el último mensaje del cliente: solo se puede enviar una plantilla aprobada.', code, status);
+  if (code === 132001) return new MetaError('La plantilla no existe o no está aprobada en Meta (revisa el nombre y el idioma).', code, status);
+  if (code === 131026) return new MetaError('Ese número no tiene WhatsApp o no puede recibir el mensaje.', code, status);
+  return new MetaError(err?.error_user_msg || err?.message || `Meta respondió ${status}`, code, status);
+}
+
+async function graph<T>(path: string, token: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const res = await fetch(`${GRAPH}/${graphVersion()}/${path}`, {
+    method: init?.method ?? 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+    body: init?.body ? JSON.stringify(init.body) : undefined,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20_000),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw metaMessage(data, res.status);
+  return data as T;
+}
+
+// ─── Firma del webhook ──────────────────────────────────────────────────────
+
+/**
+ * Valida X-Hub-Signature-256 (HMAC-SHA256 del cuerpo crudo con el App Secret).
+ * META_APP_SECRET acepta varias claves separadas por coma (p. ej. una app para
+ * WhatsApp y otra para Facebook/Instagram): basta con que coincida una.
+ */
+export function validSignature(rawBody: string, header: string | null, appSecret = process.env.META_APP_SECRET): boolean {
+  if (!appSecret || !header?.startsWith('sha256=')) return false;
+  let given: Buffer;
+  try {
+    given = Buffer.from(header.slice(7), 'hex');
+  } catch {
+    return false;
+  }
+  return appSecret
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .some((secret) => {
+      const expected = crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest();
+      return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+    });
+}
+
+// ─── Envio ─────────────────────────────────────────────────────────────────
+
+export type OutKind = 'TEXT' | 'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT';
+
+export interface OutMessage {
+  kind: OutKind;
+  text?: string;
+  /** URL temporal (firmada) desde donde Meta descarga el archivo */
+  link?: string;
+  fileName?: string;
+}
+
+/** WhatsApp: envia texto o archivo. Devuelve el wamid. */
+export async function waSend(phoneNumberId: string, token: string, to: string, msg: OutMessage): Promise<string> {
+  const body: Record<string, unknown> = { messaging_product: 'whatsapp', recipient_type: 'individual', to };
+  if (msg.kind === 'TEXT') {
+    body.type = 'text';
+    body.text = { body: msg.text ?? '', preview_url: true };
+  } else {
+    const type = msg.kind.toLowerCase();
+    const media: Record<string, string> = { link: msg.link ?? '' };
+    if (msg.text && msg.kind !== 'AUDIO') media.caption = msg.text;
+    if (msg.kind === 'DOCUMENT' && msg.fileName) media.filename = msg.fileName;
+    body.type = type;
+    body[type] = media;
+  }
+  const res = await graph<{ messages?: { id: string }[] }>(`${encodeURIComponent(phoneNumberId)}/messages`, token, { method: 'POST', body });
+  const id = res.messages?.[0]?.id;
+  if (!id) throw new MetaError('Meta no confirmó el envío');
+  return id;
+}
+
+/** WhatsApp: plantilla aprobada con variables del cuerpo ({{1}}, {{2}}...). */
+export async function waSendTemplate(phoneNumberId: string, token: string, to: string, name: string, language: string, params: string[]): Promise<string> {
+  const res = await graph<{ messages?: { id: string }[] }>(`${encodeURIComponent(phoneNumberId)}/messages`, token, {
+    method: 'POST',
+    body: {
+      messaging_product: 'whatsapp',
+      to,
+      type: 'template',
+      template: {
+        name,
+        language: { code: language },
+        components: params.length ? [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text: text.slice(0, 900) || '-' })) }] : [],
+      },
+    },
+  });
+  const id = res.messages?.[0]?.id;
+  if (!id) throw new MetaError('Meta no confirmó el envío');
+  return id;
+}
+
+/** WhatsApp: marca como leido el mensaje del cliente (palomitas azules). */
+export async function waMarkRead(phoneNumberId: string, token: string, wamid: string): Promise<void> {
+  await graph(`${encodeURIComponent(phoneNumberId)}/messages`, token, {
+    method: 'POST',
+    body: { messaging_product: 'whatsapp', status: 'read', message_id: wamid },
+  }).catch(() => undefined);
+}
+
+/** Messenger / Instagram: envia por la pagina (Instagram usa la pagina ligada). */
+export async function pageSend(pageId: string, token: string, recipientId: string, msg: OutMessage): Promise<string> {
+  const message =
+    msg.kind === 'TEXT'
+      ? { text: msg.text ?? '' }
+      : {
+          attachment: {
+            type: msg.kind === 'IMAGE' ? 'image' : msg.kind === 'AUDIO' ? 'audio' : msg.kind === 'VIDEO' ? 'video' : 'file',
+            payload: { url: msg.link, is_reusable: false },
+          },
+        };
+  const res = await graph<{ message_id?: string }>(`${encodeURIComponent(pageId)}/messages`, token, {
+    method: 'POST',
+    body: { recipient: { id: recipientId }, messaging_type: 'RESPONSE', message },
+  });
+  if (!res.message_id) throw new MetaError('Meta no confirmó el envío');
+  return res.message_id;
+}
+
+// ─── Archivos recibidos ─────────────────────────────────────────────────────
+
+const MAX_MEDIA = 25 * 1024 * 1024;
+
+/** WhatsApp: descarga un archivo por su media id. */
+export async function waDownloadMedia(mediaId: string, token: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const info = await graph<{ url?: string; mime_type?: string; file_size?: number }>(encodeURIComponent(mediaId), token);
+  if (!info.url || (info.file_size ?? 0) > MAX_MEDIA) return null;
+  return download(info.url, token, info.mime_type);
+}
+
+/** Messenger / Instagram: el archivo viene con una URL temporal del CDN de Meta. */
+export async function downloadUrl(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  // Solo dominios de Meta: evita que un payload falso nos haga descargar de cualquier sitio
+  let host = '';
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return null;
+  }
+  if (!/(^|\.)(fbcdn\.net|fbsbx\.com|facebook\.com|cdninstagram\.com|instagram\.com|whatsapp\.net)$/.test(host)) return null;
+  return download(url);
+}
+
+async function download(url: string, token?: string, mime?: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : undefined, cache: 'no-store', signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) return null;
+  const len = Number(res.headers.get('content-length') ?? 0);
+  if (len > MAX_MEDIA) return null;
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength > MAX_MEDIA) return null;
+  return { bytes, mime: (mime || res.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim() };
+}
+
+// ─── Verificar credenciales al conectar ─────────────────────────────────────
+
+/** Comprueba que el token sirve para ese numero/pagina y trae su nombre para mostrar. */
+export async function describeChannel(channel: string, externalId: string, token: string): Promise<string | null> {
+  if (channel === 'WHATSAPP') {
+    const r = await graph<{ display_phone_number?: string; verified_name?: string }>(`${encodeURIComponent(externalId)}?fields=display_phone_number,verified_name`, token);
+    return [r.display_phone_number, r.verified_name].filter(Boolean).join(' · ') || null;
+  }
+  if (channel === 'INSTAGRAM') {
+    const r = await graph<{ username?: string }>(`${encodeURIComponent(externalId)}?fields=username`, token);
+    return r.username ? `@${r.username}` : null;
+  }
+  const r = await graph<{ name?: string }>(`${encodeURIComponent(externalId)}?fields=name`, token);
+  return r.name ?? null;
+}
+
+/**
+ * Suscribe nuestra app a la cuenta para que Meta mande los mensajes al webhook:
+ * WhatsApp -> la WABA; Facebook / Instagram -> la pagina (Instagram usa la pagina ligada).
+ */
+export async function subscribeApp(channel: string, id: string, token: string): Promise<void> {
+  if (channel === 'WHATSAPP') {
+    await graph(`${encodeURIComponent(id)}/subscribed_apps`, token, { method: 'POST' });
+    return;
+  }
+  const fields = 'messages,message_echoes,message_deliveries,message_reads';
+  await graph(`${encodeURIComponent(id)}/subscribed_apps?subscribed_fields=${fields}`, token, { method: 'POST' });
+}
+
+/** Messenger / Instagram: nombre del perfil de quien escribe (si Meta lo permite). */
+export async function profileName(userId: string, token: string, channel: string): Promise<string | null> {
+  try {
+    const fields = channel === 'INSTAGRAM' ? 'name,username' : 'first_name,last_name';
+    const r = await graph<{ name?: string; username?: string; first_name?: string; last_name?: string }>(`${encodeURIComponent(userId)}?fields=${fields}`, token);
+    return r.name || r.username || [r.first_name, r.last_name].filter(Boolean).join(' ') || null;
+  } catch {
+    return null;
+  }
+}

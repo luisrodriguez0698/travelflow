@@ -84,6 +84,11 @@ export async function getDownloadUrl(cloud_storage_path: string, fileName: strin
   return await getSignedUrl(s3Client, command, { expiresIn: 3600 });
 }
 
+/** Guarda bytes generados en el servidor (p. ej. un archivo que llego por WhatsApp). */
+export async function putFile(key: string, body: Uint8Array, contentType: string): Promise<void> {
+  await s3Client.send(new PutObjectCommand({ Bucket: bucketFor(key), Key: key, Body: body, ContentType: contentType }));
+}
+
 // ── Eliminar archivo ──────────────────────────────────────────────────────────
 /** Copia un archivo dentro del almacenamiento (p. ej. al reenviar un adjunto del chat). */
 export async function copyFile(fromKey: string, toKey: string): Promise<void> {

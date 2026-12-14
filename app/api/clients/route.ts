@@ -183,6 +183,7 @@ export async function POST(request: NextRequest) {
         phone: phone || null,
         email: email || null,
         birthDate: birthDate ? new Date(birthDate) : null,
+        whatsappOptIn: body.whatsappOptIn === true,
         createdBy: sessionUser?.id || null,
       },
     });

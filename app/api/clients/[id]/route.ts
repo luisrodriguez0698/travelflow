@@ -79,6 +79,7 @@ async function updateClient(
         phone: phone || null,
         email: email || null,
         birthDate: birthDate ? new Date(birthDate) : null,
+        ...(typeof body.whatsappOptIn === 'boolean' ? { whatsappOptIn: body.whatsappOptIn } : {}),
       },
     });
 

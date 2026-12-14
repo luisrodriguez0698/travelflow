@@ -441,3 +441,10 @@ button[aria-invalid="true"],
   background: #1e293b;
   box-shadow: 0 2px 10px -1px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
+
+/* Bandeja omnicanal: fondo suave de puntos detras de los mensajes */
+.tf-inbox-canvas {
+  background-color: hsl(var(--muted) / 0.35);
+  background-image: radial-gradient(hsl(var(--foreground) / 0.06) 1px, transparent 1px);
+  background-size: 18px 18px;
+}

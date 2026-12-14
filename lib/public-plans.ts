@@ -13,6 +13,7 @@ export const publicPlanSelect = {
   modules: true,
   maxUsers: true,
   maxStorageMb: true,
+  maxWaMessages: true,
   features: true,
   highlighted: true,
   badge: true,
@@ -29,6 +30,7 @@ export interface PublicPlan {
   modules: string[];
   maxUsers: number | null;
   maxStorageMb: number | null;
+  maxWaMessages: number | null;
   features: string[];
   highlighted: boolean;
   badge: string | null;

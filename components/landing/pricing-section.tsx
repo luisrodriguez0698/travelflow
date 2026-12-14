@@ -21,6 +21,9 @@ function planPoints(p: PublicPlan): string[] {
     p.maxUsers != null ? `Hasta ${p.maxUsers} usuario${p.maxUsers === 1 ? '' : 's'}` : 'Usuarios ilimitados',
     p.maxStorageMb != null ? `${storageText(p.maxStorageMb)} para archivos e imágenes` : 'Espacio ilimitado',
   ];
+  if (p.modules.includes('omnicanal')) {
+    points.push(p.maxWaMessages != null ? `${p.maxWaMessages.toLocaleString('es-MX')} recordatorios de WhatsApp al mes` : 'Recordatorios de WhatsApp ilimitados');
+  }
   const modules = p.modules.filter((m) => !CORE_MODULES.includes(m as ModulePermission));
   return [...points, ...modules.map((m) => planItemLabel(m))];
 }

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { accessState, activeDiscount, asBadgeStyle, basePrice, CORE_MODULES, effectivePrice, MB, PLAN_ITEMS, planModules } from '@/lib/plans';
 import { getPlatformSettings } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
+import { waQuota } from '@/lib/wa-reminders';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,8 @@ export async function GET() {
 
     const sub = tenant.subscription;
     const plan = sub?.plan ?? null;
+    const hasInbox = (planModules(sub) ?? ['omnicanal']).includes('omnicanal');
+    const wa = hasInbox ? await waQuota(user.tenantId) : null;
     return NextResponse.json({
       hasPlan: Boolean(sub),
       planName: plan?.name ?? null,
@@ -59,6 +62,7 @@ export async function GET() {
       maxUsers: sub ? (plan?.maxUsers ?? null) : LEGACY_MAX_USERS,
       storageBytes: tenant.storageBytes,
       maxStorageBytes: plan?.maxStorageMb != null ? plan.maxStorageMb * MB : null,
+      wa,
       payments: tenant.subscriptionPayments,
     });
   } catch (error) {

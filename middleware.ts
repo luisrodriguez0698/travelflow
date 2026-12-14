@@ -44,6 +44,7 @@ const PUBLIC_PATHS = [
   '/verificar-correo', // link del correo de confirmacion
   '/api/ical/', // calendario personal (link secreto de cada persona)
   '/api/billing/webhook', // Stripe avisa de pagos (lo protege su firma)
+  '/api/meta/webhook', // WhatsApp, Messenger e Instagram (lo protege la firma de Meta)
   '/terminos', // textos legales de NIIX
   '/privacidad',
   '/demo', // entra a la agencia de demostracion (solo lectura)

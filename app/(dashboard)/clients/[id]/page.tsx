@@ -48,6 +48,7 @@ export default function EditClientPage() {
     phone: '',
     email: '',
     birthDate: '',
+    whatsappOptIn: false,
   });
 
   useEffect(() => {
@@ -69,6 +70,7 @@ export default function EditClientPage() {
         phone: client.phone || '',
         email: client.email || '',
         birthDate: client.birthDate ? new Date(client.birthDate).toISOString().split('T')[0] : '',
+        whatsappOptIn: !!client.whatsappOptIn,
       });
     } catch (err: any) {
       setError(err?.message || 'Error al cargar cliente');
@@ -200,6 +202,10 @@ export default function EditClientPage() {
             <div className="md:col-span-2">
               <Label htmlFor="phone">Teléfono</Label>
               <PhoneInput id="phone" value={formData.phone} onChange={(v) => setFormData({ ...formData, phone: v })} disabled={saving} />
+              <label className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+                <input type="checkbox" className="h-4 w-4 accent-[#25D366]" checked={formData.whatsappOptIn} onChange={(e) => setFormData({ ...formData, whatsappOptIn: e.target.checked })} disabled={saving} />
+                Acepta recibir avisos por WhatsApp (recordatorios de pago)
+              </label>
             </div>
 
             <div>

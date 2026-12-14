@@ -7,6 +7,8 @@ import { refreshDemoIfStale } from './demo-jobs';
 import { runDigests } from './digest';
 import { runRetention } from './retention';
 import { runChatReminders, runChatRetention } from './chat';
+import { processPendingWebhooks } from './inbox';
+import { runWaPaymentReminders } from './wa-reminders';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -70,6 +72,12 @@ async function tick() {
     console.error('Scheduler: chat retention failed', error);
   }
   try {
+    // WhatsApp: recordatorios de abonos con plantilla (respeta el limite mensual del plan)
+    await runWaPaymentReminders();
+  } catch (error) {
+    console.error('Scheduler: WhatsApp reminders failed', error);
+  }
+  try {
     // Espacio usado por cada agencia (una vez al dia por agencia)
     await recomputeStaleStorage();
   } catch (error) {
@@ -86,4 +94,8 @@ export function startScheduler() {
   setInterval(() => {
     runChatReminders().catch((error) => console.error('Scheduler: chat reminders failed', error));
   }, 60 * 1000).unref?.();
+  // Bandeja omnicanal: eventos de Meta que no se pudieron procesar al llegar
+  setInterval(() => {
+    processPendingWebhooks().catch((error) => console.error('Scheduler: inbox webhooks failed', error));
+  }, 2 * 60 * 1000).unref?.();
 }

@@ -11,6 +11,8 @@ import {
   FolderKanban,
   HandCoins,
   History,
+  Inbox,
+  PlugZap,
   LifeBuoy,
   Hotel,
   Landmark,
@@ -70,6 +72,17 @@ export const menuGroups: MenuGroup[] = [
     description: 'Del primer mensaje a la venta: <b>prospectos</b>, <b>cotizaciones</b>, <b>ventas</b> y <b>clientes</b>.',
     items: [
       { title: 'Prospectos', icon: UserPlus, href: '/leads', module: 'prospectos', hint: 'Quién preguntó por un viaje' },
+      {
+        title: 'Bandeja',
+        icon: Inbox,
+        href: '/bandeja',
+        module: 'prospectos',
+        hint: 'WhatsApp, Facebook e Instagram en un tablero',
+        tabs: [
+          { title: 'Tablero', href: '/bandeja', icon: Inbox, module: 'prospectos' },
+          { title: 'Conexiones', href: '/bandeja/conexiones', icon: PlugZap, module: 'prospectos' },
+        ],
+      },
       {
         title: 'Cotizaciones',
         icon: FileText,

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { motion } from 'framer-motion';
-import { AlertTriangle, ArrowRight, CalendarClock, Check, FileCheck2, FileText, Gift, HardDrive, Lock, Receipt, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarClock, Check, FileCheck2, FileText, Gift, HardDrive, Lock, MessageCircle, Receipt, Users } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { discountText } from '@/lib/offer-math';
@@ -45,6 +45,7 @@ export function PlanSummaryCard() {
   const status = data.status as SubscriptionStatus | null;
   const usersPct = usagePct(data.users, data.maxUsers);
   const storagePct = usagePct(data.storageBytes, data.maxStorageBytes);
+  const waPct = data.wa ? usagePct(data.wa.used, data.wa.limit) : null;
   const countdown = planCountdown(data);
   const daysPct = countdown ? Math.max(0, Math.min(100, (countdown.days / countdown.total) * 100)) : 100;
   const daysTone = !countdown ? 'ok' : countdown.days <= 3 ? 'bad' : countdown.days <= 7 ? 'warn' : 'ok';
@@ -97,7 +98,7 @@ export function PlanSummaryCard() {
         )}
 
         {/* Uso del plan */}
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className={cn('grid gap-3 md:grid-cols-3', data.wa && 'md:grid-cols-2 xl:grid-cols-4')}>
           <Gauge
             icon={Users}
             title="Usuarios"
@@ -142,6 +143,33 @@ export function PlanSummaryCard() {
               </>
             }
           />
+          {data.wa && (
+            <Gauge
+              icon={MessageCircle}
+              title="Avisos WhatsApp"
+              pct={waPct ?? 100}
+              tone={toneFor(waPct)}
+              delay={0.12}
+              center={
+                <>
+                  <span className="text-xl font-bold tabular-nums">{data.wa.used}</span>
+                  <span className="text-[10px] text-muted-foreground">{data.wa.limit != null ? `de ${data.wa.limit}` : 'sin límite'}</span>
+                </>
+              }
+              sub={
+                <>
+                  {data.wa.limit != null && data.wa.used >= data.wa.limit ? (
+                    <span className="font-medium text-red-600">Llegaste al límite del mes</span>
+                  ) : data.wa.limit != null ? (
+                    <>Te quedan <b>{data.wa.limit - data.wa.used}</b> este mes</>
+                  ) : (
+                    'Recordatorios automáticos'
+                  )}
+                  <span className="block text-xs text-muted-foreground">Se reinicia el {fmt(data.wa.resetsAt)} · no se acumula</span>
+                </>
+              }
+            />
+          )}
           <Gauge
             icon={CalendarClock}
             title={countdown?.kind === 'trial' ? 'Tu prueba' : 'Próximo pago'}

@@ -16,6 +16,7 @@ export const planSchema = z.object({
   maxUsers: optionalLimit,
   maxStorageMb: optionalLimit,
   maxFileMb: optionalLimit,
+  maxWaMessages: optionalLimit,
   features: z.array(z.string().trim().min(1).max(120)).max(20),
   isActive: z.boolean(),
   isPublic: z.boolean(),

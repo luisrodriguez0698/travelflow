@@ -26,6 +26,7 @@ export default function NewClientPage() {
     phone: '',
     email: '',
     birthDate: '',
+    whatsappOptIn: false,
   });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -102,6 +103,10 @@ export default function NewClientPage() {
             <div className="md:col-span-2">
               <Label htmlFor="phone">Teléfono</Label>
               <PhoneInput id="phone" value={formData.phone} onChange={(v) => setFormData({ ...formData, phone: v })} disabled={loading} />
+              <label className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+                <input type="checkbox" className="h-4 w-4 accent-[#25D366]" checked={formData.whatsappOptIn} onChange={(e) => setFormData({ ...formData, whatsappOptIn: e.target.checked })} disabled={loading} />
+                Acepta recibir avisos por WhatsApp (recordatorios de pago)
+              </label>
             </div>
 
             <div>

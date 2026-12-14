@@ -43,6 +43,8 @@ model Tenant {
   storageBytes     Float     @default(0)
   storageCheckedAt DateTime?
   termsAcceptedAt  DateTime? // acepto terminos y aviso de privacidad al registrarse
+  // Bandeja omnicanal: recordatorios de pago automaticos por WhatsApp (plantillas aprobadas por Meta)
+  waAutoReminders  Boolean   @default(false)
 
   // Relations
   users       User[]
@@ -83,6 +85,9 @@ model Tenant {
   digestSetting           DigestSetting?
   chatConversations       ChatConversation[]
   chatReminders           ChatReminder[]
+  channelConnections      ChannelConnection[]
+  inboxConversations      InboxConversation[]
+  waTemplates             WaTemplate[]
 
   @@map("tenants")
 }
@@ -164,6 +169,8 @@ model Client {
   bookings Booking[]
   raffleParticipants RaffleParticipant[]
   leads              Lead[]
+  // Acepto recibir avisos por WhatsApp (requisito de Meta para recordatorios automaticos)
+  whatsappOptIn      Boolean @default(false)
 
   @@index([tenantId])
   @@map("clients")
@@ -1225,6 +1232,7 @@ model Lead {
   client     Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
   activities LeadActivity[]
   bookings   Booking[]
+  inboxConversations InboxConversation[]
 
   @@index([tenantId, stage])
   @@index([tenantId, assignedTo])
@@ -1289,6 +1297,142 @@ model FollowUp {
   @@map("follow_ups")
 }
 
+// ========== BANDEJA OMNICANAL (WhatsApp Cloud API, Messenger, Instagram) ==========
+
+// Canal conectado. WhatsApp: el numero de un asesor (ownerUserId). Facebook e
+// Instagram: de la agencia, los conecta el admin y los ve todo el equipo.
+// Al desconectar NO se borra: se guarda el historial y, si se vuelve a conectar
+// el mismo numero o pagina, la fila se reactiva y los chats regresan.
+model ChannelConnection {
+  id           String    @id @default(cuid())
+  tenantId     String
+  channel      String // WHATSAPP, MESSENGER, INSTAGRAM
+  externalId   String // phoneNumberId | pageId | igAccountId (con esto se enruta el webhook)
+  parentId     String? // WhatsApp: WABA id · Instagram: pagina de Facebook ligada
+  displayName  String? // "+52 33 1234 5678" o nombre de la pagina
+  ownerUserId  String? // solo WhatsApp: asesor dueño del numero
+  isDefault    Boolean   @default(false) // numero principal de la agencia (recordatorios sin asesor)
+  accessToken  String    @db.Text // cifrado (lib/encryption.ts); vacio al desconectar
+  status       String    @default("ACTIVE") // ACTIVE, ERROR, DISCONNECTED
+  lastError    String?
+  welcomeText  String?   @db.Text // respuesta automatica al primer mensaje
+  connectedAt  DateTime  @default(now())
+  disconnectedAt DateTime?
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversations InboxConversation[]
+
+  @@unique([tenantId, channel, externalId])
+  @@index([channel, externalId, status])
+  @@map("channel_connections")
+}
+
+// Persona del otro lado (por canal)
+model InboxContact {
+  id         String   @id @default(cuid())
+  tenantId   String
+  channel    String
+  externalId String // wa_id (telefono) / PSID / IGSID
+  name       String?
+  phone      String?
+  clientId   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  conversations InboxConversation[]
+
+  @@unique([tenantId, channel, externalId])
+  @@map("inbox_contacts")
+}
+
+model InboxConversation {
+  id             String    @id @default(cuid())
+  tenantId       String
+  connectionId   String
+  contactId      String
+  leadId         String? // la columna del tablero es la etapa del prospecto
+  assignedUserId String?
+  attention      String    @default("HUMAN") // AI, HUMAN (la IA llega en la fase 2)
+  status         String    @default("OPEN") // OPEN, CLOSED
+  lastMessageAt  DateTime  @default(now())
+  lastInboundAt  DateTime? // ventana de 24 h de Meta para responder libre
+  lastPreview    String?
+  lastDirection  String? // IN, OUT
+  unread         Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  contact    InboxContact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  lead       Lead?             @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  messages   InboxMessage[]
+
+  @@unique([connectionId, contactId])
+  @@index([tenantId, lastMessageAt])
+  @@index([leadId])
+  @@map("inbox_conversations")
+}
+
+model InboxMessage {
+  id             String   @id @default(cuid())
+  tenantId       String
+  conversationId String
+  direction      String // IN, OUT
+  sender         String // CONTACT, USER, AUTO, AI
+  userId         String?
+  type           String // TEXT, IMAGE, AUDIO, VIDEO, DOCUMENT, STICKER, LOCATION, TEMPLATE, UNSUPPORTED
+  body           String?  @db.Text
+  fileKey        String? // copia en el almacenamiento privado (nunca se enlaza directo a Meta)
+  fileName       String?
+  fileType       String?
+  fileSize       Int?
+  externalId     String? // wamid / mid de Meta
+  status         String   @default("PENDING") // PENDING, SENT, DELIVERED, READ, FAILED, RECEIVED
+  error          String?
+  createdAt      DateTime @default(now())
+
+  conversation InboxConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, externalId])
+  @@index([conversationId, createdAt])
+  @@map("inbox_messages")
+}
+
+// Eventos crudos del webhook: se guardan y se responde 200 al instante; luego
+// se procesan. dedupeKey evita procesar dos veces el mismo envio de Meta.
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  dedupeKey   String    @unique
+  payload     Json
+  status      String    @default("PENDING") // PENDING, DONE, FAILED
+  attempts    Int       @default(0)
+  error       String?
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([status, receivedAt])
+  @@map("webhook_events")
+}
+
+// Plantilla aprobada en Meta para cada aviso automatico (p. ej. PAYMENT_DUE)
+model WaTemplate {
+  id        String   @id @default(cuid())
+  tenantId  String
+  key       String // PAYMENT_DUE, PAYMENT_OVERDUE
+  metaName  String // nombre exacto en el administrador de WhatsApp
+  language  String   @default("es_MX")
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key])
+  @@map("wa_templates")
+}
+
 // Novedades ya anunciadas a los usuarios (lib/changelog.ts): evita repetir la
 // notificacion si el servidor se reinicia o alguien borra sus avisos
 model AppRelease {
@@ -1314,6 +1458,7 @@ model Plan {
   maxUsers        Int? // null = sin limite
   maxStorageMb    Int?
   maxFileMb       Int?
+  maxWaMessages   Int? // mensajes automaticos de WhatsApp por mes (no se acumulan; null = sin limite)
   features        String[] // lista para la tarjeta de precios
   isActive        Boolean  @default(true) // se puede elegir al registrarse
   isPublic        Boolean  @default(true) // se muestra en la pagina de NIIX

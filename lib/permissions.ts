@@ -49,6 +49,7 @@ export const ROUTE_TO_MODULE: Record<string, ModulePermission> = {
   '/calendar': 'ventas',
   '/quotations': 'cotizaciones',
   '/leads': 'prospectos',
+  '/bandeja': 'prospectos',
   '/suppliers': 'proveedores',
   '/suppliers/debts': 'proveedores',
   '/banks': 'bancos',
