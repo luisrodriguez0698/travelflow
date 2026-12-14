@@ -46,8 +46,16 @@ export async function GET(request: NextRequest) {
     const filterIds = creatorFilter.filter((v) => v !== 'none');
     const includeNone = creatorFilter.includes('none');
 
+    // Estado calculado: "Con compra" (al menos una venta no cancelada) o "Cotizando" (solo cotizaciones)
+    const BOUGHT = { type: 'SALE', status: { not: 'CANCELLED' } };
+    const status = searchParams.get('status');
     const where = {
       ...access.clientScope,
+      ...(status === 'buyers'
+        ? { bookings: { some: BOUGHT } }
+        : status === 'quoting'
+          ? { bookings: { none: BOUGHT, some: { type: 'QUOTATION' } } }
+          : {}),
       ...(search
         ? {
             OR: [
@@ -113,6 +121,18 @@ export async function GET(request: NextRequest) {
       ]);
     }
 
+    // Estado de cada cliente de la pagina (una sola consulta)
+    const pageIds = clients.map((c) => c.id);
+    const counts = pageIds.length
+      ? await prisma.booking.groupBy({
+          by: ['clientId', 'type'],
+          where: { clientId: { in: pageIds }, OR: [{ type: 'QUOTATION' }, BOUGHT] },
+          _count: { _all: true },
+        })
+      : [];
+    const bought = new Set(counts.filter((g) => g.type === 'SALE').map((g) => g.clientId));
+    const quoted = new Set(counts.filter((g) => g.type === 'QUOTATION').map((g) => g.clientId));
+
     // Fetch creator names
     const creatorIds = [...new Set(clients.map((c) => c.createdBy).filter(Boolean))] as string[];
     const creators = creatorIds.length > 0
@@ -127,6 +147,8 @@ export async function GET(request: NextRequest) {
       data: clients.map((c) => ({
         ...c,
         creatorName: c.createdBy ? creatorMap[c.createdBy] || null : null,
+        // Aun no compra: solo tiene cotizaciones
+        status: bought.has(c.id) ? 'buyer' : quoted.has(c.id) ? 'quoting' : null,
       })),
       pagination: {
         page,

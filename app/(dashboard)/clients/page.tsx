@@ -59,6 +59,18 @@ interface Client {
   curp: string | null;
   birthDate: string | null;
   creatorName?: string | null;
+  /** buyer: ya compro · quoting: solo tiene cotizaciones */
+  status?: 'buyer' | 'quoting' | null;
+}
+
+/** Aun no compra: solo cotizaciones (pasa a cliente al venderle) */
+function QuotingBadge({ status }: { status?: Client['status'] }) {
+  if (status !== 'quoting') return null;
+  return (
+    <span title="Solo tiene cotizaciones. Pasa a cliente cuando le vendas." className="ml-2 inline-flex items-center rounded-full bg-violet-500/12 px-2 py-0.5 align-middle text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+      Cotizando
+    </span>
+  );
 }
 
 const ITEMS_PER_PAGE = 10;
@@ -139,6 +151,8 @@ export default function ClientsPage() {
   const [totalClients, setTotalClients] = useState(0);
   // Filtro "Creado por" (vacio = todos) y orden de la tabla
   const [creatorFilter, setCreatorFilter] = useState<string[]>([]);
+  // Todos · ya compraron · solo cotizando
+  const [statusFilter, setStatusFilter] = useState<'all' | 'buyers' | 'quoting'>('all');
   const [creatorOptions, setCreatorOptions] = useState<CreatorOption[]>([]);
   const [sort, setSort] = useState<{ field: SortField; dir: 'asc' | 'desc' }>({ field: 'createdAt', dir: 'desc' });
 
@@ -167,6 +181,7 @@ export default function ClientsPage() {
         dir: sort.dir,
         ...(search ? { search } : {}),
         ...(creatorFilter.length ? { createdBy: creatorFilter.join(',') } : {}),
+        ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
       });
       const res = await fetch(`/api/clients?${params}`);
       if (res.ok) {
@@ -180,7 +195,7 @@ export default function ClientsPage() {
     } finally {
       setLoading(false);
     }
-  }, [creatorFilter, sort]);
+  }, [creatorFilter, sort, statusFilter]);
 
   // Tiempo real: si otro usuario cambia algo, la lista se actualiza sola
   const live = useLiveList('clients', () => { fetchClients(currentPage, searchTerm); fetchCreators(); });
@@ -457,6 +472,22 @@ export default function ClientsPage() {
           />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Select
+            value={statusFilter}
+            onValueChange={(v) => {
+              setStatusFilter(v as typeof statusFilter);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="h-9 w-auto gap-2">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos</SelectItem>
+              <SelectItem value="buyers">Ya compraron</SelectItem>
+              <SelectItem value="quoting">Cotizando (sin compra)</SelectItem>
+            </SelectContent>
+          </Select>
           <CreatorFilter
             options={creatorOptions}
             value={creatorFilter}
@@ -498,6 +529,7 @@ export default function ClientsPage() {
                   <div className="min-w-0">
                     <p className="font-medium truncate">
                       <EntityLink kind="client" id={client.id} showIcon>{client.fullName}</EntityLink>
+                      <QuotingBadge status={client.status} />
                     </p>
                     <p className="text-sm text-muted-foreground">{client.phone || '-'}</p>
                   </div>
@@ -547,6 +579,7 @@ export default function ClientsPage() {
                   <TableRow key={client.id} className={live.isHighlighted(client.id) ? 'live-highlight' : undefined}>
                     <TableCell className="font-medium">
                       <EntityLink kind="client" id={client.id} showIcon>{client.fullName}</EntityLink>
+                      <QuotingBadge status={client.status} />
                     </TableCell>
                     <TableCell>{client.phone || '-'}</TableCell>
                     <TableCell className="hidden md:table-cell">{client.email || '-'}</TableCell>

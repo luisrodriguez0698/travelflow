@@ -20,6 +20,7 @@ import { LEAD_STAGES, STAGE_ORDER, type LeadStage } from '@/lib/lead-rules';
 import { CHANNEL_KEYS, CHANNELS, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
 import { ChannelIcon, ContactAvatar } from './channel-icon';
 import { ConversationPanel, StagePill } from './conversation-panel';
+import { MobileChatShell } from '@/components/chat/mobile-chat-shell';
 
 interface BoardData {
   cards: InboxCardDTO[];
@@ -83,6 +84,16 @@ export function InboxBoard() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [focus, toggleFocus]);
+  // Celular: el chat abierto va a pantalla completa y se acomoda al teclado (como WhatsApp)
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const update = () => setPhone(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
   // Con la bandeja encima, la pagina de atras no se desplaza
   const covering = view === 'chats' && (focus || !!openId);
   useEffect(() => {
@@ -248,11 +259,9 @@ export function InboxBoard() {
             focus
               ? 'fixed inset-0 z-[45] h-[100dvh] rounded-none border-0 md:animate-in md:fade-in-0 md:zoom-in-95'
               : 'h-[calc(100dvh-11rem)] min-h-[34rem] rounded-2xl',
-            // Celular: el chat abierto ocupa toda la pantalla, como en WhatsApp
-            openId && 'max-md:fixed max-md:inset-0 max-md:z-[45] max-md:h-[100dvh] max-md:min-h-0 max-md:rounded-none max-md:border-0'
           )}
         >
-          <div className={cn('flex w-full shrink-0 flex-col border-r md:w-[21rem]', focus && '2xl:w-[25rem]', openId && 'hidden md:flex')}>
+          <div className={cn('flex w-full shrink-0 flex-col border-r md:w-[21rem]', focus && '2xl:w-[25rem]')}>
             {focus && (
               <div className="flex items-center gap-2 border-b px-3 py-2">
                 <Inbox className="h-4 w-4 text-primary" />
@@ -278,8 +287,13 @@ export function InboxBoard() {
               )}
             </div>
           </div>
-          <div className={cn('min-w-0 flex-1 flex-col', openId ? 'flex' : 'hidden md:flex')}>
-            {openId && data ? (
+          {openId && data && phone && (
+            <MobileChatShell layer="page">
+              <ConversationPanel key={openId} id={openId} me={data.me} canAssign={data.canAssign} team={data.team} onChanged={load} onBack={() => open(null)} />
+            </MobileChatShell>
+          )}
+          <div className="hidden min-w-0 flex-1 flex-col md:flex">
+            {openId && data && !phone ? (
               <ConversationPanel key={openId} id={openId} me={data.me} canAssign={data.canAssign} team={data.team} onChanged={load} onBack={() => open(null)} details />
             ) : (
               <div className="tf-inbox-canvas flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">

@@ -286,7 +286,7 @@ function SendDialog({ kind, docId, clientId, buildPdf, conversationId, onClose }
                 setText(e.target.value);
               }}
               rows={5}
-              className="w-full resize-none rounded-xl border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-primary/40"
+              className="w-full resize-none rounded-xl border bg-background px-3 py-2.5 text-base outline-none transition focus:border-primary/40 sm:text-sm"
             />
             {needsLink && !text.includes(LINK) && !text.includes('{link}') && (
               <p className="-mt-2 text-[11px] text-amber-600">Deja el link en el mensaje (o escribe {'{link}'} donde va).</p>

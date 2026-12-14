@@ -29,7 +29,7 @@ export function InboxDock() {
   return (
     <>
       {/* Ventanas abiertas (escritorio): de derecha a izquierda, junto al chat interno */}
-      <div className="pointer-events-none fixed bottom-4 right-24 z-[55] hidden items-end gap-3 lg:flex">
+      <div className="pointer-events-none fixed bottom-4 right-24 z-[48] hidden items-end gap-3 lg:flex">
         <AnimatePresence initial={false}>
           {open.slice(0, 2).map((item) => (
             <DockWindow key={item.id} item={item} me={me} />
@@ -38,7 +38,7 @@ export function InboxDock() {
       </div>
 
       {/* Burbujas: minimizados (y en celular, todos) */}
-      <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[55] flex flex-col-reverse gap-2 lg:bottom-20 lg:right-6">
+      <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[48] flex flex-col-reverse gap-2 lg:bottom-20 lg:right-6">
         <AnimatePresence initial={false}>
           {items.map((item) => (
             <DockBubble key={item.id} item={item} desktopHidden={!item.minimized && open.slice(0, 2).some((o) => o.id === item.id)} />

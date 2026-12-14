@@ -5,7 +5,15 @@ import { Ban, Check, Clock, Copy, Gift, Link2, Loader2, Plus, RotateCcw, Trash2 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+// En celular salen como hoja desde abajo
+import {
+  ResponsiveDialog as Dialog,
+  ResponsiveDialogContent as DialogContent,
+  ResponsiveDialogDescription as DialogDescription,
+  ResponsiveDialogFooter as DialogFooter,
+  ResponsiveDialogHeader as DialogHeader,
+  ResponsiveDialogTitle as DialogTitle,
+} from '@/components/ui/responsive-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
 import { formatMoney } from '@/lib/plans';
@@ -240,7 +248,7 @@ export function OffersManager() {
                       <span className="font-semibold">{o.label || 'Sin nombre'}</span>
                       <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', OFFER_STATE_COLORS[state])}>{OFFER_STATE_LABELS[state]}</span>
                     </div>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="break-words text-sm text-muted-foreground">
                       {discountText(o)} · {o.plan ? `plan ${o.plan.name}` : 'cualquier plan'}
                       {o.trialDays != null ? ` · ${o.trialDays} días de prueba` : ''}
                       {o.email ? ` · solo ${o.email}` : ''}
@@ -262,7 +270,7 @@ export function OffersManager() {
                       <Clock className="h-3 w-3" /> {timeLeft(ms)}
                     </span>
                   )}
-                  <div className="flex gap-1">
+                  <div className="ml-auto flex gap-1">
                     {state === 'active' && (
                       <Button size="sm" variant="outline" onClick={() => copy(linkFor(o.token))}>
                         <Copy className="mr-1.5 h-3.5 w-3.5" /> Copiar

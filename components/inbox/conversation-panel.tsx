@@ -230,7 +230,11 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
       const res = await fetch(`/api/inbox/conversations/${id}/client`, { method: 'POST' });
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(body?.error ?? 'No se pudo preparar el cliente');
-      if (body.created) toast.success(`${card.contactName} quedó registrado como cliente`);
+      if (body.created) {
+        // Al cotizar aun no es cliente: en Clientes sale como "Cotizando" hasta que compre
+        if (kind === 'quote') toast.success(`Datos de ${card.contactName} listos para cotizar`, { description: 'En Clientes aparece como «Cotizando» hasta que le vendas.' });
+        else toast.success(`${card.contactName} quedó registrado como cliente`);
+      }
       dockConversation({ id, name: card.contactName, channel: card.channel });
       const sp = new URLSearchParams({ client: body.clientId, conversation: id });
       if (body.leadId) sp.set('lead', body.leadId);
@@ -454,7 +458,7 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                 rows={1}
                 maxLength={4000}
                 placeholder={file ? 'Agrega un texto (opcional)' : 'Escribe un mensaje…'}
-                className="block max-h-40 min-h-[44px] w-full resize-none bg-transparent px-3.5 pb-1 pt-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
+                className="block max-h-40 min-h-[44px] w-full resize-none bg-transparent px-3.5 pb-1 pt-3 text-base leading-relaxed outline-none sm:text-sm placeholder:text-muted-foreground"
               />
               <div className="flex items-center gap-1 px-2 pb-2">
                 <input

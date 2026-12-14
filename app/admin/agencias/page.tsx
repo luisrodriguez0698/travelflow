@@ -50,7 +50,48 @@ export default async function AdminTenantsPage({ searchParams }: { searchParams:
         </Suspense>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+      {/* Celular: una tarjeta por agencia (sin deslizar de lado) */}
+      <div className="space-y-2.5 lg:hidden">
+        {rows.length === 0 && <p className="rounded-2xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground">Ninguna agencia coincide con el filtro.</p>}
+        {rows.map((r) => (
+          <Link key={r.id} href={`/admin/agencias/${r.id}`} className="block rounded-2xl border bg-card p-4 shadow-sm transition active:scale-[0.99]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{r.name}</p>
+                <p className="truncate text-xs text-muted-foreground">{r.email}</p>
+              </div>
+              <HealthPill health={r.health} />
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+              <StatusPill status={r.status} blocked={r.blocked} />
+              <span className="rounded-full bg-muted px-2 py-0.5 font-medium">{r.planName ?? 'Todo incluido'}</span>
+              {r.billingMode && (
+                <span className="font-medium tabular-nums text-muted-foreground">
+                  {r.billingMode === 'NONE' ? 'Sin costo' : `${formatMoney(r.price, r.currency)}/${r.interval === 'YEARLY' ? 'año' : 'mes'}`}
+                </span>
+              )}
+            </div>
+            {r.health.reasons[0] && <p className="mt-1.5 line-clamp-2 text-[11px] text-muted-foreground">{r.health.reasons[0]}</p>}
+            <div className="mt-3 grid grid-cols-2 gap-3 border-t pt-3">
+              <UsageBar used={r.users} max={r.maxUsers} label={r.maxUsers != null ? `${r.users} / ${r.maxUsers} usuarios` : `${r.users} usuarios`} />
+              <UsageBar
+                used={r.storageBytes}
+                max={r.maxStorageBytes}
+                label={r.maxStorageBytes != null ? `${formatBytes(r.storageBytes)} / ${formatBytes(r.maxStorageBytes)}` : formatBytes(r.storageBytes)}
+              />
+            </div>
+            <p className="mt-2.5 text-[11px] text-muted-foreground">
+              {r.status === 'TRIAL'
+                ? `Prueba hasta ${fmtDate(r.trialEndsAt)} (${fromNow(r.trialEndsAt)})`
+                : r.currentPeriodEnd
+                  ? `Próximo cobro ${fmtDate(r.currentPeriodEnd)} (${fromNow(r.currentPeriodEnd)})`
+                  : `Con nosotros ${since(r.createdAt)}`}
+            </p>
+          </Link>
+        ))}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-2xl border bg-card shadow-sm lg:block">
         <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>

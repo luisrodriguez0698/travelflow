@@ -51,7 +51,7 @@ export default async function AdminInvoicesPage() {
                       <b className="text-foreground">{formatMoney(p.amount, p.currency)}</b> · {fmtDate(p.paidAt)} · {PAYMENT_METHOD_LABELS[p.method as keyof typeof PAYMENT_METHOD_LABELS] ?? p.method}
                     </p>
                     {f && (
-                      <p className="mt-1 text-xs">
+                      <p className="mt-1 break-words text-xs">
                         <span className="select-all font-mono">{f.rfc}</span> · <span className="select-all">{f.legalName}</span> · {satLabel(TAX_REGIMES, f.taxRegime)} · {satLabel(CFDI_USES, f.cfdiUse)} · CP{' '}
                         <span className="select-all">{f.zipCode}</span> · <span className="select-all">{f.email}</span>
                       </p>

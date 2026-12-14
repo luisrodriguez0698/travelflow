@@ -44,7 +44,32 @@ export default async function AdminLogPage() {
         <h1 className="text-2xl font-bold">Bitácora</h1>
         <p className="text-sm text-muted-foreground">Todo lo que se hizo desde este panel (últimos 200).</p>
       </div>
-      <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
+      {/* Celular: lista compacta (sin deslizar de lado) */}
+      <ul className="divide-y rounded-xl border bg-card shadow-sm md:hidden">
+        {logs.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">Sin movimientos todavía.</li>}
+        {logs.map((l) => {
+          const details = (l.details ?? {}) as Record<string, unknown>;
+          return (
+            <li key={l.id} className="space-y-0.5 px-4 py-3 text-sm">
+              <p className="font-medium">{ACTIONS[l.action] ?? l.action}</p>
+              <p className="break-words">
+                {l.tenantId ? (
+                  <Link href={`/admin/agencias/${l.tenantId}`} className="text-primary hover:underline">
+                    {tenants.get(l.tenantId) ?? 'Agencia eliminada'}
+                  </Link>
+                ) : typeof details.name === 'string' ? (
+                  details.name
+                ) : null}
+              </p>
+              <p className="break-all text-xs text-muted-foreground">
+                {fmtDateTime(l.createdAt)} · {l.actorEmail}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-sm md:block">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>

@@ -234,7 +234,7 @@ function Editor({
           rows={4}
           onChange={(e) => setDraft({ ...draft, text: e.target.value })}
           placeholder="Ej. Hola {nombre}, te comparto los datos para depositar…"
-          className="block w-full resize-none rounded-lg border bg-background px-3 py-2 text-sm outline-none transition placeholder:text-muted-foreground focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20"
+          className="block w-full resize-none rounded-lg border bg-background px-3 py-2 text-base sm:text-sm outline-none transition placeholder:text-muted-foreground focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20"
         />
         {draft.text.includes('{nombre}') && (
           <p className="text-[11px] text-muted-foreground">

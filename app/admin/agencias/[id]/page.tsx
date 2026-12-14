@@ -21,8 +21,8 @@ export const dynamic = 'force-dynamic';
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1.5 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-right font-medium">{children}</span>
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 break-words text-right font-medium">{children}</span>
     </div>
   );
 }
@@ -70,12 +70,12 @@ export default async function AdminTenantPage({ params }: { params: { id: string
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold">{tenant.name}</h1>
+            <h1 className="break-words text-xl font-bold sm:text-2xl">{tenant.name}</h1>
             <StatusPill status={sub?.status ?? null} blocked={state.blocked} />
           </div>
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Mail className="h-3.5 w-3.5" /> {tenant.email}
+            <span className="flex min-w-0 items-center gap-1 break-all">
+              <Mail className="h-3.5 w-3.5 shrink-0" /> {tenant.email}
             </span>
             <span className="flex items-center gap-1">
               <Phone className="h-3.5 w-3.5" /> {tenant.phone || '—'}
@@ -193,7 +193,7 @@ export default async function AdminTenantPage({ params }: { params: { id: string
                 Calculado {tenant.storageCheckedAt ? fromNow(tenant.storageCheckedAt) : 'aún no'} · Máx. por archivo: {plan?.maxFileMb != null ? `${plan.maxFileMb} MB` : 'sin límite'}
               </p>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-3">
               {[
                 ['Ventas', sales],
                 ['Cotizaciones', quotations],
@@ -285,7 +285,7 @@ export default async function AdminTenantPage({ params }: { params: { id: string
           ) : (
             <ul className="-my-2 divide-y">
               {tenant.subscriptionPayments.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2 text-sm">
                   <span className="min-w-0">
                     <span className="block font-medium tabular-nums">{formatMoney(p.amount, p.currency)}</span>
                     <span className="block truncate text-xs text-muted-foreground">
@@ -333,7 +333,7 @@ export default async function AdminTenantPage({ params }: { params: { id: string
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Enviar a</dt>
-              <dd className="select-all">{tenant.fiscalProfile.email}</dd>
+              <dd className="select-all break-all">{tenant.fiscalProfile.email}</dd>
             </div>
           </dl>
         </SectionCard>
@@ -345,8 +345,8 @@ export default async function AdminTenantPage({ params }: { params: { id: string
         ) : (
           <ul className="space-y-1 text-xs">
             {logs.map((l) => (
-              <li key={l.id} className="flex gap-3">
-                <span className="w-36 shrink-0 text-muted-foreground">{fmtDateTime(l.createdAt)}</span>
+              <li key={l.id} className="flex flex-col gap-x-3 border-b pb-1.5 last:border-0 sm:flex-row sm:border-0 sm:pb-0">
+                <span className="shrink-0 text-muted-foreground sm:w-36">{fmtDateTime(l.createdAt)}</span>
                 <span className="font-medium">{l.action}</span>
                 <span className="truncate text-muted-foreground">{l.actorEmail}</span>
               </li>

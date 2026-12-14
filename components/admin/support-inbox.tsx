@@ -131,7 +131,7 @@ export function SupportInbox() {
   const active = items?.find((i) => i.id === activeId);
 
   return (
-    <div className="grid h-[calc(100dvh-11rem)] min-h-[480px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-[320px_1fr] dark:border-slate-800 dark:bg-slate-900">
+    <div className="grid h-[calc(100dvh-9rem)] min-h-[420px] sm:h-[calc(100dvh-11rem)] sm:min-h-[480px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-[320px_1fr] dark:border-slate-800 dark:bg-slate-900">
       {/* Lista */}
       <div className={cn('flex min-h-0 flex-col border-r border-slate-200 dark:border-slate-800', activeId && 'hidden md:flex')}>
         <div className="flex gap-1 border-b border-slate-200 p-2 dark:border-slate-800">
@@ -309,7 +309,7 @@ export function SupportInbox() {
                 rows={2}
                 maxLength={CHAT_MAX_LENGTH}
                 placeholder="Responder como Soporte NIIX…"
-                className="min-h-[44px] flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                className="min-h-[44px] flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-base outline-none sm:text-sm focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900"
               />
               <button type="submit" disabled={sending || !text.trim()} aria-label="Enviar" className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white disabled:opacity-40">
                 {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

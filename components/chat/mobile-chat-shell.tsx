@@ -99,17 +99,21 @@ function useTouchLock(ref: React.RefObject<HTMLDivElement>) {
   }, [ref]);
 }
 
-export function MobileChatShell({ children, className }: { children: React.ReactNode; className?: string }) {
+/**
+ * layer "page": encima de la pagina y la barra inferior (z-40) pero debajo de menus
+ * y ventanas (z-50), para que el menu de etapa o un dialogo se vean encima.
+ */
+export function MobileChatShell({ children, className, layer = 'top' }: { children: React.ReactNode; className?: string; layer?: 'top' | 'page' }) {
   const box = useVisibleBox(true);
   const ref = useRef<HTMLDivElement>(null);
   useTouchLock(ref);
   return (
     <>
     {/* Fondo: lo que se alcanza a ver detras de la barra del teclado es el chat, no la pagina */}
-    <div aria-hidden className="fixed inset-0 z-[79] bg-card" />
+    <div aria-hidden className={cn('fixed inset-0 bg-card', layer === 'page' ? 'z-[46]' : 'z-[79]')} />
     <div
       ref={ref}
-      className={cn('fixed inset-x-0 z-[80] flex flex-col overflow-hidden overscroll-none bg-card', className)}
+      className={cn('fixed inset-x-0 flex flex-col overflow-hidden overscroll-none bg-card', layer === 'page' ? 'z-[47]' : 'z-[80]', className)}
       style={{
         top: box?.top ?? 0,
         height: box ? box.height : '100dvh',
