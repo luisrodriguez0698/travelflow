@@ -32,6 +32,8 @@ export async function POST(request: NextRequest) {
   const raw = await request.text();
   if (raw.length > 1_000_000) return new NextResponse('Too large', { status: 413 });
   if (!validSignature(raw, request.headers.get('x-hub-signature-256'))) {
+    // Si esto sale en los logs con avisos reales de Meta, META_APP_SECRET no es la clave de esta app
+    console.warn(`Meta webhook: firma invalida (${request.headers.get('x-hub-signature-256') ? 'firma no coincide' : 'sin firma'}, ${raw.length} bytes)`);
     return new NextResponse('Invalid signature', { status: 401 });
   }
   let id: string | null = null;

@@ -13,6 +13,7 @@ import { usePathname } from 'next/navigation';
 const IGNORE = [
   /^\/api\/chat\//,
   /^\/api\/chat$/,
+  /^\/api\/inbox\//, // la Bandeja muestra su propio "enviando" en cada boton
   /^\/api\/cobrowse/,
   /^\/api\/realtime/,
   /^\/api\/help-events/,
