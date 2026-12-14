@@ -97,6 +97,10 @@ export interface InboxCardDTO {
   snoozedBy: string | null;
   /** Usuarios que fijaron el chat arriba de su lista */
   pinnedBy: string[];
+  /** Dueño del WhatsApp (null = Facebook/Instagram de la agencia) */
+  ownerUserId: string | null;
+  /** A quien le compartio el dueño este chat */
+  sharedWith: string[];
   /** ids de etiquetas (InboxTagDTO) */
   tags: string[];
 }
@@ -141,6 +145,16 @@ export interface InboxMessageDTO {
 /** Emojis rapidos para reaccionar */
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '✈️'] as const;
 
+/** Quien ve los chats del WhatsApp de un asesor (lo decide el dueño del numero) */
+export const VISIBILITIES = ['PRIVATE', 'SUPERVISORS', 'TEAM'] as const;
+export type Visibility = (typeof VISIBILITIES)[number];
+export const VISIBILITY_INFO: Record<Visibility, { label: string; hint: string }> = {
+  PRIVATE: { label: 'Solo yo', hint: 'Nadie más ve tus chats, ni los administradores. Puedes compartir un chat suelto cuando quieras.' },
+  SUPERVISORS: { label: 'Yo y supervisores', hint: 'Quien supervisa prospectos también los ve, para que no se pierdan si faltas.' },
+  TEAM: { label: 'Todo el equipo', hint: 'Cualquiera de la agencia con acceso a la Bandeja puede verlos y ayudarte a contestar.' },
+};
+export const isVisibility = (v: unknown): v is Visibility => typeof v === 'string' && (VISIBILITIES as readonly string[]).includes(v);
+
 export interface ConnectionDTO {
   id: string;
   channel: Channel;
@@ -157,6 +171,7 @@ export interface ConnectionDTO {
   disconnectedAt: string | null;
   conversations: number;
   mine: boolean;
+  visibility: Visibility;
 }
 
 // ─── Avisos automaticos por plantilla ───

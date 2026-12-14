@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { AlertTriangle, ArrowLeft, BellRing, Copy, Loader2, PlugZap, Star, Unplug } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BellRing, Copy, Eye, Loader2, Lock, PlugZap, Star, Unplug, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -24,7 +24,7 @@ import {
 import { MiniBar, toneFor, usagePct } from '@/components/billing/plan-usage';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { CHANNELS, WA_TEMPLATE_KEY_LIST, WA_TEMPLATE_KEYS, type Channel, type ConnectionDTO, type WaTemplateKey } from '@/lib/inbox-shared';
+import { CHANNELS, VISIBILITIES, VISIBILITY_INFO, WA_TEMPLATE_KEY_LIST, WA_TEMPLATE_KEYS, type Channel, type ConnectionDTO, type Visibility, type WaTemplateKey } from '@/lib/inbox-shared';
 import { ChannelBadge } from './conversation-panel';
 import { ChannelIcon } from './channel-icon';
 import { HoursSettings } from './hours-settings';
@@ -195,6 +195,69 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
+const VIS_ICON: Record<Visibility, typeof Lock> = { PRIVATE: Lock, SUPERVISORS: Eye, TEAM: Users };
+
+/** ¿Quien ve los chats de este WhatsApp? Lo decide solo el dueño; los demas lo ven como informacion. */
+function VisibilityPicker({ c, onChanged }: { c: ConnectionDTO; onChanged: () => void }) {
+  const [value, setValue] = useState<Visibility>(c.visibility);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setValue(c.visibility), [c.visibility]);
+
+  if (!c.mine) {
+    const Icon = VIS_ICON[c.visibility];
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Icon className="h-3.5 w-3.5" /> Sus chats: <b className="font-medium text-foreground">{VISIBILITY_INFO[c.visibility].label}</b> · lo decide {c.ownerName ?? 'el dueño'}
+      </p>
+    );
+  }
+
+  const pick = async (v: Visibility) => {
+    if (v === value || busy) return;
+    const prev = value;
+    setValue(v); // al instante
+    setBusy(true);
+    const res = await fetch(`/api/inbox/connections/${c.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visibility: v }) });
+    setBusy(false);
+    if (!res.ok) {
+      setValue(prev);
+      return toast.error((await res.json().catch(() => null))?.error ?? 'No se pudo guardar');
+    }
+    toast.success(`Tus chats: ${VISIBILITY_INFO[v].label.toLowerCase()}`);
+    onChanged();
+  };
+
+  return (
+    <div className="space-y-1.5 pb-1">
+      <Label className="text-xs">¿Quién ve tus chats?</Label>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {VISIBILITIES.map((v) => {
+          const Icon = VIS_ICON[v];
+          const on = v === value;
+          return (
+            <button
+              key={v}
+              type="button"
+              onClick={() => pick(v)}
+              aria-pressed={on}
+              className={cn(
+                'rounded-xl border p-2.5 text-left transition',
+                on ? 'border-emerald-400 bg-emerald-50 ring-1 ring-emerald-400 dark:bg-emerald-500/10' : 'hover:bg-muted/50'
+              )}
+            >
+              <span className="flex items-center gap-1.5 text-sm font-medium">
+                <Icon className="h-3.5 w-3.5" /> {VISIBILITY_INFO[v].label}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{VISIBILITY_INFO[v].hint}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-muted-foreground">Esto es solo tuyo: nadie más, ni quien administra, puede cambiarlo. Los chats que te asignen o que compartas siempre los ven ellos.</p>
+    </div>
+  );
+}
+
 function ConnectionRow({ c, canDefault, onChanged, onReconnect }: { c: ConnectionDTO; canDefault: boolean; onChanged: () => void; onReconnect?: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const [welcome, setWelcome] = useState(c.welcomeText ?? '');
@@ -253,6 +316,7 @@ function ConnectionRow({ c, canDefault, onChanged, onReconnect }: { c: Connectio
         </div>
       ) : (
         <div className="mt-3 space-y-2">
+          {c.channel === 'WHATSAPP' && c.ownerUserId && <VisibilityPicker c={c} onChanged={onChanged} />}
           <Label className="text-xs">Bienvenida automática (al primer mensaje y cuando vuelve después de 24 h)</Label>
           <Textarea value={welcome} onChange={(e) => setWelcome(e.target.value)} maxLength={1000} rows={2} placeholder="¡Hola! 👋 Gracias por escribir a Viajes … En un momento te atiende un asesor." />
           <div className="flex flex-wrap gap-2">

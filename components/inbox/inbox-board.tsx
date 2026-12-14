@@ -18,7 +18,7 @@ import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { LEAD_STAGES, STAGE_ORDER, type LeadStage } from '@/lib/lead-rules';
-import { MAX_PINS, CHANNEL_KEYS, CHANNELS, type MessageHit, isReminder, isSnoozed, waitingLabel, waitingMinutes, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
+import { MAX_PINS, CHANNEL_KEYS, CHANNELS, isChannel, type MessageHit, isReminder, isSnoozed, waitingLabel, waitingMinutes, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
 import { ChannelIcon, ContactAvatar } from './channel-icon';
 import { ConversationPanel, StagePill } from './conversation-panel';
 import { TAG_STYLE, TagChips, useInboxTags } from './tags';
@@ -41,6 +41,8 @@ type Tab = 'all' | 'unread' | 'mine' | 'snoozed';
 
 const VIEW_KEY = 'tf-inbox-view';
 const FOCUS_KEY = 'tf-inbox-focus';
+/** Filtros que se recuerdan (p. ej. un supervisor que prefiere ver solo "Míos") */
+const FILTERS_KEY = 'tf-inbox-filters';
 const CLIENT_COLUMN = { label: 'Clientes', hint: 'Clientes que respondieron un aviso (sin prospecto). Muévelos a una etapa si quieren un nuevo viaje.', dot: 'bg-teal-500' };
 
 const shortTime = (iso: string) => {
@@ -104,11 +106,31 @@ export function InboxBoard() {
   const [dragOver, setDragOver] = useState<string | null>(null);
   const reqId = useRef(0);
 
+  // Se espera a recuperar los filtros guardados antes de pedir la lista (una sola consulta)
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
     const saved = localStorage.getItem(VIEW_KEY);
     if (saved === 'board' || saved === 'chats' || saved === 'metrics') setView(saved);
     if (localStorage.getItem(FOCUS_KEY) === '1') setFocus(true);
+    try {
+      const f = JSON.parse(localStorage.getItem(FILTERS_KEY) ?? '{}') as Record<string, unknown>;
+      if (f.tab === 'all' || f.tab === 'unread' || f.tab === 'mine') setTab(f.tab);
+      if (f.channel === 'ALL' || isChannel(f.channel)) setChannel(f.channel as Channel | 'ALL');
+      if (typeof f.assigned === 'string' && /^(ALL|none|ai|[\w-]{5,40})$/.test(f.assigned)) setAssigned(f.assigned);
+      if (typeof f.tagFilter === 'string' && /^(ALL|[\w-]{5,40})$/.test(f.tagFilter)) setTagFilter(f.tagFilter);
+    } catch {
+      /* filtros guardados invalidos: los de siempre */
+    }
+    setRestored(true);
   }, []);
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      localStorage.setItem(FILTERS_KEY, JSON.stringify({ tab: tab === 'snoozed' ? 'all' : tab, channel, assigned, tagFilter }));
+    } catch {
+      /* modo privado */
+    }
+  }, [restored, tab, channel, assigned, tagFilter]);
   const toggleFocus = useCallback((v: boolean) => {
     setFocus(v);
     localStorage.setItem(FOCUS_KEY, v ? '1' : '0');
@@ -176,9 +198,10 @@ export function InboxBoard() {
   }, [channel, tab, history, assigned, tagFilter, q, archivedView, view]);
 
   useEffect(() => {
+    if (!restored) return;
     const t = setTimeout(load, q ? 250 : 0);
     return () => clearTimeout(t);
-  }, [load, q]);
+  }, [load, q, restored]);
 
   // Tiempo real: cualquier cambio en una conversacion recarga la lista (agrupado)
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);

@@ -7,7 +7,7 @@ import { ALL_MODULES, can, isProtectedRole, resolvePermissionList } from './perm
 export const NOTE_DIRECTION = 'NOTE';
 export const MAX_NOTE = 2000;
 
-type ConvForMentions = { tenantId: string; assignedUserId: string | null; connection: { ownerUserId: string | null } };
+type ConvForMentions = { tenantId: string; assignedUserId: string | null; sharedWith: string[]; connection: { ownerUserId: string | null; visibility: string } };
 
 /** Permisos efectivos de un usuario (misma regla que la sesion). */
 function permissionsOf(u: { role: string; roleRef: { permissions: unknown; name: string; isDefault: boolean } | null }): string[] {
@@ -35,7 +35,10 @@ export async function mentionableUsers(conv: ConvForMentions): Promise<{ id: str
       if (!all && !can(perms, 'prospectos', 'view')) return false;
       const owner = conv.connection.ownerUserId;
       if (!owner) return true;
-      return u.id === owner || u.id === conv.assignedUserId || all || can(perms, 'prospectos', 'assign');
+      // Solo quien puede ver el chat (misma regla que conversationScope)
+      if (u.id === owner || u.id === conv.assignedUserId || conv.sharedWith.includes(u.id)) return true;
+      if (conv.connection.visibility === 'TEAM') return true;
+      return conv.connection.visibility === 'SUPERVISORS' && (all || can(perms, 'prospectos', 'assign'));
     })
     .map((u) => ({ id: u.id, name: u.name?.trim() || u.email.split('@')[0] }));
 }

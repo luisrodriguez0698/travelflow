@@ -1321,6 +1321,9 @@ model ChannelConnection {
   parentId     String? // WhatsApp: WABA id · Instagram: pagina de Facebook ligada
   displayName  String? // "+52 33 1234 5678" o nombre de la pagina
   ownerUserId  String? // solo WhatsApp: asesor dueño del numero
+  // WhatsApp de un asesor: quien mas ve sus chats. Lo decide SOLO el dueño (ni un admin lo cambia).
+  // PRIVATE = solo el (y a quien le comparta un chat) · SUPERVISORS = y quien supervisa · TEAM = todo el equipo
+  visibility   String    @default("SUPERVISORS")
   isDefault    Boolean   @default(false) // numero principal de la agencia (recordatorios sin asesor)
   accessToken  String    @db.Text // cifrado (lib/encryption.ts); vacio al desconectar
   twoStepPin   String? // WhatsApp: PIN de verificacion en dos pasos (cifrado), si NIIX registro el numero
@@ -1378,6 +1381,7 @@ model InboxConversation {
   snoozedBy      String?
   tags           String[]  @default([]) // ids de InboxTag
   pinnedBy       String[]  @default([]) // usuarios que lo fijaron arriba (cada quien los suyos)
+  sharedWith     String[]  @default([]) // el dueño del WhatsApp le compartio este chat a estos usuarios
   awaySentAt     DateTime? // ultima respuesta automatica "fuera de horario" (no se repite en cada mensaje)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt

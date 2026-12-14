@@ -6,7 +6,7 @@ import { metaAppId } from '@/lib/meta';
 import { canManageShared, userNames } from '@/lib/inbox';
 import { saveConnection } from '@/lib/inbox-connect';
 import { inboxAccess, inboxErrorResponse } from '@/lib/inbox-api';
-import { CHANNEL_KEYS, type Channel, type ConnectionDTO } from '@/lib/inbox-shared';
+import { CHANNEL_KEYS, isVisibility, type Channel, type ConnectionDTO } from '@/lib/inbox-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,6 +60,7 @@ export async function GET() {
       disconnectedAt: c.disconnectedAt?.toISOString() ?? null,
       conversations: c._count.conversations,
       mine: c.ownerUserId === access.userId,
+      visibility: isVisibility(c.visibility) ? c.visibility : 'SUPERVISORS',
     }));
     return NextResponse.json({
       connections,

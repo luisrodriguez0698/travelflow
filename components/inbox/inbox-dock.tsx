@@ -7,7 +7,7 @@ import { useSession } from 'next-auth/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { formatDistanceToNowStrict, format, isToday } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { ArrowLeft, Inbox, Maximize2, Minus, Search, X } from 'lucide-react';
+import { ArrowLeft, Inbox, Maximize2, Minus, Pin, Search, X } from 'lucide-react';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
@@ -25,6 +25,8 @@ interface ListData {
   team: { id: string; name: string }[];
   archived: number;
 }
+
+const EDGE_KEY = 'tf-inbox-bubble-docked';
 
 const shortTime = (iso: string) => {
   const d = new Date(iso);
@@ -49,6 +51,25 @@ export function InboxDock() {
   const unread = badges['/bandeja'] ?? 0;
   // Sin permiso de Prospectos o la agencia no tiene la Bandeja: sin burbuja
   const allowed = useInboxAllowed();
+  // Burbuja minimizada a la orilla (como la del chat interno); se recuerda en este navegador
+  const [docked, setDocked] = useState(false);
+  useEffect(() => {
+    try {
+      setDocked(localStorage.getItem(EDGE_KEY) === '1');
+    } catch {
+      /* sin almacenamiento: burbuja normal */
+    }
+  }, []);
+  const toggleDocked = () => {
+    const next = !docked;
+    setDocked(next);
+    if (next) setDockOpen(false);
+    try {
+      localStorage.setItem(EDGE_KEY, next ? '1' : '0');
+    } catch {
+      /* solo dura esta visita */
+    }
+  };
 
   // Te mencionaron en una nota interna: aviso con acceso directo al chat
   useRealtimeEvent<{ conversationId: string; channel?: string; contact: string; by: string; text: string }>('inbox:mention', (d) => {
@@ -120,8 +141,29 @@ export function InboxDock() {
         )}
       </AnimatePresence>
 
+      {/* Minimizada: pestañita verde en la orilla derecha (arriba de la del chat interno) que no tapa la pantalla */}
+      {docked && !dock.open && (
+        <button
+          type="button"
+          onClick={() => setDockOpen(true)}
+          aria-label={unread ? `Abrir Bandeja (${unread} sin leer)` : 'Abrir Bandeja'}
+          title="Abrir Bandeja"
+          className="group fixed bottom-40 right-0 z-[48] hidden h-12 w-3 items-center justify-center overflow-hidden rounded-l-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white opacity-70 shadow-lg shadow-emerald-600/30 transition-all duration-200 hover:w-10 hover:opacity-100 focus-visible:w-10 focus-visible:opacity-100 lg:flex"
+        >
+          <Inbox className="h-5 w-5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+          {unread > 0 && <span className="absolute left-0.5 top-1 h-2 w-2 rounded-full bg-rose-500 ring-1 ring-white" />}
+        </button>
+      )}
+
       {/* Burbuja verde (encima de la del chat interno). En el celular solo si hay chats abiertos y lleva a la Bandeja */}
-      <div className={cn('fixed right-4 z-[48] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-20', !dock.items.length && 'hidden lg:block')}>
+      <div
+        className={cn(
+          'group fixed right-4 z-[48] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-20',
+          !dock.items.length && 'hidden lg:block',
+          // Minimizada a la orilla: en escritorio no se ve la burbuja (salvo con la ventana abierta, para cerrarla)
+          docked && !dock.open && 'lg:hidden'
+        )}
+      >
         <motion.button
           type="button"
           onClick={() => {
@@ -142,6 +184,16 @@ export function InboxDock() {
             </span>
           )}
         </motion.button>
+        {/* Minimizar a la orilla / volver a fijar la burbuja */}
+        <button
+          type="button"
+          onClick={toggleDocked}
+          aria-label={docked ? 'Mostrar siempre la burbuja de la Bandeja' : 'Minimizar la burbuja de la Bandeja a la orilla'}
+          title={docked ? 'Mostrar siempre la burbuja' : 'Minimizar a la orilla'}
+          className="absolute -left-2 -top-2 hidden h-5 w-5 items-center justify-center rounded-full border bg-card text-muted-foreground opacity-0 shadow transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 lg:flex"
+        >
+          {docked ? <Pin className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+        </button>
       </div>
     </>
   );

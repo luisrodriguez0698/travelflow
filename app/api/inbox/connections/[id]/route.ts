@@ -4,12 +4,15 @@ import { prisma } from '@/lib/prisma';
 import { canManageShared, InboxError } from '@/lib/inbox';
 import { inboxAccess, inboxErrorResponse } from '@/lib/inbox-api';
 import type { Access } from '@/lib/access';
+import { VISIBILITIES } from '@/lib/inbox-shared';
+import { publishToTenant } from '@/lib/realtime';
 
 export const dynamic = 'force-dynamic';
 
 const patchSchema = z.object({
   welcomeText: z.string().trim().max(1000).nullable().optional(),
   isDefault: z.literal(true).optional(),
+  visibility: z.enum(VISIBILITIES).optional(),
 });
 
 /** Su propio WhatsApp lo maneja cada quien; lo de la agencia, quien administra. */
@@ -33,6 +36,12 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         prisma.channelConnection.updateMany({ where: { tenantId: access.tenantId, channel: 'WHATSAPP' }, data: { isDefault: false } }),
         prisma.channelConnection.update({ where: { id: conn.id }, data: { isDefault: true } }),
       ]);
+    }
+    // Quien ve los chats de este WhatsApp: decision solo del dueño (un admin no la cambia)
+    if (input.visibility) {
+      if (conn.ownerUserId !== access.userId) throw new InboxError('Solo el dueño del número decide quién ve sus chats.', 403);
+      await prisma.channelConnection.update({ where: { id: conn.id }, data: { visibility: input.visibility } });
+      publishToTenant(access.tenantId, 'inbox:update', {});
     }
     if (input.welcomeText !== undefined) {
       await prisma.channelConnection.update({ where: { id: conn.id }, data: { welcomeText: input.welcomeText || null } });

@@ -47,20 +47,24 @@ export const forgetInboxEnabled = (tenantId?: string) => (tenantId ? enabledCach
 export const tokenOf = (c: { accessToken: string }) => (c.accessToken ? decrypt(c.accessToken) : '');
 
 // ─── Quien ve que ──────────────────────────────────────────────────────────
-// Facebook e Instagram (sin dueño): todo el equipo. WhatsApp de un asesor: el
-// asesor y quien supervisa prospectos (prospectos:assign), para no perder chats
-// si alguien sale de la agencia.
+// Facebook e Instagram (sin dueño): todo el equipo. WhatsApp de un asesor: lo
+// decide EL (ChannelConnection.visibility), sea o no admin quien lo quiera ver:
+// solo el · el y quien supervisa · todo el equipo. Ademas cada quien ve los
+// chats que le asignaron o que el dueño le compartio.
 
 export const canSupervise = (access: Access) => access.can('prospectos', 'assign');
 export const canManageShared = (access: Access) => access.can('configuracion', 'edit');
 
 export function conversationScope(access: Access): Prisma.InboxConversationWhereInput {
-  if (canSupervise(access)) return { tenantId: access.tenantId };
-  // Ve: canales de la agencia (Facebook/Instagram), su propio WhatsApp y los chats que le asignaron
-  return {
-    tenantId: access.tenantId,
-    OR: [{ connection: { OR: [{ ownerUserId: null }, { ownerUserId: access.userId }] } }, { assignedUserId: access.userId }],
-  };
+  const visible: Prisma.InboxConversationWhereInput[] = [
+    { connection: { ownerUserId: null } },
+    { connection: { ownerUserId: access.userId } },
+    { assignedUserId: access.userId },
+    { sharedWith: { has: access.userId } },
+    { connection: { visibility: 'TEAM' } },
+  ];
+  if (canSupervise(access)) visible.push({ connection: { visibility: 'SUPERVISORS' } });
+  return { tenantId: access.tenantId, OR: visible };
 }
 
 export async function loadConversation(id: string, access: Access) {
@@ -98,6 +102,8 @@ export function toCard(c: CardRow, names: Map<string, string>): InboxCardDTO {
     attention: c.attention,
     status: c.status,
     pinnedBy: c.pinnedBy,
+    ownerUserId: c.connection.ownerUserId,
+    sharedWith: c.sharedWith,
     lastMessageAt: c.lastMessageAt.toISOString(),
     lastInboundAt: c.lastInboundAt?.toISOString() ?? null,
     lastPreview: c.lastPreview,

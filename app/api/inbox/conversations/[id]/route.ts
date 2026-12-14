@@ -70,6 +70,7 @@ const patchSchema = z.object({
   snoozedUntil: z.string().datetime({ offset: true }).nullable().optional(),
   unread: z.boolean().optional(),
   pinned: z.boolean().optional(),
+  sharedWith: z.array(z.string().regex(/^[\w-]{5,40}$/)).max(30).optional(),
   tags: z.array(z.string().min(1).max(40)).max(MAX_TAGS_PER_CHAT, `Máximo ${MAX_TAGS_PER_CHAT} etiquetas por chat`).optional(),
 });
 
@@ -83,9 +84,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const who = await actorName(access.userId);
 
     if (input.assignedUserId !== undefined) {
-      // Cualquiera puede tomar un chat sin dueño; reasignar es de quien supervisa
+      // Cualquiera puede tomar un chat sin dueño; reasignar es de quien supervisa o del dueño de ese WhatsApp
       const takingFree = input.assignedUserId === access.userId && !conv.assignedUserId;
-      if (!takingFree && !canSupervise(access)) throw new InboxError('Solo quien supervisa prospectos puede reasignar chats.', 403);
+      const ownsNumber = conv.connection.ownerUserId === access.userId;
+      if (!takingFree && !ownsNumber && !canSupervise(access)) throw new InboxError('Solo quien supervisa prospectos (o el dueño del número) puede reasignar chats.', 403);
       const target = await validAssignee(access.tenantId, input.assignedUserId);
       if (!target.ok) throw new InboxError(target.error);
       await prisma.inboxConversation.update({ where: { id: conv.id }, data: { assignedUserId: target.userId } });
@@ -102,6 +104,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       // Solo etiquetas de esta agencia
       const tags = await validTagIds(access.tenantId, input.tags);
       await prisma.inboxConversation.update({ where: { id: conv.id }, data: { tags } });
+    }
+
+    // Compartir el chat de MI WhatsApp con compañeros (lo ven aunque mis chats sean privados)
+    if (input.sharedWith) {
+      if (conv.connection.ownerUserId !== access.userId) throw new InboxError('Solo el dueño del número puede compartir este chat.', 403);
+      const ids = [...new Set(input.sharedWith)].filter((u) => u !== access.userId);
+      const valid = ids.length ? await prisma.user.findMany({ where: { id: { in: ids }, tenantId: access.tenantId, deletedAt: null, isActive: true }, select: { id: true } }) : [];
+      await prisma.inboxConversation.update({ where: { id: conv.id }, data: { sharedWith: valid.map((u) => u.id) } });
     }
 
     // Fijar arriba: es personal, cada quien fija los suyos (maximo 3, como en WhatsApp)

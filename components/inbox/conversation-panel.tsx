@@ -35,6 +35,7 @@ import {
   Package,
   CornerUpLeft,
   SmilePlus,
+  Share2,
 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PackagePicker, prefetchPackages } from './package-picker';
@@ -962,6 +963,60 @@ function StageMenu({ stage, onPick }: { stage: string; onPick: (s: LeadStage) =>
   );
 }
 
+/** El dueño del WhatsApp comparte este chat con compañeros: lo ven aunque sus chats sean privados. */
+function ShareChat({ card, me, team, patch }: { card: InboxCardDTO; me: string; team: { id: string; name: string }[]; patch: (data: Record<string, unknown>, ok?: string) => unknown }) {
+  const [open, setOpen] = useState(false);
+  const others = team.filter((u) => u.id !== me);
+  const shared = others.filter((u) => card.sharedWith.includes(u.id));
+  const toggle = (uid: string) => {
+    const next = card.sharedWith.includes(uid) ? card.sharedWith.filter((x) => x !== uid) : [...card.sharedWith, uid];
+    const name = others.find((u) => u.id === uid)?.name ?? '';
+    patch({ sharedWith: next }, card.sharedWith.includes(uid) ? `Ya no lo ve ${name}` : `Compartido con ${name}`);
+  };
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Compartido con</p>
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <button type="button" className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/10">
+              <Share2 className="h-3.5 w-3.5" /> Compartir
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-56 p-1">
+            <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Ven este chat aunque tus chats sean privados</p>
+            <div className="max-h-60 overflow-y-auto">
+              {others.map((u) => {
+                const on = card.sharedWith.includes(u.id);
+                return (
+                  <button key={u.id} type="button" onClick={() => toggle(u.id)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent">
+                    <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded border', on && 'border-primary bg-primary text-primary-foreground')}>{on && <Check className="h-3 w-3" />}</span>
+                    <span className="truncate">{u.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </PopoverContent>
+        </Popover>
+      </div>
+      {shared.length ? (
+        <div className="flex flex-wrap gap-1">
+          {shared.map((u) => (
+            <span key={u.id} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
+              {u.name}
+              <button type="button" onClick={() => toggle(u.id)} aria-label={`Dejar de compartir con ${u.name}`} className="text-muted-foreground hover:text-foreground">
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">Solo con quien tú decidas</p>
+      )}
+    </div>
+  );
+}
+
 function DetailsAside({
   card,
   me,
@@ -1062,7 +1117,8 @@ function DetailsAside({
       {/* Quien atiende */}
       <div className="space-y-2">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Atiende</p>
-        {canAssign ? (
+        {/* Reasigna quien supervisa o el dueño de este WhatsApp */}
+        {(canAssign || card.ownerUserId === me) && team.length > 0 ? (
           <Select value={card.assignedUserId ?? 'none'} onValueChange={(v) => patch({ assignedUserId: v === 'none' ? null : v }, 'Chat asignado')}>
             <SelectTrigger className="h-9 bg-card text-xs">
               <SelectValue />
@@ -1084,6 +1140,14 @@ function DetailsAside({
           <p className="text-sm">{card.assignedUserId === me ? 'Tú' : card.assignedName}</p>
         )}
       </div>
+
+      {/* Compartir: solo el dueño de este WhatsApp (aunque sus chats sean privados, este lo ven ellos) */}
+      {card.ownerUserId === me && team.length > 1 && <ShareChat card={card} me={me} team={team} patch={patch} />}
+      {card.ownerUserId && card.ownerUserId !== me && card.sharedWith.includes(me) && (
+        <p className="flex items-center gap-1.5 rounded-lg bg-sky-500/10 px-2.5 py-1.5 text-xs text-sky-700 dark:text-sky-300">
+          <Share2 className="h-3.5 w-3.5" /> {team.find((u) => u.id === card.ownerUserId)?.name ?? 'Su dueño'} te compartió este chat
+        </p>
+      )}
 
       {/* Acciones */}
       <div className="space-y-2">
