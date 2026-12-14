@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { waRecipient } from './inbox-shared';
 
 // Cliente minimo de la Graph API de Meta (WhatsApp Cloud API, Messenger e Instagram).
 // Solo servidor: usa tokens descifrados que nunca salen hacia el navegador.
@@ -76,7 +77,7 @@ export interface OutMessage {
 
 /** WhatsApp: envia texto o archivo. Devuelve el wamid. */
 export async function waSend(phoneNumberId: string, token: string, to: string, msg: OutMessage): Promise<string> {
-  const body: Record<string, unknown> = { messaging_product: 'whatsapp', recipient_type: 'individual', to };
+  const body: Record<string, unknown> = { messaging_product: 'whatsapp', recipient_type: 'individual', to: waRecipient(to) };
   if (msg.kind === 'TEXT') {
     body.type = 'text';
     body.text = { body: msg.text ?? '', preview_url: true };
@@ -100,7 +101,7 @@ export async function waSendTemplate(phoneNumberId: string, token: string, to: s
     method: 'POST',
     body: {
       messaging_product: 'whatsapp',
-      to,
+      to: waRecipient(to),
       type: 'template',
       template: {
         name,

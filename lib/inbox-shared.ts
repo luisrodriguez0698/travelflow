@@ -158,6 +158,18 @@ export function waNumber(phone: string | null | undefined): string | null {
   return null;
 }
 
+/**
+ * Numero al que se le RESPONDE por WhatsApp. Meta entrega los celulares de Mexico
+ * como 521 + 10 digitos (y Argentina 549 + 10), pero para enviar los espera sin ese
+ * 1/9 extra; si no, falla ("no esta en la lista permitida" con el numero de prueba).
+ */
+export function waRecipient(id: string): string {
+  const d = digitsOnly(id);
+  if (d.length === 13 && d.startsWith('521')) return `52${d.slice(3)}`;
+  if (d.length === 13 && d.startsWith('549')) return `54${d.slice(3)}`;
+  return d || id;
+}
+
 /** Dia 1 del mes en curso, 00:00 hora de Mexico (el limite mensual se reinicia ahi). */
 export function monthStartMx(now = new Date()): Date {
   const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit' }).format(now).split('-').map(Number);

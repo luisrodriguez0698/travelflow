@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'crypto';
 import { validSignature } from '../lib/meta';
-import { monthStartMx, previewOf, waNumber, windowHoursLeft, windowOpen } from '../lib/inbox-shared';
+import { monthStartMx, previewOf, waNumber, waRecipient, windowHoursLeft, windowOpen } from '../lib/inbox-shared';
 
 const SECRET = 'app-secret-de-prueba';
 const sign = (body: string) => 'sha256=' + crypto.createHmac('sha256', SECRET).update(body).digest('hex');
@@ -47,4 +47,11 @@ test('el limite mensual empieza el dia 1 a las 00:00 de Mexico', () => {
   // 1 dic 2026, 03:00 UTC = 30 nov 21:00 en Mexico -> sigue contando noviembre
   assert.equal(monthStartMx(new Date(Date.UTC(2026, 11, 1, 3))).toISOString(), '2026-11-01T06:00:00.000Z');
   assert.equal(monthStartMx(new Date(Date.UTC(2026, 11, 13, 18))).toISOString(), '2026-12-01T06:00:00.000Z');
+});
+
+test('waRecipient: quita el 1 de Mexico y el 9 de Argentina al responder', () => {
+  assert.equal(waRecipient('5219612385401'), '529612385401');
+  assert.equal(waRecipient('5491123456789'), '541123456789');
+  assert.equal(waRecipient('529612385401'), '529612385401');
+  assert.equal(waRecipient('15556463801'), '15556463801');
 });
