@@ -24,6 +24,10 @@ export const planSchema = z.object({
   badge: z.string().trim().max(30).nullable().optional(),
   badgeStyle: z.enum(BADGE_STYLES).default('slate'),
   sortOrder: z.number().int().min(0).max(1000),
+  compareAtPrice: z.number().min(0).max(1_000_000).nullable().optional(),
+  promoLabel: z.string().trim().max(30).nullable().optional(),
+  promoStartsAt: z.string().refine((s) => !Number.isNaN(Date.parse(s)), "Fecha inválida").transform((s) => new Date(s)).nullable().optional(),
+  promoEndsAt: z.string().refine((s) => !Number.isNaN(Date.parse(s)), "Fecha inválida").transform((s) => new Date(s)).nullable().optional(),
 });
 export type PlanInput = z.infer<typeof planSchema>;
 
@@ -56,6 +60,10 @@ export const tenantActionSchema = z.discriminatedUnion('action', [
     discountValue: z.number().positive().max(10_000_000).nullable(),
     discountEndsAt: dateish.nullable(),
   }),
+  // Usuarios extra contratados aparte del plan (se suman a su mensualidad)
+  z.object({ action: z.literal('seats'), extraUsers: z.number().int().min(0).max(500), extraUserPrice: z.number().min(0).max(100_000) }),
+  // GB extra de espacio (se suman a su mensualidad)
+  z.object({ action: z.literal('storage'), extraStorageGb: z.number().int().min(0).max(10_000), extraStoragePrice: z.number().min(0).max(100_000) }),
   z.object({ action: z.literal('extras'), extraModules: z.array(z.enum(PLAN_ITEMS as [string, ...string[]])).max(50) }),
 ]);
 

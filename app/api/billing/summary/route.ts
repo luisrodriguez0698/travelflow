@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/get-tenant';
 import { can } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
-import { accessState, activeDiscount, asBadgeStyle, basePrice, CORE_MODULES, effectivePrice, MB, PLAN_ITEMS, planModules } from '@/lib/plans';
+import { accessState, activeDiscount, asBadgeStyle, basePrice, CORE_MODULES, effectivePrice, MB, PLAN_ITEMS, planModules, storageLimitMb, userLimit } from '@/lib/plans';
 import { getPlatformSettings } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
 import { waQuota } from '@/lib/wa-reminders';
@@ -37,6 +37,7 @@ export async function GET() {
 
     const sub = tenant.subscription;
     const plan = sub?.plan ?? null;
+    const storageMb = sub ? storageLimitMb(sub) : null;
     const hasInbox = (planModules(sub) ?? ['omnicanal']).includes('omnicanal');
     const wa = hasInbox ? await waQuota(user.tenantId) : null;
     return NextResponse.json({
@@ -59,9 +60,11 @@ export async function GET() {
       currentPeriodEnd: sub?.currentPeriodEnd ?? null,
       warning: accessState(sub, settings).warning,
       users: tenant._count.users,
-      maxUsers: sub ? (plan?.maxUsers ?? null) : LEGACY_MAX_USERS,
+      maxUsers: sub ? userLimit(sub) : LEGACY_MAX_USERS,
+      extraUsers: sub?.extraUsers ?? 0,
       storageBytes: tenant.storageBytes,
-      maxStorageBytes: plan?.maxStorageMb != null ? plan.maxStorageMb * MB : null,
+      maxStorageBytes: storageMb != null ? storageMb * MB : null,
+      extraStorageGb: sub?.extraStorageGb ?? 0,
       wa,
       payments: tenant.subscriptionPayments,
     });

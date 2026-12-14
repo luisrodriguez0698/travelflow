@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Check, Sparkles } from 'lucide-react';
 import type { PublicPlan } from '@/lib/public-plans';
-import { CORE_MODULES, formatMoney, planItemLabel } from '@/lib/plans';
+import { activePromo, CORE_MODULES, formatMoney, planItemLabel } from '@/lib/plans';
 import type { ModulePermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
@@ -60,6 +60,7 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
           {plans.map((p, i) => {
             const showYearly = yearly && p.priceYearly != null;
             const price = showYearly ? p.priceYearly! : p.priceMonthly;
+            const promo = showYearly ? null : activePromo(p);
             const saving = p.priceYearly != null && p.priceMonthly > 0 ? Math.round((1 - p.priceYearly / (p.priceMonthly * 12)) * 100) : 0;
             return (
               <motion.div
@@ -89,8 +90,17 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
                 <h3 className={cn('text-xl font-bold', !p.highlighted && 'text-gray-900 dark:text-white')}>{p.name}</h3>
                 {p.description && <p className={cn('mt-1 text-sm', p.highlighted ? 'text-blue-100' : 'text-gray-600 dark:text-gray-400')}>{p.description}</p>}
                 <div className="mt-5">
+                  {promo && (
+                    <div className="mb-1 flex flex-wrap items-center gap-2 text-sm">
+                      <span className={cn('line-through', p.highlighted ? 'text-blue-200' : 'text-gray-400')}>Antes {formatMoney(promo.before, p.currency)}</span>
+                      <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold', p.highlighted ? 'bg-amber-400 text-amber-950' : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300')}>
+                        {promo.label ? `${promo.label} · -${promo.percent}%` : `-${promo.percent}%`}
+                      </span>
+                    </div>
+                  )}
                   <span className={cn('text-4xl font-black', !p.highlighted && 'text-gray-900 dark:text-white')}>{formatMoney(price, p.currency)}</span>
                   <span className={cn('text-sm', p.highlighted ? 'text-blue-100' : 'text-gray-500')}> /{showYearly ? 'año' : 'mes'}</span>
+                  {promo?.endsAt && <p className={cn('mt-1 text-xs font-medium', p.highlighted ? 'text-amber-300' : 'text-rose-600')}>Termina el {promo.endsAt.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' })}</p>}
                   {showYearly && saving > 0 && <p className={cn('mt-1 text-xs font-medium', p.highlighted ? 'text-amber-300' : 'text-emerald-600')}>Ahorras {saving}%</p>}
                   {p.trialDays > 0 && <p className={cn('mt-1 text-xs', p.highlighted ? 'text-blue-100' : 'text-gray-500')}>{p.trialDays} días de prueba</p>}
                 </div>

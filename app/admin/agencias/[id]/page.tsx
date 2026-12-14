@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, Globe, Mail, MapPin, Phone } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { platformAdminOr404 } from '@/lib/platform';
-import { accessState, activeDiscount, basePrice, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, type BillingMode } from '@/lib/plans';
+import { accessState, activeDiscount, basePrice, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, seatsPrice, storageLimitMb, storagePrice, userLimit, type BillingMode } from '@/lib/plans';
 import { ALL_MODULES } from '@/lib/permissions';
 import { getPlatformSettings, isPlatformAdminEmail } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
@@ -12,7 +12,7 @@ import { ViewAsButton } from '@/components/admin/view-as-button';
 import { ExclusiveInvitationToggle } from '@/components/admin/exclusive-invitation-toggle';
 import { MetaOneClickToggle } from '@/components/admin/meta-one-click-toggle';
 import { InboxPilotToggle } from '@/components/admin/inbox-pilot-toggle';
-import { TenantActions, DeletePaymentButton, DeleteTenantZone, DiscountButton, ExtrasButton, InvoiceButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
+import { TenantActions, DeletePaymentButton, DeleteTenantZone, DiscountButton, ExtrasButton, AddonButton, InvoiceButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
 import { CFDI_USES, TAX_REGIMES, satLabel } from '@/lib/sat';
 import { discountText } from '@/lib/offer-math';
 import { cn } from '@/lib/utils';
@@ -56,8 +56,9 @@ export default async function AdminTenantPage({ params }: { params: { id: string
   const sub = tenant.subscription;
   const plan = sub?.plan ?? null;
   const state = accessState(sub, settings);
-  const maxUsers = sub ? (plan?.maxUsers ?? null) : LEGACY_MAX_USERS;
-  const maxStorage = plan?.maxStorageMb != null ? plan.maxStorageMb * MB : null;
+  const maxUsers = sub ? userLimit(sub) : LEGACY_MAX_USERS;
+  const storageMb = sub ? storageLimitMb(sub) : null;
+  const maxStorage = storageMb != null ? storageMb * MB : null;
   const modules = plan ? new Set<string>([...CORE_MODULES, ...(planModules(sub) ?? [])]) : new Set<string>([...ALL_MODULES, ...PLAN_FEATURES]);
   const extras = new Set<string>(sub?.extraModules ?? []);
   const totalPaid = tenant.subscriptionPayments.reduce((s, p) => s + p.amount, 0);
@@ -157,6 +158,32 @@ export default async function AdminTenantPage({ params }: { params: { id: string
                         : null
                     }
                   />
+                </span>
+              </Row>
+              <Row label="Usuarios extra">
+                <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                  {sub.extraUsers > 0 ? (
+                    <span>
+                      {sub.extraUsers} × {formatMoney(sub.extraUserPrice, plan?.currency)}
+                      <span className="block text-[11px] text-muted-foreground">+{formatMoney(seatsPrice(sub), plan?.currency)} / {sub.interval === 'YEARLY' ? 'año' : 'mes'}</span>
+                    </span>
+                  ) : (
+                    'Ninguno'
+                  )}
+                  <AddonButton kind="users" tenantId={tenant.id} qty={sub.extraUsers} unitPrice={sub.extraUserPrice} planAmount={plan?.maxUsers ?? null} currency={plan?.currency ?? 'MXN'} yearly={sub.interval === 'YEARLY'} />
+                </span>
+              </Row>
+              <Row label="Espacio extra">
+                <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                  {sub.extraStorageGb > 0 ? (
+                    <span>
+                      {sub.extraStorageGb} GB × {formatMoney(sub.extraStoragePrice, plan?.currency)}
+                      <span className="block text-[11px] text-muted-foreground">+{formatMoney(storagePrice(sub), plan?.currency)} / {sub.interval === 'YEARLY' ? 'año' : 'mes'}</span>
+                    </span>
+                  ) : (
+                    'Ninguno'
+                  )}
+                  <AddonButton kind="storage" tenantId={tenant.id} qty={sub.extraStorageGb} unitPrice={sub.extraStoragePrice} planAmount={plan?.maxStorageMb != null ? plan.maxStorageMb / 1024 : null} currency={plan?.currency ?? 'MXN'} yearly={sub.interval === 'YEARLY'} />
                 </span>
               </Row>
               <Row label="Inició">{fmtDate(sub.startedAt)}</Row>

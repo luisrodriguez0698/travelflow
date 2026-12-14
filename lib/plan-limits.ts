@@ -1,4 +1,5 @@
 import { prisma } from './prisma';
+import { userLimit } from './plans';
 
 /** Limite de las agencias anteriores a los planes (el que ya existia). */
 export const LEGACY_MAX_USERS = 5;
@@ -7,14 +8,14 @@ export const LEGACY_MAX_USERS = 5;
 export async function maxUsersFor(tenantId: string): Promise<number | null> {
   let sub;
   try {
-    sub = await prisma.subscription.findUnique({ where: { tenantId }, select: { plan: { select: { maxUsers: true } } } });
+    sub = await prisma.subscription.findUnique({ where: { tenantId }, select: { extraUsers: true, plan: { select: { maxUsers: true } } } });
   } catch (error) {
     // Tabla aun no creada (falta prisma db push): limite de siempre
     console.error('User limit check failed:', error);
     return LEGACY_MAX_USERS;
   }
   if (!sub) return LEGACY_MAX_USERS;
-  return sub.plan?.maxUsers ?? null;
+  return userLimit(sub);
 }
 
 /** Error si la agencia ya llego a su limite de usuarios; null si aun cabe uno. */

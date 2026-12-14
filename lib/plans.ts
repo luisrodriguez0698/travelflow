@@ -114,6 +114,12 @@ export interface SubscriptionLike {
   discountType?: string | null;
   discountValue?: number | null;
   discountEndsAt?: Date | string | null;
+  /** Usuarios extra contratados aparte del plan (se suman al cobro y al limite). */
+  extraUsers?: number | null;
+  extraUserPrice?: number | null;
+  /** GB extra contratados aparte del plan (se suman al cobro y al limite de espacio). */
+  extraStorageGb?: number | null;
+  extraStoragePrice?: number | null;
   plan: PlanLike | null;
 }
 
@@ -135,7 +141,7 @@ export const BLOCK_MESSAGES: Record<BlockReason, string> = {
 const DAY = 86_400_000;
 const toDate = (d: Date | string | null) => (d ? new Date(d) : null);
 
-type PriceSub = Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'discountType' | 'discountValue' | 'discountEndsAt'>;
+type PriceSub = Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'discountType' | 'discountValue' | 'discountEndsAt' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice'>;
 
 /** ¿Tiene un descuento vigente? */
 export function activeDiscount(sub: Partial<PriceSub>, now = new Date()): { type: string; value: number; endsAt: Date | null } | null {
@@ -145,18 +151,55 @@ export function activeDiscount(sub: Partial<PriceSub>, now = new Date()): { type
   return { type: sub.discountType, value: sub.discountValue, endsAt };
 }
 
-/** Precio sin descuento (el especial manda sobre el del plan). */
-export function basePrice(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan'>): number {
+/** Precio del plan sin descuento ni extras (el especial manda sobre el del plan). */
+export function planPrice(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan'>): number {
   if (sub.priceOverride != null) return sub.priceOverride;
   if (!sub.plan) return 0;
   return sub.interval === 'YEARLY' ? (sub.plan.priceYearly ?? sub.plan.priceMonthly * 12) : sub.plan.priceMonthly;
 }
 
+/** Cobro por usuarios extra en el periodo (mensual x 12 si paga anual). Sin descuento. */
+export function seatsPrice(sub: Pick<SubscriptionLike, 'interval' | 'extraUsers' | 'extraUserPrice'>): number {
+  const n = Math.max(0, sub.extraUsers ?? 0);
+  const each = Math.max(0, sub.extraUserPrice ?? 0);
+  return n * each * (sub.interval === 'YEARLY' ? 12 : 1);
+}
+
+/** Cobro por GB extra de espacio en el periodo (mensual x 12 si paga anual). Sin descuento. */
+export function storagePrice(sub: Pick<SubscriptionLike, 'interval' | 'extraStorageGb' | 'extraStoragePrice'>): number {
+  const gb = Math.max(0, sub.extraStorageGb ?? 0);
+  const each = Math.max(0, sub.extraStoragePrice ?? 0);
+  return gb * each * (sub.interval === 'YEARLY' ? 12 : 1);
+}
+
+/** Todo lo contratado aparte del plan (usuarios + espacio). */
+export function addonsPrice(sub: Pick<SubscriptionLike, 'interval' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice'>): number {
+  return seatsPrice(sub) + storagePrice(sub);
+}
+
+/** Precio sin descuento: plan + extras. */
+export function basePrice(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice'>): number {
+  return planPrice(sub) + addonsPrice(sub);
+}
+
+/** Espacio total en MB: el del plan + los GB extra (null = sin limite). */
+export function storageLimitMb(sub: { plan: Pick<PlanLike, 'maxStorageMb'> | null; extraStorageGb?: number | null }): number | null {
+  if (sub.plan?.maxStorageMb == null) return null;
+  return sub.plan.maxStorageMb + Math.max(0, sub.extraStorageGb ?? 0) * 1024;
+}
+
+/** Limite de usuarios: el del plan + los extra (null = sin limite). */
+export function userLimit(sub: { plan: Pick<PlanLike, 'maxUsers'> | null; extraUsers?: number | null }): number | null {
+  if (sub.plan?.maxUsers == null) return null;
+  return sub.plan.maxUsers + Math.max(0, sub.extraUsers ?? 0);
+}
+
 /** Precio que paga la agencia por periodo (con su descuento, si sigue vigente). */
 export function effectivePrice(sub: PriceSub, now = new Date()): number {
-  const base = basePrice(sub);
+  // El descuento aplica al plan; los extras se cobran completos
+  const base = planPrice(sub);
   const d = activeDiscount(sub, now);
-  return d ? discounted(base, { discountType: d.type, discountValue: d.value }) : base;
+  return (d ? discounted(base, { discountType: d.type, discountValue: d.value }) : base) + addonsPrice(sub);
 }
 
 /** Ingreso mensual equivalente (para sumar anuales y mensuales). */
@@ -235,4 +278,29 @@ export function formatBytes(bytes: number): string {
 
 export function formatMoney(amount: number, currency = 'MXN'): string {
   return new Intl.NumberFormat('es-MX', { style: 'currency', currency, maximumFractionDigits: amount % 1 === 0 ? 0 : 2 }).format(amount);
+}
+
+/** Promo de marketing del plan: precio "antes" tachado (no cambia lo que se cobra). */
+export interface PlanPromoLike {
+  priceMonthly: number;
+  compareAtPrice?: number | null;
+  promoLabel?: string | null;
+  promoStartsAt?: Date | string | null;
+  promoEndsAt?: Date | string | null;
+}
+export interface ActivePromo {
+  before: number;
+  label: string | null;
+  endsAt: Date | null;
+  percent: number;
+}
+/** Promo vigente: precio antes mayor al actual y dentro de las fechas (sin fechas = siempre). */
+export function activePromo(plan: PlanPromoLike, now = new Date()): ActivePromo | null {
+  const before = plan.compareAtPrice ?? 0;
+  if (!(before > plan.priceMonthly) || plan.priceMonthly < 0) return null;
+  const start = plan.promoStartsAt ? new Date(plan.promoStartsAt) : null;
+  const end = plan.promoEndsAt ? new Date(plan.promoEndsAt) : null;
+  if (start && now < start) return null;
+  if (end && now > end) return null;
+  return { before, label: plan.promoLabel?.trim() || null, endsAt: end, percent: Math.round((1 - plan.priceMonthly / before) * 100) };
 }

@@ -17,6 +17,10 @@ export const publicPlanSelect = {
   features: true,
   highlighted: true,
   badge: true,
+  compareAtPrice: true,
+  promoLabel: true,
+  promoStartsAt: true,
+  promoEndsAt: true,
 } as const;
 
 export interface PublicPlan {
@@ -34,6 +38,10 @@ export interface PublicPlan {
   features: string[];
   highlighted: boolean;
   badge: string | null;
+  compareAtPrice: number | null;
+  promoLabel: string | null;
+  promoStartsAt: Date | null;
+  promoEndsAt: Date | null;
 }
 
 /** Planes activos y visibles; con `includeId` se agrega uno privado (enlace directo). */

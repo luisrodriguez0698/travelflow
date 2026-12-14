@@ -1,5 +1,5 @@
 import { prisma } from './prisma';
-import { accessState, effectivePrice, MB, monthlyValue, type BlockReason } from './plans';
+import { accessState, effectivePrice, MB, monthlyValue, storageLimitMb, userLimit, type BlockReason } from './plans';
 import { getPlatformSettings } from './platform-core';
 import { LEGACY_MAX_USERS } from './plan-limits';
 import { tenantHealth, type Health } from './tenant-health';
@@ -71,8 +71,9 @@ export async function loadTenantRows(): Promise<TenantRow[]> {
     const sub = t.subscription;
     const plan = sub?.plan ?? null;
     const state = accessState(sub ?? null, settings);
-    const maxUsers = sub ? (plan?.maxUsers ?? null) : LEGACY_MAX_USERS;
-    const maxStorageBytes = plan?.maxStorageMb != null ? plan.maxStorageMb * MB : null;
+    const maxUsers = sub ? userLimit(sub) : LEGACY_MAX_USERS;
+    const maxStorageMb = sub ? storageLimitMb(sub) : null;
+    const maxStorageBytes = maxStorageMb != null ? maxStorageMb * MB : null;
     return {
       id: t.id,
       name: t.name,

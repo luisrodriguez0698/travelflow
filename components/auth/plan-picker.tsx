@@ -2,7 +2,7 @@
 
 import { Check, Sparkles } from 'lucide-react';
 import type { PublicPlan } from '@/lib/public-plans';
-import { formatMoney } from '@/lib/plans';
+import { activePromo, formatMoney } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
 /** Elegir plan al registrar la agencia. */
@@ -54,6 +54,8 @@ export function PlanPicker({
           const showYearly = yearly && p.priceYearly != null;
           const base = showYearly ? p.priceYearly! : p.priceMonthly;
           const final = priceFor ? priceFor(base) : base;
+          const promo = showYearly ? null : activePromo(p);
+          const was = final !== base ? base : promo?.before ?? null;
           const trial = trialDays ?? p.trialDays;
           return (
             <button
@@ -82,8 +84,9 @@ export function PlanPicker({
                 {p.description && <span className="block truncate text-xs text-muted-foreground">{p.description}</span>}
               </span>
               <span className="shrink-0 text-right">
-                {final !== base && <span className="block text-[11px] text-muted-foreground line-through">{formatMoney(base, p.currency)}</span>}
-                <span className={cn('block font-bold', final !== base && 'text-emerald-600 dark:text-emerald-400')}>{formatMoney(final, p.currency)}</span>
+                {promo?.label && <span className="block text-[10px] font-semibold uppercase tracking-wide text-rose-600">{promo.label}</span>}
+                {was != null && <span className="block text-[11px] text-muted-foreground line-through">{formatMoney(was, p.currency)}</span>}
+                <span className={cn('block font-bold', was != null && 'text-emerald-600 dark:text-emerald-400')}>{formatMoney(final, p.currency)}</span>
                 <span className="block text-[11px] text-muted-foreground">
                   /{showYearly ? 'año' : 'mes'}
                   {trial > 0 ? ` · ${trial} días de prueba` : ''}

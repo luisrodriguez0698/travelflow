@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Eye, EyeOff, Loader2, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, Pencil, Plus, Star, Tag, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/responsive-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
-import { asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
+import { activePromo, asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
 import { PlanBadge } from '@/components/billing/plan-badge';
 import { cn } from '@/lib/utils';
 import { checkRequired } from '@/lib/required-fields';
@@ -43,6 +43,10 @@ interface Plan {
   badge: string | null;
   badgeStyle: string;
   sortOrder: number;
+  compareAtPrice: number | null;
+  promoLabel: string | null;
+  promoStartsAt: string | null;
+  promoEndsAt: string | null;
   _count: { subscriptions: number };
 }
 
@@ -66,6 +70,10 @@ interface Form {
   badge: string;
   badgeStyle: BadgeStyle;
   sortOrder: string;
+  compareAtPrice: string;
+  promoLabel: string;
+  promoStartsAt: string;
+  promoEndsAt: string;
 }
 
 const EMPTY: Form = {
@@ -87,7 +95,14 @@ const EMPTY: Form = {
   badge: '',
   badgeStyle: 'slate',
   sortOrder: '0',
+  compareAtPrice: '',
+  promoLabel: '',
+  promoStartsAt: '',
+  promoEndsAt: '',
 };
+
+// Fechas de la promo como dia en hora de Mexico (UTC-6)
+const mxDay = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - 6 * 3600_000).toISOString().slice(0, 10) : '');
 
 const toForm = (p: Plan): Form => ({
   name: p.name,
@@ -108,6 +123,10 @@ const toForm = (p: Plan): Form => ({
   badge: p.badge ?? '',
   badgeStyle: asBadgeStyle(p.badgeStyle),
   sortOrder: String(p.sortOrder),
+  compareAtPrice: p.compareAtPrice != null ? String(p.compareAtPrice) : '',
+  promoLabel: p.promoLabel ?? '',
+  promoStartsAt: mxDay(p.promoStartsAt),
+  promoEndsAt: mxDay(p.promoEndsAt),
 });
 
 const intOrNull = (v: string) => (v.trim() === '' ? null : Math.round(Number(v)));
@@ -135,7 +154,30 @@ function toPayload(f: Form) {
     badge: f.badge.trim() || null,
     badgeStyle: f.badgeStyle,
     sortOrder: Math.max(0, Math.round(Number(f.sortOrder) || 0)),
+    compareAtPrice: f.compareAtPrice.trim() === '' ? null : Math.max(0, Number(f.compareAtPrice) || 0),
+    promoLabel: f.promoLabel.trim() || null,
+    promoStartsAt: f.promoStartsAt ? `${f.promoStartsAt}T00:00:00-06:00` : null,
+    promoEndsAt: f.promoEndsAt ? `${f.promoEndsAt}T23:59:59-06:00` : null,
   };
+}
+
+/** Estado de la promo en la tarjeta del admin: activa, programada o vencida. */
+function PromoLine({ plan }: { plan: Plan }) {
+  if (plan.compareAtPrice == null || plan.compareAtPrice <= plan.priceMonthly) return null;
+  const promo = activePromo(plan);
+  const day = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'America/Mexico_City' });
+  const upcoming = !promo && plan.promoStartsAt && new Date(plan.promoStartsAt) > new Date();
+  const status = promo
+    ? plan.promoEndsAt ? `hasta ${day(plan.promoEndsAt)}` : 'siempre'
+    : upcoming && plan.promoStartsAt ? `programada ${day(plan.promoStartsAt)}` : 'vencida';
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="text-muted-foreground line-through">{formatMoney(plan.compareAtPrice, plan.currency)}</span>
+      <span className={cn('rounded-full px-2 py-0.5 font-semibold', promo ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-muted text-muted-foreground')}>
+        {plan.promoLabel || 'Promo'} · {status}
+      </span>
+    </p>
+  );
 }
 
 const limitText = (n: number | null, unit = '') => (n == null ? 'Sin límite' : `${n}${unit}`);
@@ -236,6 +278,7 @@ export function PlansEditor() {
                   </button>
                 </div>
               </div>
+              <PromoLine plan={p} />
               <p className="mt-2 text-2xl font-bold">
                 {formatMoney(p.priceMonthly, p.currency)}
                 <span className="text-sm font-normal text-muted-foreground">/mes</span>
@@ -313,6 +356,33 @@ export function PlansEditor() {
             <div className="space-y-1.5">
               <Label>Precio anual (vacío = sin opción anual)</Label>
               <Input type="number" min={0} step="0.01" value={form.priceYearly} onChange={(e) => setForm({ ...form, priceYearly: e.target.value })} />
+            </div>
+            <div className="space-y-3 rounded-xl border border-dashed border-rose-300 bg-rose-50/50 p-3 dark:border-rose-500/30 dark:bg-rose-500/5 sm:col-span-2">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-rose-700 dark:text-rose-300">
+                <Tag className="h-4 w-4" /> Promoción (solo marketing)
+              </p>
+              <p className="text-xs text-muted-foreground">Se muestra el precio &quot;antes&quot; tachado junto al mensual. Se cobra siempre el precio mensual. Sin fechas = siempre activa; vacía el precio antes para quitarla.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Precio antes (tachado)</Label>
+                  <Input type="number" min={0} step="0.01" value={form.compareAtPrice} onChange={(e) => setForm({ ...form, compareAtPrice: e.target.value })} placeholder="1800" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Etiqueta de la promo</Label>
+                  <Input value={form.promoLabel} onChange={(e) => setForm({ ...form, promoLabel: e.target.value })} placeholder="Buen Fin · Precio de lanzamiento" maxLength={30} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Desde (opcional)</Label>
+                  <Input type="date" value={form.promoStartsAt} onChange={(e) => setForm({ ...form, promoStartsAt: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Hasta (opcional)</Label>
+                  <Input type="date" min={form.promoStartsAt || undefined} value={form.promoEndsAt} onChange={(e) => setForm({ ...form, promoEndsAt: e.target.value })} />
+                </div>
+              </div>
+              {form.compareAtPrice.trim() !== '' && Number(form.compareAtPrice) <= (Number(form.priceMonthly) || 0) && (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">El precio antes debe ser mayor al mensual para que se muestre.</p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>Moneda</Label>

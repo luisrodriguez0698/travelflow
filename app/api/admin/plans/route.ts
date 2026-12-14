@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     const plan = await prisma.$transaction(async (tx) => {
       // Solo una tarjeta destacada
       if (data.highlighted) await tx.plan.updateMany({ data: { highlighted: false } });
-      return tx.plan.create({ data: { ...data, description: data.description ?? null, badge: data.badge || null } });
+      return tx.plan.create({ data: { ...data, description: data.description ?? null, badge: data.badge || null, promoLabel: data.promoLabel || null } });
     });
     await logPlatform(admin.email, 'plan.create', null, { planId: plan.id, name: plan.name });
     return NextResponse.json({ plan }, { status: 201 });

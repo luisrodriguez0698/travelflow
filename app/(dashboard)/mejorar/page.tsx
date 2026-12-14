@@ -5,7 +5,7 @@ import { ArrowLeft, Check, Lock, Sparkles } from 'lucide-react';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { can } from '@/lib/permissions';
-import { asBadgeStyle, effectivePrice, formatMoney, PLAN_ITEMS, planItemLabel, type SessionPlan } from '@/lib/plans';
+import { activePromo, asBadgeStyle, effectivePrice, formatMoney, PLAN_ITEMS, planItemLabel, type SessionPlan } from '@/lib/plans';
 import { selfUpgradeBlocker } from '@/lib/plan-change';
 import { SelfUpgradeButton } from '@/components/billing/self-upgrade-button';
 import { PlanBadge } from '@/components/billing/plan-badge';
@@ -40,7 +40,7 @@ export default async function UpgradePage({ searchParams }: { searchParams: { mo
     prisma.plan.findMany({
       where: { isActive: true, ...(modulo ? { modules: { has: modulo } } : {}) },
       orderBy: [{ priceMonthly: 'asc' }],
-      select: { id: true, name: true, description: true, priceMonthly: true, priceYearly: true, isActive: true, currency: true, features: true, modules: true, badgeStyle: true, maxUsers: true, maxStorageMb: true, maxFileMb: true },
+      select: { id: true, name: true, description: true, priceMonthly: true, priceYearly: true, isActive: true, currency: true, features: true, modules: true, badgeStyle: true, maxUsers: true, maxStorageMb: true, maxFileMb: true, compareAtPrice: true, promoLabel: true, promoStartsAt: true, promoEndsAt: true },
     }),
     prisma.subscription.findUnique({ where: { tenantId: user.tenantId }, include: { plan: true } }),
   ]);
@@ -50,6 +50,7 @@ export default async function UpgradePage({ searchParams }: { searchParams: { mo
   const canSelfUpgrade = Boolean(target && sub && can(user.permissions ?? [], 'configuracion', 'edit') && !selfUpgradeBlocker(sub, target));
   const newPrice = target && sub ? formatMoney(effectivePrice({ ...sub, plan: target, priceOverride: null }), target.currency) + (sub.interval === 'YEARLY' ? ' al año' : ' al mes') : '';
   const label = modulo ? planItemLabel(modulo) : 'Más funciones';
+  const promo = target ? activePromo(target) : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 py-4">
@@ -90,10 +91,18 @@ export default async function UpgradePage({ searchParams }: { searchParams: { mo
               </h2>
               {target.description && <p className="text-sm text-muted-foreground">{target.description}</p>}
             </div>
-            <p className="text-2xl font-bold">
-              {formatMoney(target.priceMonthly, target.currency)}
-              <span className="text-sm font-normal text-muted-foreground">/mes</span>
-            </p>
+            <div className="text-right">
+              {promo && (
+                <p className="flex items-center justify-end gap-2 text-sm">
+                  <span className="text-muted-foreground line-through">{formatMoney(promo.before, target.currency)}</span>
+                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{promo.label ? `${promo.label} · -${promo.percent}%` : `-${promo.percent}%`}</span>
+                </p>
+              )}
+              <p className="text-2xl font-bold">
+                {formatMoney(target.priceMonthly, target.currency)}
+                <span className="text-sm font-normal text-muted-foreground">/mes</span>
+              </p>
+            </div>
           </div>
 
           <ul className="mt-5 grid gap-2 sm:grid-cols-2">

@@ -1541,6 +1541,11 @@ model Plan {
   highlighted     Boolean  @default(false) // tarjeta destacada
   badge           String? // p. ej. "Más popular"
   badgeStyle      String   @default("slate") // insignia en el sistema: slate | blue | violet | gold (con corona)
+  // Precio "antes" solo de marketing (tachado). Se cobra priceMonthly.
+  compareAtPrice  Float?
+  promoLabel      String?
+  promoStartsAt   DateTime?
+  promoEndsAt     DateTime?
   sortOrder       Int      @default(0)
   stripeProductId String?
   createdAt       DateTime @default(now())
@@ -1564,6 +1569,10 @@ model Subscription {
   interval             String    @default("MONTHLY") // MONTHLY, YEARLY
   priceOverride        Float? // precio especial para esta agencia
   extraModules         String[] @default([]) // modulos/funciones regalados fuera del plan
+  extraUsers           Int      @default(0) // usuarios extra contratados aparte del plan
+  extraUserPrice       Float    @default(0) // precio mensual por cada usuario extra
+  extraStorageGb       Int      @default(0) // GB extra contratados aparte del plan
+  extraStoragePrice    Float    @default(0) // precio mensual por cada GB extra
   // Descuento (p. ej. de un enlace): PERCENT | AMOUNT sobre el precio; sin fecha = para siempre
   discountType         String?
   discountValue        Float?

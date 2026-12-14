@@ -732,6 +732,107 @@ export function DiscountButton({ tenantId, current }: { tenantId: string; curren
   );
 }
 
+// Extras contratados aparte del plan: suben su limite y se suman a su mensualidad.
+const ADDONS = {
+  users: { title: 'Usuarios extra', unit: 'usuario', units: 'usuarios', priceLabel: 'Precio por usuario / mes', suggested: 300, max: 500, action: 'seats', qtyKey: 'extraUsers', priceKey: 'extraUserPrice' },
+  storage: { title: 'Espacio extra (GB)', unit: 'GB', units: 'GB', priceLabel: 'Precio por GB / mes', suggested: 50, max: 10_000, action: 'storage', qtyKey: 'extraStorageGb', priceKey: 'extraStoragePrice' },
+} as const;
+
+/** Agregar o quitar usuarios o GB extra a una agencia, con su propio precio. */
+export function AddonButton({
+  kind,
+  tenantId,
+  qty,
+  unitPrice,
+  planAmount,
+  currency,
+  yearly,
+}: {
+  kind: keyof typeof ADDONS;
+  tenantId: string;
+  qty: number;
+  unitPrice: number;
+  /** Lo que trae el plan (usuarios o GB); null = sin limite */
+  planAmount: number | null;
+  currency: string;
+  yearly: boolean;
+}) {
+  const cfg = ADDONS[kind];
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [count, setCount] = useState(String(qty));
+  const [price, setPrice] = useState(String(unitPrice || cfg.suggested));
+  const n = Math.min(cfg.max, Math.max(0, Math.round(Number(count) || 0)));
+  const each = Math.max(0, Number(price) || 0);
+  const total = n * each;
+  const fmtAmount = (v: number) => (kind === 'storage' ? `${+v.toFixed(1)} GB` : `${v} usuarios`);
+
+  const send = async (q: number) => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/tenants/${tenantId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: cfg.action, [cfg.qtyKey]: q, [cfg.priceKey]: each }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
+      toast.success(q > 0 ? `${cfg.title}: ${q} ${q === 1 ? cfg.unit : cfg.units}` : `${cfg.title}: quitado`);
+      if (data.warning) toast.warning(data.warning);
+      setOpen(false);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setOpen(true)}>
+        <Pencil className="mr-1 h-3 w-3" /> {qty > 0 ? 'Cambiar' : 'Agregar'}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{cfg.title}</DialogTitle>
+            <DialogDescription>Se suman al límite de su plan y a su cobro{yearly ? ' (x12 porque paga anual)' : ' mensual'}. El descuento de la agencia no aplica a los extras.</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Cantidad ({cfg.units})</Label>
+              <Input type="number" min={0} max={cfg.max} step={1} value={count} onChange={(e) => setCount(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{cfg.priceLabel}</Label>
+              <Input type="number" min={0} step="any" value={price} onChange={(e) => setPrice(e.target.value)} />
+            </div>
+          </div>
+          <div className="rounded-lg bg-muted/60 p-3 text-sm">
+            <p>
+              Límite: <b>{planAmount != null ? `${fmtAmount(planAmount)} del plan + ${n} = ${fmtAmount(planAmount + n)}` : 'Sin límite (el plan no tiene tope)'}</b>
+            </p>
+            <p>
+              Se suma: <b>{formatMoney(total, currency)}</b> al mes{yearly && total > 0 ? ` (${formatMoney(total * 12, currency)} al año)` : ''}
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            {qty > 0 && (
+              <Button variant="outline" className="text-red-600" onClick={() => send(0)} disabled={busy}>
+                Quitar
+              </Button>
+            )}
+            <Button onClick={() => send(n)} disabled={busy}>
+              {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Guardar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 /** Adjuntar la factura (folio + link) a un pago. */
 export function InvoiceButton({ tenantId, paymentId, folio, url, compact }: { tenantId: string; paymentId: string; folio: string | null; url: string | null; compact?: boolean }) {
   const router = useRouter();

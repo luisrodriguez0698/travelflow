@@ -6,7 +6,7 @@ import { ArrowUpRight, CheckCircle2, Clock, CreditCard, Crown, Download, FileChe
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { can } from '@/lib/permissions';
-import { accessState, activeDiscount, asBadgeStyle, basePrice, BLOCK_MESSAGES, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, STATUS_LABELS, type SubscriptionStatus } from '@/lib/plans';
+import { accessState, activeDiscount, asBadgeStyle, basePrice, BLOCK_MESSAGES, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, seatsPrice, storageLimitMb, storagePrice, STATUS_LABELS, userLimit, type SubscriptionStatus } from '@/lib/plans';
 import { PlanBadge } from '@/components/billing/plan-badge';
 import { FiscalProfileCard } from '@/components/billing/fiscal-profile-card';
 import { discountText } from '@/lib/offer-math';
@@ -136,6 +136,16 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
                   <p className="text-2xl font-bold">{sub.billingMode === 'NONE' ? 'Sin costo' : formatMoney(effectivePrice(sub), plan.currency)}</p>
                   {sub.billingMode !== 'NONE' && <p className="text-xs text-muted-foreground">por {sub.interval === 'YEARLY' ? 'año' : 'mes'}</p>}
                   {discount && sub.billingMode !== 'NONE' && <p className="text-xs text-muted-foreground line-through">{formatMoney(basePrice(sub), plan.currency)}</p>}
+                  {sub.extraUsers > 0 && sub.billingMode !== 'NONE' && (
+                    <p className="text-xs text-muted-foreground">
+                      Incluye {sub.extraUsers} usuario{sub.extraUsers === 1 ? '' : 's'} extra (+{formatMoney(seatsPrice(sub), plan.currency)})
+                    </p>
+                  )}
+                  {sub.extraStorageGb > 0 && sub.billingMode !== 'NONE' && (
+                    <p className="text-xs text-muted-foreground">
+                      Incluye {sub.extraStorageGb} GB extra (+{formatMoney(storagePrice(sub), plan.currency)})
+                    </p>
+                  )}
                 </div>
               </div>
               {discount && sub.billingMode !== 'NONE' && (
@@ -163,11 +173,11 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
                 )}
                 <p>
                   Usuarios: <b>{tenant._count.users}</b>
-                  {plan.maxUsers != null && ` de ${plan.maxUsers}`}
+                  {userLimit(sub) != null && ` de ${userLimit(sub)}`}
                 </p>
                 <p>
                   Espacio: <b>{formatBytes(tenant.storageBytes)}</b>
-                  {plan.maxStorageMb != null && ` de ${formatBytes(plan.maxStorageMb * MB)}`}
+                  {storageLimitMb(sub) != null && ` de ${formatBytes((storageLimitMb(sub) ?? 0) * MB)}`}
                 </p>
               </div>
               <div className="mt-4 flex flex-wrap gap-1">

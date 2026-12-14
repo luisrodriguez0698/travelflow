@@ -1,7 +1,7 @@
 import { DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { createS3Client, getBucketConfig } from './aws-config';
 import { prisma } from './prisma';
-import { MB } from './plans';
+import { MB, storageLimitMb } from './plans';
 
 // Espacio que ocupa cada agencia en el almacenamiento (todo vive en tenants/<id>/).
 // Al subir se suma el tamaño del archivo; una vez al dia se recalcula de verdad
@@ -55,7 +55,7 @@ export async function checkUploadAllowed(tenantId: string, size: number): Promis
   try {
     tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { storageBytes: true, subscription: { select: { plan: { select: { maxFileMb: true, maxStorageMb: true } } } } },
+      select: { storageBytes: true, subscription: { select: { extraStorageGb: true, plan: { select: { maxFileMb: true, maxStorageMb: true } } } } },
     });
   } catch (error) {
     // Columnas aun no creadas (falta prisma db push): no se frena la subida
@@ -67,9 +67,10 @@ export async function checkUploadAllowed(tenantId: string, size: number): Promis
   if (plan.maxFileMb != null && size > plan.maxFileMb * MB) {
     return { ok: false, error: `El archivo pesa más de ${plan.maxFileMb} MB, el máximo de tu plan.` };
   }
-  if (plan.maxStorageMb != null && tenant.storageBytes + size > plan.maxStorageMb * MB) {
-    const gb = plan.maxStorageMb >= 1024 ? `${(plan.maxStorageMb / 1024).toFixed(plan.maxStorageMb % 1024 ? 1 : 0)} GB` : `${plan.maxStorageMb} MB`;
-    return { ok: false, error: `Tu agencia ya usó los ${gb} de espacio de su plan. Borra archivos que no uses o cambia de plan.` };
+  const maxMb = storageLimitMb({ plan, extraStorageGb: tenant.subscription?.extraStorageGb });
+  if (maxMb != null && tenant.storageBytes + size > maxMb * MB) {
+    const gb = maxMb >= 1024 ? `${(maxMb / 1024).toFixed(maxMb % 1024 ? 1 : 0)} GB` : `${maxMb} MB`;
+    return { ok: false, error: `Tu agencia ya usó los ${gb} de espacio de su plan. Borra archivos que no uses, pide más espacio o cambia de plan.` };
   }
   return { ok: true };
 }

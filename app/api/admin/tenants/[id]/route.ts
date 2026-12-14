@@ -122,6 +122,24 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         if (sub.stripeSubscriptionId) await stripeTry(() => syncStripePrice(tenant.id));
         break;
       }
+      case 'seats': {
+        if (!sub) return NextResponse.json({ error: 'Primero asígnale un plan' }, { status: 400 });
+        await prisma.subscription.update({
+          where: { tenantId: tenant.id },
+          data: { extraUsers: body.extraUsers, extraUserPrice: body.extraUsers > 0 ? body.extraUserPrice : 0 },
+        });
+        if (sub.stripeSubscriptionId) await stripeTry(() => syncStripePrice(tenant.id));
+        break;
+      }
+      case 'storage': {
+        if (!sub) return NextResponse.json({ error: 'Primero asígnale un plan' }, { status: 400 });
+        await prisma.subscription.update({
+          where: { tenantId: tenant.id },
+          data: { extraStorageGb: body.extraStorageGb, extraStoragePrice: body.extraStorageGb > 0 ? body.extraStoragePrice : 0 },
+        });
+        if (sub.stripeSubscriptionId) await stripeTry(() => syncStripePrice(tenant.id));
+        break;
+      }
       case 'extras': {
         if (!sub) return NextResponse.json({ error: 'Primero asígnale un plan' }, { status: 400 });
         await prisma.subscription.update({ where: { tenantId: tenant.id }, data: { extraModules: Array.from(new Set(body.extraModules)) } });

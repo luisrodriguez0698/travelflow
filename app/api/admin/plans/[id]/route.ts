@@ -17,7 +17,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
     const plan = await prisma.$transaction(async (tx) => {
       if (data.highlighted) await tx.plan.updateMany({ where: { id: { not: params.id } }, data: { highlighted: false } });
-      return tx.plan.update({ where: { id: params.id }, data: { ...data, description: data.description ?? null, badge: data.badge || null } });
+      return tx.plan.update({ where: { id: params.id }, data: { ...data, description: data.description ?? null, badge: data.badge || null, promoLabel: data.promoLabel || null } });
     });
     await logPlatform(admin.email, 'plan.update', null, { planId: plan.id, name: plan.name });
     return NextResponse.json({ plan });
