@@ -10,13 +10,16 @@ export const OPTIONAL_MODULES = ALL_MODULES.filter((m) => !CORE_MODULES.includes
 export { MODULE_LABELS };
 
 /** Funciones del plan que no son un modulo del menu. */
-export const PLAN_FEATURES = ['web', 'chat', 'omnicanal'] as const;
+export const PLAN_FEATURES = ['web', 'chat', 'omnicanal', 'ia'] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 export const FEATURE_LABELS: Record<PlanFeature, string> = {
   web: 'Página web de la agencia',
   chat: 'Chat del equipo',
   omnicanal: 'Bandeja WhatsApp, Facebook e Instagram',
+  ia: 'Pilo IA: asistente con inteligencia artificial',
 };
+/** Pilo IA cuesta por uso: se prende a mano en cada plan (no viene de fabrica en uno nuevo). */
+export const AI_PLAN_ITEM: PlanFeature = 'ia';
 /** Todo lo que se puede prender o apagar en un plan (modulos + funciones). */
 export const PLAN_ITEMS: string[] = [...OPTIONAL_MODULES, ...PLAN_FEATURES];
 export const planItemLabel = (key: string): string =>
@@ -99,6 +102,7 @@ export interface PlanLike {
   maxStorageMb: number | null;
   maxFileMb: number | null;
   maxWaMessages?: number | null;
+  maxAiRequests?: number | null;
 }
 
 export interface SubscriptionLike {
@@ -120,6 +124,9 @@ export interface SubscriptionLike {
   /** GB extra contratados aparte del plan (se suman al cobro y al limite de espacio). */
   extraStorageGb?: number | null;
   extraStoragePrice?: number | null;
+  /** Paquetes extra de Pilo IA (cada uno = AI_PACK_SIZE usos al mes). */
+  extraAiPacks?: number | null;
+  extraAiPackPrice?: number | null;
   plan: PlanLike | null;
 }
 
@@ -141,7 +148,7 @@ export const BLOCK_MESSAGES: Record<BlockReason, string> = {
 const DAY = 86_400_000;
 const toDate = (d: Date | string | null) => (d ? new Date(d) : null);
 
-type PriceSub = Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'discountType' | 'discountValue' | 'discountEndsAt' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice'>;
+type PriceSub = Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'discountType' | 'discountValue' | 'discountEndsAt' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice' | 'extraAiPacks' | 'extraAiPackPrice'>;
 
 /** ¿Tiene un descuento vigente? */
 export function activeDiscount(sub: Partial<PriceSub>, now = new Date()): { type: string; value: number; endsAt: Date | null } | null {
@@ -172,13 +179,31 @@ export function storagePrice(sub: Pick<SubscriptionLike, 'interval' | 'extraStor
   return gb * each * (sub.interval === 'YEARLY' ? 12 : 1);
 }
 
-/** Todo lo contratado aparte del plan (usuarios + espacio). */
-export function addonsPrice(sub: Pick<SubscriptionLike, 'interval' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice'>): number {
-  return seatsPrice(sub) + storagePrice(sub);
+/** Usos de Pilo IA que trae cada paquete extra. */
+export const AI_PACK_SIZE = 100;
+
+/** Cobro por paquetes extra de Pilo IA en el periodo (mensual x 12 si paga anual). Sin descuento. */
+export function aiPacksPrice(sub: Pick<SubscriptionLike, 'interval' | 'extraAiPacks' | 'extraAiPackPrice'>): number {
+  const n = Math.max(0, sub.extraAiPacks ?? 0);
+  const each = Math.max(0, sub.extraAiPackPrice ?? 0);
+  return n * each * (sub.interval === 'YEARLY' ? 12 : 1);
+}
+
+/** Usos de Pilo IA al mes: los del plan + los paquetes extra (null = sin limite). */
+export function aiLimit(sub: { plan: Pick<PlanLike, 'maxAiRequests'> | null; extraAiPacks?: number | null }): number | null {
+  if (sub.plan?.maxAiRequests == null) return null;
+  return sub.plan.maxAiRequests + Math.max(0, sub.extraAiPacks ?? 0) * AI_PACK_SIZE;
+}
+
+type AddonFields = 'interval' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice' | 'extraAiPacks' | 'extraAiPackPrice';
+
+/** Todo lo contratado aparte del plan (usuarios + espacio + Pilo IA). */
+export function addonsPrice(sub: Pick<SubscriptionLike, AddonFields>): number {
+  return seatsPrice(sub) + storagePrice(sub) + aiPacksPrice(sub);
 }
 
 /** Precio sin descuento: plan + extras. */
-export function basePrice(sub: Pick<SubscriptionLike, 'priceOverride' | 'interval' | 'plan' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice'>): number {
+export function basePrice(sub: Pick<SubscriptionLike, 'priceOverride' | 'plan' | AddonFields>): number {
   return planPrice(sub) + addonsPrice(sub);
 }
 

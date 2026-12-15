@@ -30,6 +30,8 @@ export interface PlanSummary {
   maxStorageBytes: number | null;
   /** Avisos automaticos de WhatsApp: null = el plan no incluye la bandeja */
   wa: { used: number; limit: number | null; resetsAt: string } | null;
+  /** Usos de Pilo IA este mes: null = el plan no lo incluye */
+  ai: { used: number; limit: number | null; resetsAt: string } | null;
   payments: { id: string; amount: number; currency: string; paidAt: string; method: string; receiptUrl: string | null; invoiceFolio: string | null; invoiceUrl: string | null }[];
 }
 

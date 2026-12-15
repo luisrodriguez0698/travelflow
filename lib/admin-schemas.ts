@@ -17,6 +17,7 @@ export const planSchema = z.object({
   maxStorageMb: optionalLimit,
   maxFileMb: optionalLimit,
   maxWaMessages: optionalLimit,
+  maxAiRequests: optionalLimit,
   features: z.array(z.string().trim().min(1).max(120)).max(20),
   isActive: z.boolean(),
   isPublic: z.boolean(),
@@ -64,6 +65,8 @@ export const tenantActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('seats'), extraUsers: z.number().int().min(0).max(500), extraUserPrice: z.number().min(0).max(100_000) }),
   // GB extra de espacio (se suman a su mensualidad)
   z.object({ action: z.literal('storage'), extraStorageGb: z.number().int().min(0).max(10_000), extraStoragePrice: z.number().min(0).max(100_000) }),
+  // Paquetes extra de Pilo IA (cada uno = AI_PACK_SIZE usos al mes; se suman a su mensualidad)
+  z.object({ action: z.literal('ai'), extraAiPacks: z.number().int().min(0).max(1_000), extraAiPackPrice: z.number().min(0).max(100_000) }),
   z.object({ action: z.literal('extras'), extraModules: z.array(z.enum(PLAN_ITEMS as [string, ...string[]])).max(50) }),
 ]);
 

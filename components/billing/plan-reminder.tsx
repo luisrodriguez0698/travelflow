@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { motion } from 'framer-motion';
-import { ArrowRight, CalendarClock, HardDrive, Users, X } from 'lucide-react';
+import { ArrowRight, CalendarClock, HardDrive, Sparkles, Users, X } from 'lucide-react';
 import { formatBytes, formatMoney } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 import { PlanBadge } from './plan-badge';
@@ -31,7 +31,8 @@ export function PlanReminder() {
   const countdown = planCountdown(data);
   const usersPct = usagePct(data.users, data.maxUsers);
   const storagePct = usagePct(data.storageBytes, data.maxStorageBytes);
-  const usageTone = [toneFor(usersPct), toneFor(storagePct)];
+  const aiPct = data.ai ? usagePct(data.ai.used, data.ai.limit) : null;
+  const usageTone = [toneFor(usersPct), toneFor(storagePct), toneFor(aiPct)];
   const urgent = Boolean(data.warning) || (countdown != null && countdown.days <= 3) || usageTone.includes('bad');
   const attention = urgent || (countdown != null && countdown.days <= 7) || usageTone.includes('warn');
   if (hidden && !urgent) return null;
@@ -86,7 +87,7 @@ export function PlanReminder() {
         </div>
       </div>
 
-      <div className="grid flex-1 gap-3 sm:grid-cols-2">
+      <div className={cn('grid flex-1 gap-3 sm:grid-cols-2', data.ai && 'lg:grid-cols-3')}>
         <div className="space-y-1">
           <p className="flex items-center justify-between text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
@@ -111,6 +112,20 @@ export function PlanReminder() {
           </p>
           <MiniBar pct={storagePct ?? 0} tone={toneFor(storagePct)} />
         </div>
+        {data.ai && (
+          <div className="space-y-1">
+            <p className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <Sparkles className="h-3.5 w-3.5" /> Pilo IA
+              </span>
+              <span className="font-medium text-foreground">
+                {data.ai.used}
+                {data.ai.limit != null ? ` de ${data.ai.limit}` : ''}
+              </span>
+            </p>
+            <MiniBar pct={aiPct ?? 0} tone={toneFor(aiPct)} />
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-2">

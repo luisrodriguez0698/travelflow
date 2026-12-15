@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { motion } from 'framer-motion';
-import { AlertTriangle, ArrowRight, CalendarClock, Check, FileCheck2, FileText, Gift, HardDrive, Lock, MessageCircle, Receipt, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarClock, Check, FileCheck2, FileText, Gift, HardDrive, Lock, MessageCircle, Receipt, Sparkles, Users } from 'lucide-react';
+import { openChat } from '@/components/chat/chat-app';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { discountText } from '@/lib/offer-math';
@@ -46,6 +47,8 @@ export function PlanSummaryCard() {
   const usersPct = usagePct(data.users, data.maxUsers);
   const storagePct = usagePct(data.storageBytes, data.maxStorageBytes);
   const waPct = data.wa ? usagePct(data.wa.used, data.wa.limit) : null;
+  const aiPct = data.ai ? usagePct(data.ai.used, data.ai.limit) : null;
+  const gauges = 3 + (data.wa ? 1 : 0) + (data.ai ? 1 : 0);
   const countdown = planCountdown(data);
   const daysPct = countdown ? Math.max(0, Math.min(100, (countdown.days / countdown.total) * 100)) : 100;
   const daysTone = !countdown ? 'ok' : countdown.days <= 3 ? 'bad' : countdown.days <= 7 ? 'warn' : 'ok';
@@ -98,7 +101,7 @@ export function PlanSummaryCard() {
         )}
 
         {/* Uso del plan */}
-        <div className={cn('grid gap-3 md:grid-cols-3', data.wa && 'md:grid-cols-2 xl:grid-cols-4')}>
+        <div className={cn('grid gap-3 md:grid-cols-3', gauges === 4 && 'md:grid-cols-2 xl:grid-cols-4', gauges === 5 && 'md:grid-cols-2 xl:grid-cols-3')}>
           <Gauge
             icon={Users}
             title="Usuarios"
@@ -166,6 +169,38 @@ export function PlanSummaryCard() {
                     'Recordatorios automáticos'
                   )}
                   <span className="block text-xs text-muted-foreground">Se reinicia el {fmt(data.wa.resetsAt)} · no se acumula</span>
+                </>
+              }
+            />
+          )}
+          {data.ai && (
+            <Gauge
+              icon={Sparkles}
+              title="Pilo IA"
+              pct={aiPct ?? 100}
+              tone={toneFor(aiPct)}
+              delay={0.14}
+              center={
+                <>
+                  <span className="text-xl font-bold tabular-nums">{data.ai.used}</span>
+                  <span className="text-[10px] text-muted-foreground">{data.ai.limit != null ? `de ${data.ai.limit}` : 'sin límite'}</span>
+                </>
+              }
+              sub={
+                <>
+                  {data.ai.limit != null && data.ai.used >= data.ai.limit ? (
+                    <span className="font-medium text-red-600">Llegaste al límite del mes</span>
+                  ) : data.ai.limit != null ? (
+                    <>Te quedan <b>{data.ai.limit - data.ai.used}</b> este mes</>
+                  ) : (
+                    'Sugerencias con IA en la Bandeja'
+                  )}
+                  <span className="block text-xs text-muted-foreground">Se reinicia el {fmt(data.ai.resetsAt)} · no se acumula</span>
+                  {aiPct != null && aiPct >= 75 && (
+                    <button type="button" onClick={() => openChat({ kind: 'SUPPORT' })} className="mt-1 text-xs font-medium text-sky-600 underline-offset-2 hover:underline dark:text-sky-400">
+                      Pedir más usos
+                    </button>
+                  )}
                 </>
               }
             />

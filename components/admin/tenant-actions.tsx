@@ -20,7 +20,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { toast } from '@/lib/toast';
-import { BILLING_MODES, BILLING_MODE_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PLAN_ITEMS, STATUS_LABELS, SUBSCRIPTION_STATUSES, formatMoney, planItemLabel } from '@/lib/plans';
+import { AI_PACK_SIZE, BILLING_MODES, BILLING_MODE_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PLAN_ITEMS, STATUS_LABELS, SUBSCRIPTION_STATUSES, formatMoney, planItemLabel } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
 interface PlanOption {
@@ -734,8 +734,9 @@ export function DiscountButton({ tenantId, current }: { tenantId: string; curren
 
 // Extras contratados aparte del plan: suben su limite y se suman a su mensualidad.
 const ADDONS = {
-  users: { title: 'Usuarios extra', unit: 'usuario', units: 'usuarios', priceLabel: 'Precio por usuario / mes', suggested: 300, max: 500, action: 'seats', qtyKey: 'extraUsers', priceKey: 'extraUserPrice' },
-  storage: { title: 'Espacio extra (GB)', unit: 'GB', units: 'GB', priceLabel: 'Precio por GB / mes', suggested: 50, max: 10_000, action: 'storage', qtyKey: 'extraStorageGb', priceKey: 'extraStoragePrice' },
+  users: { title: 'Usuarios extra', unit: 'usuario', units: 'usuarios', priceLabel: 'Precio por usuario / mes', suggested: 300, max: 500, action: 'seats', qtyKey: 'extraUsers', priceKey: 'extraUserPrice', perUnit: 1 },
+  storage: { title: 'Espacio extra (GB)', unit: 'GB', units: 'GB', priceLabel: 'Precio por GB / mes', suggested: 50, max: 10_000, action: 'storage', qtyKey: 'extraStorageGb', priceKey: 'extraStoragePrice', perUnit: 1 },
+  ai: { title: `Pilo IA extra (paquetes de ${AI_PACK_SIZE} usos)`, unit: 'paquete', units: 'paquetes', priceLabel: 'Precio por paquete / mes', suggested: 99, max: 1_000, action: 'ai', qtyKey: 'extraAiPacks', priceKey: 'extraAiPackPrice', perUnit: AI_PACK_SIZE },
 } as const;
 
 /** Agregar o quitar usuarios o GB extra a una agencia, con su propio precio. */
@@ -766,7 +767,7 @@ export function AddonButton({
   const n = Math.min(cfg.max, Math.max(0, Math.round(Number(count) || 0)));
   const each = Math.max(0, Number(price) || 0);
   const total = n * each;
-  const fmtAmount = (v: number) => (kind === 'storage' ? `${+v.toFixed(1)} GB` : `${v} usuarios`);
+  const fmtAmount = (v: number) => (kind === 'storage' ? `${+v.toFixed(1)} GB` : kind === 'ai' ? `${v.toLocaleString('es-MX')} usos` : `${v} usuarios`);
 
   const send = async (q: number) => {
     setBusy(true);
@@ -810,7 +811,7 @@ export function AddonButton({
           </div>
           <div className="rounded-lg bg-muted/60 p-3 text-sm">
             <p>
-              Límite: <b>{planAmount != null ? `${fmtAmount(planAmount)} del plan + ${n} = ${fmtAmount(planAmount + n)}` : 'Sin límite (el plan no tiene tope)'}</b>
+              Límite: <b>{planAmount != null ? `${fmtAmount(planAmount)} del plan + ${fmtAmount(n * cfg.perUnit)} = ${fmtAmount(planAmount + n * cfg.perUnit)}${kind === 'ai' ? ' al mes' : ''}` : 'Sin límite (el plan no tiene tope)'}</b>
             </p>
             <p>
               Se suma: <b>{formatMoney(total, currency)}</b> al mes{yearly && total > 0 ? ` (${formatMoney(total * 12, currency)} al año)` : ''}

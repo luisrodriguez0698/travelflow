@@ -3,10 +3,11 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, Globe, Mail, MapPin, Phone } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { platformAdminOr404 } from '@/lib/platform';
-import { accessState, activeDiscount, basePrice, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, seatsPrice, storageLimitMb, storagePrice, userLimit, type BillingMode } from '@/lib/plans';
+import { accessState, activeDiscount, basePrice, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, seatsPrice, storageLimitMb, storagePrice, userLimit, aiPacksPrice, AI_PACK_SIZE, AI_PLAN_ITEM, type BillingMode } from '@/lib/plans';
 import { ALL_MODULES } from '@/lib/permissions';
 import { getPlatformSettings, isPlatformAdminEmail } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
+import { aiMonthCostUsd, aiStatus } from '@/lib/ai';
 import { SectionCard, StatusPill, UsageBar, fmtDate, fmtDateTime, fromNow, since } from '@/components/admin/ui';
 import { ViewAsButton } from '@/components/admin/view-as-button';
 import { ExclusiveInvitationToggle } from '@/components/admin/exclusive-invitation-toggle';
@@ -60,6 +61,8 @@ export default async function AdminTenantPage({ params }: { params: { id: string
   const storageMb = sub ? storageLimitMb(sub) : null;
   const maxStorage = storageMb != null ? storageMb * MB : null;
   const modules = plan ? new Set<string>([...CORE_MODULES, ...(planModules(sub) ?? [])]) : new Set<string>([...ALL_MODULES, ...PLAN_FEATURES]);
+  // Pilo IA: uso del mes y costo real aproximado en Claude
+  const [ai, aiCost] = plan && modules.has(AI_PLAN_ITEM) ? await Promise.all([aiStatus(tenant.id), aiMonthCostUsd(tenant.id)]) : [null, 0];
   const extras = new Set<string>(sub?.extraModules ?? []);
   const totalPaid = tenant.subscriptionPayments.reduce((s, p) => s + p.amount, 0);
 
@@ -186,6 +189,20 @@ export default async function AdminTenantPage({ params }: { params: { id: string
                   <AddonButton kind="storage" tenantId={tenant.id} qty={sub.extraStorageGb} unitPrice={sub.extraStoragePrice} planAmount={plan?.maxStorageMb != null ? plan.maxStorageMb / 1024 : null} currency={plan?.currency ?? 'MXN'} yearly={sub.interval === 'YEARLY'} />
                 </span>
               </Row>
+              {ai && (
+                <Row label="Pilo IA">
+                  <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                    <span className="text-right">
+                      {ai.used.toLocaleString('es-MX')} de {ai.limit != null ? ai.limit.toLocaleString('es-MX') : 'sin límite'} este mes
+                      <span className="block text-[11px] text-muted-foreground">
+                        Costo en Claude ≈ US${aiCost.toFixed(2)}
+                        {sub.extraAiPacks > 0 && ` · +${sub.extraAiPacks * AI_PACK_SIZE} extra (+${formatMoney(aiPacksPrice(sub), plan?.currency)} / ${sub.interval === 'YEARLY' ? 'año' : 'mes'})`}
+                      </span>
+                    </span>
+                    <AddonButton kind="ai" tenantId={tenant.id} qty={sub.extraAiPacks} unitPrice={sub.extraAiPackPrice} planAmount={plan?.maxAiRequests ?? null} currency={plan?.currency ?? 'MXN'} yearly={sub.interval === 'YEARLY'} />
+                  </span>
+                </Row>
+              )}
               <Row label="Inició">{fmtDate(sub.startedAt)}</Row>
               {source && <Row label="Llegó con enlace">{`${source.label || 'Sin nombre'} · ${discountText(source)}`}</Row>}
               {sub.trialEndsAt && <Row label="Prueba hasta">{fmtDate(sub.trialEndsAt)}</Row>}

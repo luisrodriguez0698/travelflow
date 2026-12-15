@@ -5,6 +5,7 @@ import { logPlatform, platformErrorResponse, requirePlatformAdmin } from '@/lib/
 import { deleteTenantSchema, tenantActionSchema } from '@/lib/admin-schemas';
 import { rateLimit } from '@/lib/rate-limit';
 import { deleteTenantFiles } from '@/lib/storage-usage';
+import { forgetAiPlan } from '@/lib/ai';
 import { isPlatformAdminEmail } from '@/lib/platform-core';
 import { cancelStripeSubscription, getStripe, setStripePaused, syncStripePrice } from '@/lib/stripe';
 import { notifyTenantAdmins } from '@/lib/billing-notify';
@@ -140,9 +141,20 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         if (sub.stripeSubscriptionId) await stripeTry(() => syncStripePrice(tenant.id));
         break;
       }
+      case 'ai': {
+        if (!sub) return NextResponse.json({ error: 'Primero asígnale un plan' }, { status: 400 });
+        await prisma.subscription.update({
+          where: { tenantId: tenant.id },
+          data: { extraAiPacks: body.extraAiPacks, extraAiPackPrice: body.extraAiPacks > 0 ? body.extraAiPackPrice : 0 },
+        });
+        forgetAiPlan(tenant.id);
+        if (sub.stripeSubscriptionId) await stripeTry(() => syncStripePrice(tenant.id));
+        break;
+      }
       case 'extras': {
         if (!sub) return NextResponse.json({ error: 'Primero asígnale un plan' }, { status: 400 });
         await prisma.subscription.update({ where: { tenantId: tenant.id }, data: { extraModules: Array.from(new Set(body.extraModules)) } });
+        forgetAiPlan(tenant.id);
         break;
       }
     }

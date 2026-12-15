@@ -6,6 +6,7 @@ import { accessState, activeDiscount, asBadgeStyle, basePrice, CORE_MODULES, eff
 import { getPlatformSettings } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
 import { waQuota } from '@/lib/wa-reminders';
+import { aiStatus } from '@/lib/ai';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,8 @@ export async function GET() {
     const plan = sub?.plan ?? null;
     const storageMb = sub ? storageLimitMb(sub) : null;
     const hasInbox = (planModules(sub) ?? ['omnicanal']).includes('omnicanal');
-    const wa = hasInbox ? await waQuota(user.tenantId) : null;
+    const [wa, aiState] = await Promise.all([hasInbox ? waQuota(user.tenantId) : null, aiStatus(user.tenantId)]);
+    const ai = aiState.included ? { used: aiState.used, limit: aiState.limit, resetsAt: aiState.resetsAt } : null;
     return NextResponse.json({
       hasPlan: Boolean(sub),
       planName: plan?.name ?? null,
@@ -66,6 +68,7 @@ export async function GET() {
       maxStorageBytes: storageMb != null ? storageMb * MB : null,
       extraStorageGb: sub?.extraStorageGb ?? 0,
       wa,
+      ai,
       payments: tenant.subscriptionPayments,
     });
   } catch (error) {

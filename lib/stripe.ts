@@ -50,7 +50,7 @@ export async function ensureStripeProduct(plan: Plan): Promise<string> {
   return product.id;
 }
 
-function priceData(productId: string, sub: Pick<Subscription, 'interval' | 'priceOverride' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice' | 'discountType' | 'discountValue' | 'discountEndsAt'> & { plan: Plan }) {
+function priceData(productId: string, sub: Pick<Subscription, 'interval' | 'priceOverride' | 'extraUsers' | 'extraUserPrice' | 'extraStorageGb' | 'extraStoragePrice' | 'extraAiPacks' | 'extraAiPackPrice' | 'discountType' | 'discountValue' | 'discountEndsAt'> & { plan: Plan }) {
   return {
     currency: sub.plan.currency.toLowerCase(),
     product: productId,

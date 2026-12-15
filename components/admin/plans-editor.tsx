@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/responsive-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
-import { activePromo, asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
+import { activePromo, asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, AI_PLAN_ITEM, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
 import { PlanBadge } from '@/components/billing/plan-badge';
 import { cn } from '@/lib/utils';
 import { checkRequired } from '@/lib/required-fields';
@@ -36,6 +36,7 @@ interface Plan {
   maxStorageMb: number | null;
   maxFileMb: number | null;
   maxWaMessages: number | null;
+  maxAiRequests: number | null;
   features: string[];
   isActive: boolean;
   isPublic: boolean;
@@ -63,6 +64,7 @@ interface Form {
   maxStorageGb: string;
   maxFileMb: string;
   maxWaMessages: string;
+  maxAiRequests: string;
   features: string;
   isActive: boolean;
   isPublic: boolean;
@@ -83,11 +85,12 @@ const EMPTY: Form = {
   priceYearly: '',
   currency: 'MXN',
   trialDays: '14',
-  modules: [...PLAN_ITEMS],
+  modules: PLAN_ITEMS.filter((m) => m !== AI_PLAN_ITEM),
   maxUsers: '5',
   maxStorageGb: '2',
   maxFileMb: '10',
   maxWaMessages: '100',
+  maxAiRequests: '300',
   features: '',
   isActive: true,
   isPublic: true,
@@ -116,6 +119,7 @@ const toForm = (p: Plan): Form => ({
   maxStorageGb: p.maxStorageMb != null ? String(+(p.maxStorageMb / 1024).toFixed(2)) : '',
   maxFileMb: p.maxFileMb != null ? String(p.maxFileMb) : '',
   maxWaMessages: p.maxWaMessages != null ? String(p.maxWaMessages) : '',
+  maxAiRequests: p.maxAiRequests != null ? String(p.maxAiRequests) : '',
   features: p.features.join('\n'),
   isActive: p.isActive,
   isPublic: p.isPublic,
@@ -144,6 +148,7 @@ function toPayload(f: Form) {
     maxStorageMb: f.maxStorageGb.trim() === '' ? null : Math.max(1, Math.round(Number(f.maxStorageGb) * 1024)),
     maxFileMb: intOrNull(f.maxFileMb),
     maxWaMessages: intOrNull(f.maxWaMessages),
+    maxAiRequests: intOrNull(f.maxAiRequests),
     features: f.features
       .split('\n')
       .map((s) => s.trim())
@@ -312,6 +317,12 @@ export function PlansEditor() {
                   <dt className="text-muted-foreground">WhatsApp/mes</dt>
                   <dd className="font-semibold">{limitText(p.maxWaMessages)}</dd>
                 </div>
+                {p.modules.includes(AI_PLAN_ITEM) && (
+                  <div className="rounded-lg bg-muted/50 p-2">
+                    <dt className="text-muted-foreground">Pilo IA/mes</dt>
+                    <dd className="font-semibold">{limitText(p.maxAiRequests)}</dd>
+                  </div>
+                )}
               </dl>
               <div className="mt-3 flex flex-wrap gap-1">
                 {PLAN_ITEMS.map((m) => (
@@ -467,6 +478,15 @@ export function PlansEditor() {
                   );
                 })}
               </div>
+              {form.modules.includes(AI_PLAN_ITEM) && (
+                <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3 dark:border-sky-500/30 dark:bg-sky-500/10">
+                  <div className="space-y-1">
+                    <span className="text-xs font-medium text-sky-800 dark:text-sky-200">Usos de Pilo IA al mes</span>
+                    <Input type="number" min={1} className="w-36" value={form.maxAiRequests} onChange={(e) => setForm({ ...form, maxAiRequests: e.target.value })} placeholder="Sin límite" />
+                  </div>
+                  <p className="min-w-[12rem] flex-1 text-xs text-sky-900/80 dark:text-sky-100/80">Cada sugerencia de Pilo cuenta 1. Se reinicia el día 1. Vacío = sin límite (cuidado: cada uso te cuesta en Claude).</p>
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5 sm:col-span-2">

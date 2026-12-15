@@ -36,7 +36,11 @@ import {
   CornerUpLeft,
   SmilePlus,
   Share2,
+  Sparkles,
+  Undo2,
 } from 'lucide-react';
+import { PlaneMascot } from '@/components/plane-mascot';
+import { setPiloAiStatus, usePiloAi } from '@/lib/use-pilo-ai';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PackagePicker, prefetchPackages } from './package-picker';
 import { SnoozeMenu, untilLabel } from './snooze-menu';
@@ -166,6 +170,87 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
   }, [text]);
   const quick = useQuickReplies();
   const [manage, setManage] = useState<{ text?: string } | null>(null);
+
+  // Pilo IA: sugiere la respuesta (o mejora lo escrito). Nunca envia: el agente revisa y envia.
+  const pilo = usePiloAi();
+  const [piloBusy, setPiloBusy] = useState(false);
+  // Lo que habia antes de la sugerencia (para "Deshacer"); null = no hay sugerencia en la caja
+  const [piloPrev, setPiloPrev] = useState<string | null>(null);
+  const piloAbort = useRef<AbortController | null>(null);
+  const revealRaf = useRef(0);
+  useEffect(() => {
+    setPiloPrev(null);
+    return () => {
+      piloAbort.current?.abort();
+      piloAbort.current = null;
+      cancelAnimationFrame(revealRaf.current);
+      setPiloBusy(false);
+    };
+  }, [id]);
+  useEffect(() => {
+    if (!text) setPiloPrev(null);
+  }, [text]);
+  // La sugerencia "se escribe" rapido en la caja (se siente vivo, no un pegado de golpe)
+  const revealText = (full: string) => {
+    cancelAnimationFrame(revealRaf.current);
+    const start = performance.now();
+    const duration = Math.min(900, 250 + full.length * 4);
+    const step = (t: number) => {
+      const n = Math.max(1, Math.min(full.length, Math.ceil((full.length * (t - start)) / duration)));
+      setText(full.slice(0, n));
+      if (n < full.length) revealRaf.current = requestAnimationFrame(step);
+      else requestAnimationFrame(() => {
+        const el = input.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      });
+    };
+    revealRaf.current = requestAnimationFrame(step);
+  };
+  const askPilo = async () => {
+    // Otro toque mientras piensa = cancelar
+    if (piloAbort.current) {
+      piloAbort.current.abort();
+      return;
+    }
+    const before = text;
+    const ctrl = new AbortController();
+    piloAbort.current = ctrl;
+    setPiloBusy(true);
+    try {
+      const res = await fetch(`/api/inbox/conversations/${id}/suggest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(before.trim() ? { draft: before } : {}),
+        signal: ctrl.signal,
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || typeof body?.text !== 'string') {
+        toast.error(body?.error ?? 'Pilo no pudo sugerir una respuesta');
+        return;
+      }
+      if (body.status) setPiloAiStatus(body.status);
+      if (ctrl.signal.aborted) return;
+      setPiloPrev(before);
+      revealText(body.text);
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') toast.error('Sin conexión: Pilo no pudo responder');
+    } finally {
+      if (piloAbort.current === ctrl) {
+        piloAbort.current = null;
+        setPiloBusy(false);
+      }
+    }
+  };
+  const piloLimitHit = !!pilo && pilo.limit != null && pilo.used >= pilo.limit;
+  const piloTitle = !pilo
+    ? ''
+    : !pilo.enabled
+      ? 'Pilo IA aún no está configurado'
+      : piloLimitHit
+        ? `Ya usaste los ${pilo.limit} usos de Pilo IA de este mes`
+        : `${text.trim() ? 'Pilo mejora lo que escribiste' : 'Pilo te sugiere qué contestar'} (lee el chat y tu catálogo)${pilo.limit != null ? ` · ${pilo.used} de ${pilo.limit} este mes` : ''}`;
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/inbox/conversations/${id}`, { cache: 'no-store' });
@@ -794,6 +879,26 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
               ) : (
               /* Respuestas rapidas */
               <div className="flex items-center gap-1.5 overflow-x-auto border-b px-3 py-2 [scrollbar-width:none]">
+                {pilo?.included && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={askPilo}
+                      disabled={!canWrite || (!piloBusy && (!pilo.enabled || piloLimitHit))}
+                      title={piloBusy ? 'Cancelar' : piloTitle}
+                      aria-label={piloBusy ? 'Cancelar sugerencia de Pilo' : piloTitle}
+                      className="relative flex h-7 shrink-0 items-center gap-1 overflow-hidden rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 pl-1 pr-2.5 text-xs font-semibold text-white shadow-sm shadow-sky-500/30 transition hover:-translate-y-px hover:shadow-md hover:shadow-sky-500/40 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                    >
+                      {piloBusy && <span aria-hidden className="absolute inset-0 animate-pulse bg-white/20" />}
+                      <span className="relative flex h-6 w-6 items-center justify-center rounded-md bg-white/90">
+                        <PlaneMascot size={20} mood={piloBusy ? 'happy' : 'idle'} />
+                      </span>
+                      <span className="relative">{piloBusy ? 'Pensando…' : text.trim() ? 'Mejorar' : 'Pilo'}</span>
+                      {!piloBusy && <Sparkles className="relative h-3 w-3 opacity-90" />}
+                    </button>
+                    <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+                  </>
+                )}
                 <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-violet-600 dark:text-violet-300">
                   <Zap className="h-3.5 w-3.5 fill-current" /> Rápidas
                 </span>
@@ -828,6 +933,38 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                 <div className="flex items-center gap-1.5 border-b bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-800 animate-in fade-in dark:bg-emerald-500/10 dark:text-emerald-200">
                   <TypingDots />
                   {teammateTyping.split(' ')[0]} está respondiendo este chat…
+                </div>
+              )}
+              {!noteMode && (piloBusy || piloPrev !== null) && (
+                <div className="flex items-center gap-2 border-b bg-sky-50/80 px-3 py-1.5 text-xs text-sky-900 animate-in fade-in dark:bg-sky-500/10 dark:text-sky-100">
+                  {piloBusy ? (
+                    <>
+                      <TypingDots />
+                      <span className="min-w-0 flex-1">Pilo está leyendo el chat y tu catálogo…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                      <span className="min-w-0 flex-1">
+                        Sugerencia de Pilo · revísala antes de enviar
+                        {pilo?.limit != null && pilo.limit - pilo.used <= Math.max(5, pilo.limit * 0.2) && (
+                          <span className="font-semibold text-amber-700 dark:text-amber-300"> · {pilo.used >= pilo.limit ? 'ya no quedan usos este mes' : `quedan ${pilo.limit - pilo.used} este mes`}</span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          cancelAnimationFrame(revealRaf.current);
+                          setText(piloPrev ?? '');
+                          setPiloPrev(null);
+                          input.current?.focus();
+                        }}
+                        className="inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline"
+                      >
+                        <Undo2 className="h-3 w-3" /> Deshacer
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
               {queued && !noteMode && (
@@ -866,6 +1003,7 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                 ref={input}
                 value={text}
                 onChange={(e) => {
+                  cancelAnimationFrame(revealRaf.current);
                   setText(e.target.value);
                   pingTyping(e.target.value);
                   trackMention(e.target.value, e.target.selectionStart ?? e.target.value.length);

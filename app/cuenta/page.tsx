@@ -6,7 +6,7 @@ import { ArrowUpRight, CheckCircle2, Clock, CreditCard, Crown, Download, FileChe
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { can } from '@/lib/permissions';
-import { accessState, activeDiscount, asBadgeStyle, basePrice, BLOCK_MESSAGES, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, seatsPrice, storageLimitMb, storagePrice, STATUS_LABELS, userLimit, type SubscriptionStatus } from '@/lib/plans';
+import { accessState, activeDiscount, asBadgeStyle, basePrice, BLOCK_MESSAGES, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, seatsPrice, storageLimitMb, storagePrice, STATUS_LABELS, userLimit, aiPacksPrice, AI_PACK_SIZE, type SubscriptionStatus } from '@/lib/plans';
 import { PlanBadge } from '@/components/billing/plan-badge';
 import { FiscalProfileCard } from '@/components/billing/fiscal-profile-card';
 import { discountText } from '@/lib/offer-math';
@@ -144,6 +144,11 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
                   {sub.extraStorageGb > 0 && sub.billingMode !== 'NONE' && (
                     <p className="text-xs text-muted-foreground">
                       Incluye {sub.extraStorageGb} GB extra (+{formatMoney(storagePrice(sub), plan.currency)})
+                    </p>
+                  )}
+                  {sub.extraAiPacks > 0 && sub.billingMode !== 'NONE' && (
+                    <p className="text-xs text-muted-foreground">
+                      Incluye {sub.extraAiPacks * AI_PACK_SIZE} usos extra de Pilo IA (+{formatMoney(aiPacksPrice(sub), plan.currency)})
                     </p>
                   )}
                 </div>

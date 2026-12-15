@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Check, Sparkles } from 'lucide-react';
 import type { PublicPlan } from '@/lib/public-plans';
-import { activePromo, CORE_MODULES, formatMoney, planItemLabel } from '@/lib/plans';
+import { activePromo, AI_PLAN_ITEM, CORE_MODULES, formatMoney, planItemLabel } from '@/lib/plans';
+import { PlaneMascot } from '@/components/plane-mascot';
 import type { ModulePermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +25,8 @@ function planPoints(p: PublicPlan): string[] {
   if (p.modules.includes('omnicanal')) {
     points.push(p.maxWaMessages != null ? `${p.maxWaMessages.toLocaleString('es-MX')} recordatorios de WhatsApp al mes` : 'Recordatorios de WhatsApp ilimitados');
   }
-  const modules = p.modules.filter((m) => !CORE_MODULES.includes(m as ModulePermission));
+  // Pilo IA va en su propio recuadro destacado
+  const modules = p.modules.filter((m) => !CORE_MODULES.includes(m as ModulePermission) && m !== AI_PLAN_ITEM);
   return [...points, ...modules.map((m) => planItemLabel(m))];
 }
 
@@ -104,6 +106,27 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
                   {showYearly && saving > 0 && <p className={cn('mt-1 text-xs font-medium', p.highlighted ? 'text-amber-300' : 'text-emerald-600')}>Ahorras {saving}%</p>}
                   {p.trialDays > 0 && <p className={cn('mt-1 text-xs', p.highlighted ? 'text-blue-100' : 'text-gray-500')}>{p.trialDays} días de prueba</p>}
                 </div>
+                {p.modules.includes(AI_PLAN_ITEM) && (
+                  <div
+                    className={cn(
+                      'mt-5 flex items-center gap-3 rounded-2xl p-3 ring-1',
+                      p.highlighted ? 'bg-white/10 ring-white/25' : 'bg-gradient-to-r from-sky-50 to-blue-50 ring-sky-200 dark:from-sky-500/10 dark:to-blue-500/10 dark:ring-sky-500/30'
+                    )}
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm">
+                      <PlaneMascot size={34} mood="wave" />
+                    </span>
+                    <div className="min-w-0 text-left">
+                      <p className={cn('flex items-center gap-1 text-sm font-bold', p.highlighted ? 'text-white' : 'text-sky-900 dark:text-sky-100')}>
+                        Pilo IA incluido <Sparkles className={cn('h-3.5 w-3.5', p.highlighted ? 'text-amber-300' : 'text-sky-500')} />
+                      </p>
+                      <p className={cn('text-xs leading-snug', p.highlighted ? 'text-blue-100' : 'text-sky-800/80 dark:text-sky-200/80')}>
+                        Te sugiere qué contestar en WhatsApp con tus paquetes y precios reales
+                        {p.maxAiRequests != null ? ` · ${p.maxAiRequests.toLocaleString('es-MX')} usos al mes` : ''}
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <ul className="mt-6 flex-1 space-y-2.5 text-sm">
                   {planPoints(p).map((f) => (
                     <li key={f} className="flex items-start gap-2">
