@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
+import { refreshEstimate } from '@/lib/fixed-expenses';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +69,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
         where: { id },
         data: { nextDueDate: latest.dueDate, lastReminderDue: null, lastReminderStage: null, lastReminderAt: null },
       });
+      if (expense.variableAmount) await refreshEstimate(tx, id);
     });
     return NextResponse.json({ success: true, nextDueDate: latest.dueDate });
   } catch (error) {

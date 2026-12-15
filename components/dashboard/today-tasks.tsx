@@ -7,6 +7,7 @@ import { AlertCircle, BookUser, Building2, Check, ClipboardList, Eye, FileText, 
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { InfoHint } from '@/components/info-hint';
+import { WhatsAppConfirmDialog } from '@/components/whatsapp-confirm-dialog';
 import type { TodayKind, TodayTask } from '@/lib/dashboard-today';
 
 // "Que hago hoy": lista de acciones del dia. Se pueden palomear (se recuerda en
@@ -55,6 +56,8 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
   const [done, setDone] = useState<Set<string>>(new Set());
   // Celular: se muestran las primeras pendientes; el resto con "Ver todas"
   const [expanded, setExpanded] = useState(false);
+  // WhatsApp por confirmar: se ve el mensaje antes de enviarlo (un clic por error no cuenta como hecho)
+  const [confirm, setConfirm] = useState<TodayTask | null>(null);
 
   useEffect(() => {
     // Lo que ya se envio hoy (desde cualquier dispositivo) cuenta como hecho
@@ -151,7 +154,7 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
                 Tu lista del día, armada sola: a quién <b>cobrar</b>, qué <b>proveedor pagar</b>, quién vio o aceptó su <b>cotización</b>, qué
                 <b> prospecto</b> espera respuesta, quién sale de viaje y a quién pedirle reseña.
               </p>
-              <p>Toca una tarea: el WhatsApp ya va escrito. Se palomea al hacerla.</p>
+              <p>Toca el botón verde: ves el WhatsApp ya escrito, lo corriges si quieres y confirmas. Se palomea al enviarlo.</p>
             </InfoHint>
           </h3>
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
@@ -202,17 +205,15 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
                 </Link>
                 {t.amount !== null && <span className="hidden shrink-0 text-sm font-bold tabular-nums sm:block">{money(t.amount)}</span>}
                 {t.whatsapp && (
-                  <a
-                    href={t.whatsapp}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => sent(t)}
+                  <button
+                    type="button"
+                    onClick={() => setConfirm(t)}
                     title="Enviar WhatsApp"
-                    aria-label="Enviar WhatsApp"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm transition-transform hover:scale-110"
+                    aria-label={`Enviar WhatsApp: ${t.title}`}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm transition-transform hover:scale-110 active:scale-95"
                   >
                     <MessageCircle className="h-4 w-4" />
-                  </a>
+                  </button>
                 )}
               </li>
             );
@@ -236,6 +237,13 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
           </p>
         )}
       </div>
+      <WhatsAppConfirmDialog
+        href={confirm?.whatsapp ?? null}
+        title={confirm?.title ?? ''}
+        subtitle={confirm ? [confirm.detail, confirm.amount !== null ? money(confirm.amount) : null].filter(Boolean).join(' · ') : undefined}
+        onOpenChange={(open) => !open && setConfirm(null)}
+        onConfirm={() => confirm && sent(confirm)}
+      />
     </Card>
   );
 }

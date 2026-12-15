@@ -12,7 +12,7 @@ import { monthStartMx } from './inbox-shared';
 /** Rapido y barato: sugerencias, resumenes, etiquetas. */
 export const AI_MODEL_FAST = 'claude-haiku-5-5';
 
-export type AiKind = 'SUGGEST_REPLY';
+export type AiKind = 'SUGGEST_REPLY' | 'SUMMARY';
 
 export class AiError extends Error {
   constructor(message: string, public status = 400) {
@@ -112,6 +112,8 @@ export interface AskInput {
   maxTokens?: number;
   effort?: 'low' | 'medium' | 'high';
   model?: string;
+  /** Respuesta en JSON con esta forma (salida estructurada: Claude no se puede salir del formato). */
+  jsonSchema?: Record<string, unknown>;
 }
 
 export async function askClaude(input: AskInput): Promise<string> {
@@ -124,9 +126,13 @@ export async function askClaude(input: AskInput): Promise<string> {
       model,
       max_tokens: input.maxTokens ?? 2000,
       system: [{ type: 'text', text: input.system, cache_control: { type: 'ephemeral' } }],
-      output_config: { effort: input.effort ?? 'low' },
+      output_config: {
+        effort: input.effort ?? 'low',
+        ...(input.jsonSchema ? { format: { type: 'json_schema' as const, schema: input.jsonSchema } } : {}),
+      },
       messages: input.messages,
     });
+    if (response.stop_reason === 'max_tokens' && input.jsonSchema) throw new AiError('Pilo no alcanzó a terminar. Intenta de nuevo.', 422);
     inputTokens = response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0);
     outputTokens = response.usage.output_tokens;
     if (response.stop_reason === 'refusal') throw new AiError('Pilo prefirió no responder a este chat. Escríbelo tú.', 422);

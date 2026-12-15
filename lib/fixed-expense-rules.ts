@@ -18,6 +18,19 @@ export const EXPENSE_CATEGORIES = {
 } as const;
 export type ExpenseCategory = keyof typeof EXPENSE_CATEGORIES;
 
+/** Categorias cuyo recibo suele cambiar cada periodo (monto aproximado por defecto). */
+export const VARIABLE_CATEGORIES: readonly string[] = ['LUZ', 'AGUA', 'TELEFONO', 'GAS'];
+
+/** Cuantos pagos recientes se promedian para el monto aproximado. */
+export const ESTIMATE_WINDOW = 3;
+
+/** Promedio de los pagos mas recientes, redondeado a centavos (null si no hay pagos). */
+export function estimateAmount(amounts: number[]): number | null {
+  const valid = amounts.filter((a) => Number.isFinite(a) && a > 0).slice(0, ESTIMATE_WINDOW);
+  if (valid.length === 0) return null;
+  return Math.round((valid.reduce((s, a) => s + a, 0) / valid.length) * 100) / 100;
+}
+
 export const EXPENSE_FREQUENCIES = {
   WEEKLY: { label: 'Semanal', months: 0, days: 7, perMonth: 52 / 12 },
   BIWEEKLY: { label: 'Quincenal', months: 0, days: 14, perMonth: 26 / 12 },

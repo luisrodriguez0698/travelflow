@@ -38,12 +38,13 @@ export async function runFixedExpenseReminders(now: Date = new Date()) {
     const due = e.nextDueDate.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: 'UTC' });
     const title =
       stage === 'OVERDUE' ? `Gasto vencido: ${e.name}` : stage === 'DUE' ? `Hoy vence: ${e.name}` : `Próximo pago: ${e.name}`;
+    const amount = `${e.variableAmount ? 'aprox. ' : ''}${formatMoney(e.amount)}`;
     const body =
       stage === 'OVERDUE'
-        ? `${category} de ${formatMoney(e.amount)} venció el ${due} (hace ${Math.abs(days)} día${Math.abs(days) === 1 ? '' : 's'}).`
+        ? `${category} de ${amount} venció el ${due} (hace ${Math.abs(days)} día${Math.abs(days) === 1 ? '' : 's'}).`
         : stage === 'DUE'
-          ? `${category} de ${formatMoney(e.amount)} vence hoy.`
-          : `${category} de ${formatMoney(e.amount)} vence el ${due} (en ${days} día${days === 1 ? '' : 's'}).`;
+          ? `${category} de ${amount} vence hoy.`
+          : `${category} de ${amount} vence el ${due} (en ${days} día${days === 1 ? '' : 's'}).`;
 
     await notifyActivity({ tenantId: e.tenantId, actor: SYSTEM_ACTOR, type: 'FIXED_EXPENSE', title, body, url: '/expenses' });
     await prisma.fixedExpense.update({

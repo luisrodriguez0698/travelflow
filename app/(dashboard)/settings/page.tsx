@@ -29,6 +29,7 @@ import Image from 'next/image';
 import { DangerZone } from '@/components/danger-zone';
 import { CustomDomainCard } from '@/components/custom-domain-card';
 import { MessageTemplatesCard } from '@/components/message-templates-card';
+import { PiloInstructionsCard } from '@/components/pilo-instructions-card';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { PlanSummaryCard } from '@/components/billing/plan-summary-card';
@@ -458,6 +459,9 @@ export default function SettingsPage() {
 
       {/* Textos de los seguimientos por WhatsApp */}
       <MessageTemplatesCard canEdit={can('configuracion', 'edit')} />
+
+      {/* Tono, politicas y preguntas frecuentes que Pilo IA usa al sugerir respuestas */}
+      <PiloInstructionsCard canEdit={can('configuracion', 'edit')} />
 
       {/* Dominio propio: pagina web y links a clientes con la marca de la agencia */}
       <CustomDomainCard />

@@ -66,6 +66,7 @@ import {
   EXPENSE_CATEGORIES,
   EXPENSE_FREQUENCIES,
   REMIND_OPTIONS,
+  VARIABLE_CATEGORIES,
   advanceDueDate,
   dateToDay,
   daysUntil,
@@ -95,6 +96,7 @@ interface Expense {
   name: string;
   category: ExpenseCategory;
   amount: number;
+  variableAmount: boolean;
   frequency: keyof typeof EXPENSE_FREQUENCIES;
   dueDay: number | null;
   nextDueDate: string;
@@ -128,6 +130,7 @@ interface FormState {
   name: string;
   category: ExpenseCategory;
   amount: string;
+  variableAmount: boolean;
   frequency: keyof typeof EXPENSE_FREQUENCIES;
   nextDueDate: string;
   notify: boolean;
@@ -140,6 +143,7 @@ const EMPTY_FORM: FormState = {
   name: '',
   category: 'LUZ',
   amount: '',
+  variableAmount: true,
   frequency: 'BIMONTHLY',
   nextDueDate: '',
   notify: true,
@@ -235,6 +239,7 @@ export default function FixedExpensesPage() {
       name: e.name,
       category: e.category,
       amount: String(e.amount),
+      variableAmount: e.variableAmount,
       frequency: e.frequency,
       nextDueDate: dateToDay(e.nextDueDate),
       notify: e.notify,
@@ -250,7 +255,14 @@ export default function FixedExpensesPage() {
       // Si el nombre era el de la categoria anterior (o vacio), se cambia por el nuevo
       const wasDefault = !f.name.trim() || f.name === EXPENSE_CATEGORIES[f.category].label;
       const frequency = category === 'LUZ' || category === 'AGUA' ? 'BIMONTHLY' : f.frequency === 'BIMONTHLY' ? 'MONTHLY' : f.frequency;
-      return { ...f, category, name: wasDefault ? EXPENSE_CATEGORIES[category].label : f.name, frequency: editing ? f.frequency : frequency };
+      return {
+        ...f,
+        category,
+        name: wasDefault ? EXPENSE_CATEGORIES[category].label : f.name,
+        frequency: editing ? f.frequency : frequency,
+        // Luz, agua, telefono y gas cambian cada recibo: se sugiere "monto aproximado"
+        variableAmount: editing ? f.variableAmount : VARIABLE_CATEGORIES.includes(category),
+      };
     });
   };
 
@@ -304,7 +316,9 @@ export default function FixedExpensesPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error);
-      toast.success(`${paying.name} pagado`, { description: `Próximo vencimiento: ${fmtDay(data.nextDueDate)}` });
+      toast.success(`${paying.name} pagado`, {
+        description: `Próximo vencimiento: ${fmtDay(data.nextDueDate)}${paying.variableAmount ? ' · el monto aproximado se ajustó con tus últimos pagos' : ''}`,
+      });
       setPaying(null);
       load();
     } catch (err) {
@@ -379,7 +393,17 @@ export default function FixedExpensesPage() {
               {EXPENSE_CATEGORIES[e.category]?.label} · {EXPENSE_FREQUENCIES[e.frequency]?.label}
             </p>
           </div>
-          <p className="text-lg font-bold shrink-0">{money(e.amount)}</p>
+          <div className="text-right shrink-0">
+            <p className="text-lg font-bold leading-tight" title={e.variableAmount ? 'Monto aproximado: el real se pone al pagar' : undefined}>
+              {e.variableAmount && <span className="text-muted-foreground font-medium mr-0.5">≈</span>}
+              {money(e.amount)}
+            </p>
+            {e.variableAmount && (
+              <p className="text-[11px] text-muted-foreground">
+                {e.lastPayment ? `Último: ${money(e.lastPayment.amount)}` : 'aproximado'}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-2 text-sm">
@@ -538,10 +562,22 @@ export default function FixedExpensesPage() {
                 <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ej. Luz oficina centro" maxLength={120} />
               </div>
               <div className="space-y-1.5">
-                <Label>Monto *</Label>
+                <Label>{form.variableAmount ? 'Monto aproximado *' : 'Monto *'}</Label>
                 <Input type="number" min={0} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" />
               </div>
             </div>
+
+            <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer">
+              <div>
+                <p className="text-sm font-medium">El monto cambia cada vez</p>
+                <p className="text-xs text-muted-foreground">
+                  {form.variableAmount
+                    ? 'Es una referencia. Al pagar pones lo que llegó en el recibo y el aproximado se ajusta solo con tus últimos pagos.'
+                    : 'Actívalo para recibos como luz, agua o teléfono, que suben o bajan.'}
+                </p>
+              </div>
+              <Switch checked={form.variableAmount} onCheckedChange={(v) => setForm({ ...form, variableAmount: v })} />
+            </label>
 
             <div className="grid sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
@@ -646,8 +682,22 @@ export default function FixedExpensesPage() {
           <div className="space-y-4 py-2">
             <div className="grid sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Monto pagado *</Label>
-                <Input type="number" min={0} step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+                <Label>{paying?.variableAmount ? 'Monto real del recibo *' : 'Monto pagado *'}</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  onFocus={(e) => paying?.variableAmount && e.target.select()}
+                  autoFocus={paying?.variableAmount}
+                />
+                {paying?.variableAmount && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Aproximado {money(paying.amount)}
+                    {paying.lastPayment && ` · último pago ${money(paying.lastPayment.amount)}`}
+                  </p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Fecha de pago</Label>

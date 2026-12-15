@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { PlaneMascot } from '@/components/plane-mascot';
 import { setPiloAiStatus, usePiloAi } from '@/lib/use-pilo-ai';
+import { PiloSummaryDialog } from './pilo-summary';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PackagePicker, prefetchPackages } from './package-picker';
 import { SnoozeMenu, untilLabel } from './snooze-menu';
@@ -125,6 +126,12 @@ export type DealKind = 'quote' | 'sale';
 /** Lo que no se envio de un chat (se guarda al cambiar de chat). */
 type InboxDraft = { text: string; file: File | null; replyTo: InboxMessageDTO | null; noteMode: boolean };
 
+/** Precios o montos en un texto ("$69,900", "12,500 MXN", "300 dólares"): Pilo los pide confirmar. */
+const PRICE_RE = /\$\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:MXN|USD|pesos|d[oó]lares|dlls))?|\b\d[\d,]*(?:\.\d+)?\s?(?:MXN|USD|pesos|d[oó]lares|dlls)\b/gi;
+function findPrices(text: string): string[] {
+  return Array.from(new Set((text.match(PRICE_RE) ?? []).map((p) => p.trim()))).slice(0, 4);
+}
+
 export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, onClose, details = false, compact = false, focusMessage = null }: Props) {
   const router = useRouter();
   // Lo ultimo que se vio de este chat se pinta al instante; se actualiza por detras
@@ -174,6 +181,7 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
   // Pilo IA: sugiere la respuesta (o mejora lo escrito). Nunca envia: el agente revisa y envia.
   const pilo = usePiloAi();
   const [piloBusy, setPiloBusy] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   // Lo que habia antes de la sugerencia (para "Deshacer"); null = no hay sugerencia en la caja
   const [piloPrev, setPiloPrev] = useState<string | null>(null);
   const piloAbort = useRef<AbortController | null>(null);
@@ -190,6 +198,12 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
   useEffect(() => {
     if (!text) setPiloPrev(null);
   }, [text]);
+  // Precios en la sugerencia de Pilo: hay que confirmarlos antes de enviar (false -> 'asking' -> true)
+  const [pricesOk, setPricesOk] = useState<boolean | 'asking'>(false);
+  const piloPrices = piloPrev !== null && !piloBusy ? findPrices(text) : [];
+  useEffect(() => {
+    setPricesOk(false);
+  }, [piloPrev, id]);
   // La sugerencia "se escribe" rapido en la caja (se siente vivo, no un pegado de golpe)
   const revealText = (full: string) => {
     cancelAnimationFrame(revealRaf.current);
@@ -571,9 +585,14 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     sendKey.current = null;
   }, [text, file, id]);
 
-  const send = async () => {
+  const send = async (pricesConfirmed?: unknown) => {
     if (noteMode) return saveNote();
     if (sending || (!text.trim() && !file)) return;
+    // Pilo puso precios o montos: el agente los confirma antes de que le lleguen al cliente
+    if (piloPrices.length > 0 && pricesOk !== true && pricesConfirmed !== true) {
+      setPricesOk('asking');
+      return;
+    }
     setQueued(false);
     setSending(true);
     try {
@@ -713,6 +732,20 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
               <span className="shrink-0">{card.assignedUserId ? (card.assignedUserId === me ? 'Lo atiendes tú' : `Atiende ${card.assignedName}`) : 'Sin asignar'}</span>
             </p>
           </div>
+          {pilo?.included && (
+            <button
+              type="button"
+              onClick={() => setSummaryOpen(true)}
+              title="Resumen de Pilo: qué busca, qué falta para cotizar y lo que ha pasado"
+              aria-label="Ver resumen de Pilo"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 pl-1 pr-1 text-xs font-semibold text-sky-800 transition hover:-translate-y-px hover:bg-sky-100 hover:shadow-sm active:translate-y-0 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200 sm:pr-2.5"
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-white">
+                <PlaneMascot size={20} />
+              </span>
+              <span className={cn('hidden', !compact && 'sm:inline')}>Resumen</span>
+            </button>
+          )}
           <StageMenu stage={card.stage} onPick={(s) => patch({ stage: s }, `Movido a ${LEAD_STAGES[s].label}`)} />
           {!compact && (
             <Button
@@ -963,7 +996,55 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                       >
                         <Undo2 className="h-3 w-3" /> Deshacer
                       </button>
+                      <Link href="/settings#pilo" title="Tono, políticas y preguntas frecuentes que usa Pilo" className="hidden font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300 sm:inline">
+                        Ajustar a Pilo
+                      </Link>
                     </>
+                  )}
+                </div>
+              )}
+              {/* Precios de Pilo: el agente confirma que estan bien antes de que salgan al cliente */}
+              {!noteMode && piloPrices.length > 0 && pricesOk !== true && (
+                <div
+                  className={cn(
+                    'flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-3 py-2 text-xs animate-in fade-in',
+                    pricesOk === 'asking'
+                      ? 'bg-amber-100 text-amber-950 dark:bg-amber-500/20 dark:text-amber-50'
+                      : 'bg-amber-50/80 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100'
+                  )}
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span className="min-w-0 flex-1">
+                    {pricesOk === 'asking' ? '¿Confirmas estos precios antes de enviarlos?' : 'Pilo incluyó precios: confírmalos con tu catálogo antes de enviar'}{' '}
+                    {piloPrices.map((p) => (
+                      <b key={p} className="mr-1 inline-block rounded bg-white/70 px-1 tabular-nums dark:bg-black/20">
+                        {p}
+                      </b>
+                    ))}
+                  </span>
+                  {pricesOk === 'asking' && (
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPricesOk(false);
+                          input.current?.focus();
+                        }}
+                        className="rounded-md px-2 py-1 font-medium hover:bg-amber-200/60 dark:hover:bg-amber-500/20"
+                      >
+                        Corregir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPricesOk(true);
+                          void send(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 font-semibold text-white shadow-sm hover:bg-emerald-700"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Sí, están bien · Enviar
+                      </button>
+                    </span>
                   )}
                 </div>
               )}
@@ -1103,10 +1184,13 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                   disabled={sending || (!text.trim() && (noteMode || !file))}
                   className={cn(
                     'ml-auto h-9 gap-1.5 rounded-xl px-4 text-white shadow-sm transition hover:-translate-y-px hover:shadow active:translate-y-0',
-                    noteMode ? 'bg-amber-500 hover:bg-amber-600' : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600'
+                    noteMode || (piloPrices.length > 0 && pricesOk !== true)
+                      ? 'bg-amber-500 hover:bg-amber-600'
+                      : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600'
                   )}
                 >
-                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : noteMode ? <Lock className="h-4 w-4" /> : <Send className="h-4 w-4" />} {noteMode ? 'Guardar nota' : 'Enviar'}
+                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : noteMode ? <Lock className="h-4 w-4" /> : <Send className="h-4 w-4" />}{' '}
+                  {noteMode ? 'Guardar nota' : piloPrices.length > 0 && pricesOk !== true ? 'Revisar precios' : 'Enviar'}
                 </Button>
               </div>
             </div>
@@ -1125,6 +1209,24 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
         }}
       />
       <QuickRepliesManager open={!!manage} onOpenChange={(v) => !v && setManage(null)} initialText={manage?.text} />
+      {pilo?.included && (
+        <PiloSummaryDialog
+          conversationId={id}
+          open={summaryOpen}
+          onOpenChange={setSummaryOpen}
+          onUseMessage={
+            canWrite
+              ? (msg) => {
+                  // Igual que una sugerencia: se puede deshacer y, si trae precios, se confirman antes de enviar
+                  setNoteMode(false);
+                  setPiloPrev(text);
+                  revealText(msg);
+                }
+              : undefined
+          }
+          onQuote={compact ? undefined : () => startDeal('quote')}
+        />
+      )}
 
       {/* ── Ficha del cliente ── */}
       {details && showInfo && !compact && <DetailsAside card={card} me={me} canAssign={canAssign} team={team} patch={patch} onStart={startDeal} starting={starting} onTags={setTags} onSnooze={snooze} />}

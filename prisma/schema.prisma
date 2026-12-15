@@ -24,6 +24,14 @@ model Tenant {
   metaOneClick Boolean @default(false)
   // Bandeja en piloto: la agencia la tiene aunque la Bandeja no este abierta para todas (PlatformSetting.inboxForAll). Se activa en /admin
   inboxPilot Boolean @default(false)
+  // "Instrucciones para Pilo" (Configuracion): Pilo IA las lee en cada sugerencia
+  piloTone     String? @db.Text // tono: "háblale de usted", "agencia de lujo"…
+  piloPolicies String? @db.Text // formas de pago, apartado, cancelaciones
+  piloFaq      String? @db.Text // horario, ubicacion, si incluyen vuelos…
+  piloStages   Json? // etapas del resumen de Pilo [{label, hint}] (null = las estandar)
+  // Primer contacto: antes de dar precios, Pilo pide estos datos (null = los estandar)
+  piloAskFirst Boolean @default(true)
+  piloIntake   Json? // ["¿A dónde quieren viajar?", ...]
   // Respuestas rapidas de la Bandeja: true cuando ya se crearon las de ejemplo (si las borran todas, no vuelven)
   quickRepliesSeeded Boolean @default(false)
   // Chat del equipo: dias que se guardan los mensajes (7, 30 o 90). Soporte NIIX siempre 7 dias
@@ -1015,7 +1023,8 @@ model FixedExpense {
   tenantId         String
   name             String
   category         String    // LUZ, AGUA, RENTA, INTERNET, TELEFONO, GAS, NOMINA, IMPUESTOS, SEGURO, SOFTWARE, MANTENIMIENTO, OTRO
-  amount           Float
+  amount           Float     // si variableAmount, es un monto aproximado (promedio de los ultimos pagos)
+  variableAmount   Boolean   @default(false) // luz, agua, telefono: el monto real se captura al pagar
   frequency        String    @default("MONTHLY") // WEEKLY, BIWEEKLY, MONTHLY, BIMONTHLY, QUARTERLY, SEMIANNUAL, YEARLY
   dueDay           Int?      // dia del mes en que vence (frecuencias por meses)
   nextDueDate      DateTime
@@ -1386,6 +1395,10 @@ model InboxConversation {
   pinnedBy       String[]  @default([]) // usuarios que lo fijaron arriba (cada quien los suyos)
   sharedWith     String[]  @default([]) // el dueño del WhatsApp le compartio este chat a estos usuarios
   awaySentAt     DateTime? // ultima respuesta automatica "fuera de horario" (no se repite en cada mensaje)
+  // Resumen de Pilo IA (lo comparte todo el equipo). Se reusa gratis mientras no lleguen mensajes nuevos
+  aiSummary      Json?
+  aiSummaryAt    DateTime? // cuando se hizo
+  aiSummaryUpTo  DateTime? // fecha del ultimo mensaje que alcanzo a leer
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

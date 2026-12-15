@@ -31,25 +31,73 @@ export type DesignTheme = z.infer<typeof themeSchema>;
 
 const id = z.string().min(1).max(40);
 
+/** Estilo propio de un bloque (todo opcional: sin nada, usa el del tema). */
+export const blockStyleSchema = z.object({
+  bg: z.union([hex, z.literal('')]).optional(),
+  color: z.union([hex, z.literal('')]).optional(),
+  pad: z.enum(['none', 'sm', 'md', 'lg']).optional(),
+});
+export type BlockStyle = z.infer<typeof blockStyleSchema>;
+export type BlockPad = NonNullable<BlockStyle['pad']>;
+export const BLOCK_PADS: Record<BlockPad, { label: string; css: string }> = {
+  none: { label: 'Nada', css: '0' },
+  sm: { label: 'Poco', css: '0.75rem' },
+  md: { label: 'Normal', css: '1.25rem' },
+  lg: { label: 'Mucho', css: '2rem' },
+};
+
+/** Que parte de la foto se ve cuando se recorta. */
+const focus = z.enum(['top', 'center', 'bottom']).optional();
+export type ImageFocus = NonNullable<z.infer<typeof focus>>;
+
+const base = { id, style: blockStyleSchema.optional() };
+
 export const blockSchema = z.discriminatedUnion('type', [
-  z.object({ id, type: z.literal('cover'), image: optionalImage, title: shortText(120), subtitle: shortText(200), overlay: z.number().min(0).max(85) }),
-  z.object({ id, type: z.literal('text'), text: shortText(2000), align: z.enum(['left', 'center']), size: z.enum(['sm', 'md', 'lg']) }),
-  z.object({ id, type: z.literal('details') }),
-  z.object({ id, type: z.literal('countdown'), label: shortText(80) }),
-  z.object({ id, type: z.literal('image'), image: optionalImage, caption: shortText(160) }),
+  z.object({ ...base, type: z.literal('cover'), image: optionalImage, focus, title: shortText(120), subtitle: shortText(200), overlay: z.number().min(0).max(85) }),
+  z.object({ ...base, type: z.literal('text'), text: shortText(2000), align: z.enum(['left', 'center']), size: z.enum(['sm', 'md', 'lg']) }),
+  z.object({ ...base, type: z.literal('details') }),
+  z.object({ ...base, type: z.literal('countdown'), label: shortText(80) }),
+  z.object({ ...base, type: z.literal('image'), image: optionalImage, focus, caption: shortText(160) }),
   z.object({
-    id,
+    ...base,
     type: z.literal('schedule'),
     title: shortText(80),
     items: z.array(z.object({ time: shortText(20), label: shortText(120) })).max(20),
   }),
-  z.object({ id, type: z.literal('map') }),
-  z.object({ id, type: z.literal('dresscode') }),
-  z.object({ id, type: z.literal('rsvp'), title: shortText(80) }),
-  z.object({ id, type: z.literal('button'), label: shortText(60), url: z.union([z.string().max(600).regex(/^https:\/\/[^\s"'<>]+$/), z.literal('')]) }),
-  z.object({ id, type: z.literal('spacer'), size: z.enum(['sm', 'md', 'lg']) }),
-  z.object({ id, type: z.literal('divider') }),
+  z.object({ ...base, type: z.literal('map') }),
+  z.object({ ...base, type: z.literal('dresscode') }),
+  z.object({ ...base, type: z.literal('rsvp'), title: shortText(80) }),
+  z.object({ ...base, type: z.literal('button'), label: shortText(60), url: z.union([z.string().max(600).regex(/^https:\/\/[^\s"'<>]+$/), z.literal('')]) }),
+  z.object({ ...base, type: z.literal('spacer'), size: z.enum(['sm', 'md', 'lg']) }),
+  z.object({ ...base, type: z.literal('divider') }),
 ]);
+
+/** Campos de texto que se pueden escribir directo sobre la vista previa (con su limite). */
+export const INLINE_TEXT_MAX = {
+  'cover.title': 120,
+  'cover.subtitle': 200,
+  'text.text': 2000,
+  'countdown.label': 80,
+  'image.caption': 160,
+  'schedule.title': 80,
+  'rsvp.title': 80,
+} as const;
+export type InlineKey = keyof typeof INLINE_TEXT_MAX;
+
+/** Cambia un texto escrito sobre la vista previa (recortado a su limite; solo campos permitidos). */
+export function setInlineText(b: DesignBlock, field: string, value: string): DesignBlock {
+  const key = `${b.type}.${field}`;
+  if (!(key in INLINE_TEXT_MAX)) return b;
+  const max = INLINE_TEXT_MAX[key as InlineKey];
+  // Texto plano: sin saltos en titulos, sin espacios sobrantes al final
+  const clean = (field === 'text' ? value : value.replace(/\s*\n\s*/g, ' ')).replace(/ /g, ' ').trimEnd().slice(0, max);
+  return { ...b, [field]: clean } as DesignBlock;
+}
+
+/** Copia de un bloque con id nuevo (para duplicar). */
+export function cloneBlock(b: DesignBlock): DesignBlock {
+  return { ...structuredClone(b), id: newBlock(b.type).id };
+}
 export type DesignBlock = z.infer<typeof blockSchema>;
 export type BlockType = DesignBlock['type'];
 

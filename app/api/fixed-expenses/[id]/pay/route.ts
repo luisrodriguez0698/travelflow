@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
-import { payFixedExpenseSchema } from '@/lib/fixed-expenses';
+import { payFixedExpenseSchema, refreshEstimate } from '@/lib/fixed-expenses';
 import { advanceDueDate, dayToDate, EXPENSE_CATEGORIES, type ExpenseCategory } from '@/lib/fixed-expense-rules';
 
 export const dynamic = 'force-dynamic';
@@ -72,6 +72,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         where: { id: expense.id },
         data: { nextDueDate: next, lastReminderDue: null, lastReminderStage: null, lastReminderAt: null },
       });
+      if (expense.variableAmount) await refreshEstimate(tx, expense.id);
       return created;
     });
 

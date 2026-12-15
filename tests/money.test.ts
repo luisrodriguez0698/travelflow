@@ -7,7 +7,7 @@ import { initialPaymentAmount } from '../lib/initial-payment';
 import { discounted, addMonths } from '../lib/offer-math';
 import { activeDiscount, basePrice, effectivePrice, monthlyValue } from '../lib/plans';
 import { marginPercent } from '../lib/booking-pricing';
-import { monthlyEquivalent, advanceDueDate } from '../lib/fixed-expense-rules';
+import { monthlyEquivalent, advanceDueDate, estimateAmount } from '../lib/fixed-expense-rules';
 import { salePaid, saleBalance, cancellationError, cancellationSummary } from '../lib/sale-money';
 
 const sum = (a: number[]) => Math.round(a.reduce((s, x) => s + x, 0) * 100) / 100;
@@ -113,4 +113,12 @@ test('margen y gastos fijos', () => {
   const next = advanceDueDate(new Date(Date.UTC(2026, 0, 31, 12)), 'MONTHLY', 31);
   assert.equal(next.getUTCMonth(), 1);
   assert.equal(next.getUTCDate(), 28);
+});
+
+test('gasto variable: el aproximado es el promedio de los ultimos 3 pagos', () => {
+  assert.equal(estimateAmount([]), null);
+  assert.equal(estimateAmount([850]), 850);
+  assert.equal(estimateAmount([900, 800, 700, 5000]), 800);
+  assert.equal(estimateAmount([100, 100.01, 100.02]), 100.01);
+  assert.equal(estimateAmount([0, -5, 300]), 300);
 });

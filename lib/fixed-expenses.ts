@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import { prisma } from './prisma';
 import type { Access } from './access';
-import { EXPENSE_CATEGORIES, EXPENSE_FREQUENCIES, dayToDate } from './fixed-expense-rules';
+import { EXPENSE_CATEGORIES, EXPENSE_FREQUENCIES, ESTIMATE_WINDOW, dayToDate, estimateAmount } from './fixed-expense-rules';
 
-const dayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha no válida');
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+const dayString =z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha no válida');
 
 export const fixedExpenseSchema = z.object({
   name: z.string().trim().min(1, 'El nombre es requerido').max(120),
   category: z.enum(Object.keys(EXPENSE_CATEGORIES) as [string, ...string[]]),
   amount: z.coerce.number().positive('El monto debe ser mayor a 0'),
+  variableAmount: z.boolean().default(false),
   frequency: z.enum(Object.keys(EXPENSE_FREQUENCIES) as [string, ...string[]]),
   nextDueDate: dayString,
   notify: z.boolean().default(true),
@@ -40,6 +43,7 @@ export async function toFixedExpenseData(access: Access, input: z.infer<typeof f
       name: input.name,
       category: input.category,
       amount: input.amount,
+      variableAmount: input.variableAmount,
       frequency: input.frequency,
       dueDay: monthBased ? due.getUTCDate() : null,
       nextDueDate: due,
@@ -49,4 +53,19 @@ export async function toFixedExpenseData(access: Access, input: z.infer<typeof f
       notes: input.notes || null,
     },
   } as const;
+}
+
+/**
+ * Gasto de monto variable: el aproximado pasa a ser el promedio de los ultimos
+ * pagos activos, para que avisos y totales reflejen lo que de verdad se paga.
+ */
+export async function refreshEstimate(tx: Tx, fixedExpenseId: string) {
+  const recent = await tx.fixedExpensePayment.findMany({
+    where: { fixedExpenseId, status: 'ACTIVE' },
+    orderBy: { dueDate: 'desc' },
+    take: ESTIMATE_WINDOW,
+    select: { amount: true },
+  });
+  const amount = estimateAmount(recent.map((p) => p.amount));
+  if (amount !== null) await tx.fixedExpense.update({ where: { id: fixedExpenseId }, data: { amount } });
 }

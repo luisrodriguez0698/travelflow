@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Reorder, useDragControls } from 'framer-motion';
-import { ArrowLeft, ExternalLink, GripVertical, ImagePlus, Loader2, Palette, Plane, Plus, Save, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, ExternalLink, GripVertical, ImagePlus, Loader2, Palette, Pencil, Plane, Plus, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -15,7 +15,25 @@ import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { compressImage } from '@/components/package-image-upload';
 import type { InvitationEvent, InvitationGuest } from '@/lib/special-events';
-import { BLOCK_INFO, DESIGN_PRESETS, FONTS, defaultDesign, designSchema, newBlock, type BlockType, type DesignBlock, type EventDesign, type FontKey } from '@/lib/event-design';
+import {
+  BLOCK_INFO,
+  BLOCK_PADS,
+  DESIGN_PRESETS,
+  FONTS,
+  cloneBlock,
+  defaultDesign,
+  designSchema,
+  newBlock,
+  parseDesign,
+  setInlineText,
+  type BlockPad,
+  type BlockStyle,
+  type BlockType,
+  type DesignBlock,
+  type EventDesign,
+  type FontKey,
+  type ImageFocus,
+} from '@/lib/event-design';
 import { CustomInvitation } from './custom-invitation';
 
 const ADDABLE: BlockType[] = ['cover', 'text', 'details', 'countdown', 'image', 'schedule', 'map', 'dresscode', 'button', 'spacer', 'divider'];
@@ -93,6 +111,88 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
+/** Color opcional: vacio = el del tema. */
+function OptionalColor({ label, value, fallback, onChange }: { label: string; value?: string; fallback: string; onChange: (v: string) => void }) {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <input
+        type="color"
+        value={value || fallback}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn('h-8 w-10 cursor-pointer rounded border bg-transparent p-0.5', !value && 'opacity-40')}
+        aria-label={label}
+      />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {value ? (
+        <button type="button" onClick={() => onChange('')} className="text-xs text-muted-foreground underline">
+          Quitar
+        </button>
+      ) : (
+        <span className="text-xs text-muted-foreground">Del tema</span>
+      )}
+    </div>
+  );
+}
+
+/** Estilo propio del bloque: fondo, color de letra y espacio. */
+function BlockStyleFields({ block, theme, onChange }: { block: DesignBlock; theme: EventDesign['theme']; onChange: (b: DesignBlock) => void }) {
+  const s = block.style ?? {};
+  const set = (patch: Partial<BlockStyle>) => {
+    const next = { ...s, ...patch };
+    // Sin nada propio no se guarda el objeto vacio
+    const clean = Object.fromEntries(Object.entries(next).filter(([, v]) => v)) as BlockStyle;
+    onChange({ ...block, style: Object.keys(clean).length ? clean : undefined });
+  };
+  return (
+    <div className="space-y-2.5 border-t pt-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estilo del bloque</p>
+      <OptionalColor label="Fondo" value={s.bg} fallback={theme.surface} onChange={(bg) => set({ bg })} />
+      <OptionalColor label="Color de letra" value={s.color} fallback={theme.text} onChange={(color) => set({ color })} />
+      <div className="space-y-1.5">
+        <Label className="text-xs">Espacio alrededor</Label>
+        <div className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
+          {(Object.keys(BLOCK_PADS) as BlockPad[]).map((p) => {
+            const active = (s.pad ?? (s.bg ? 'md' : 'none')) === p;
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => set({ pad: p })}
+                className={cn('rounded-md py-1 text-xs font-medium', active ? 'bg-background shadow' : 'text-muted-foreground hover:text-foreground')}
+              >
+                {BLOCK_PADS[p].label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const FOCUS_LABELS: Record<ImageFocus, string> = { top: 'Arriba', center: 'Centro', bottom: 'Abajo' };
+
+/** Que parte de la foto se ve cuando se recorta. */
+function FocusField({ value, onChange }: { value?: ImageFocus; onChange: (f: ImageFocus) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs">Parte de la foto que se ve</Label>
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+        {(Object.keys(FOCUS_LABELS) as ImageFocus[]).map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => onChange(f)}
+            className={cn('rounded-md py-1 text-xs font-medium', (value ?? 'center') === f ? 'bg-background shadow' : 'text-muted-foreground hover:text-foreground')}
+          >
+            {FOCUS_LABELS[f]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function BlockRow({ block, selected, onSelect, onRemove }: { block: DesignBlock; selected: boolean; onSelect: () => void; onRemove?: () => void }) {
   const controls = useDragControls();
   return (
@@ -133,6 +233,7 @@ function BlockFields({ block, onChange }: { block: DesignBlock; onChange: (b: De
       return (
         <div className="space-y-3">
           <ImageField value={block.image} onChange={(image) => onChange({ ...block, image })} label="Foto de portada" />
+          {block.image && <FocusField value={block.focus} onChange={(focus) => onChange({ ...block, focus })} />}
           <div className="space-y-1.5">
             <Label className="text-xs">Título</Label>
             <Input value={block.title} maxLength={120} onChange={(e) => onChange({ ...block, title: e.target.value })} />
@@ -185,6 +286,7 @@ function BlockFields({ block, onChange }: { block: DesignBlock; onChange: (b: De
       return (
         <div className="space-y-3">
           <ImageField value={block.image} onChange={(image) => onChange({ ...block, image })} />
+          {block.image && <FocusField value={block.focus} onChange={(focus) => onChange({ ...block, focus })} />}
           <div className="space-y-1.5">
             <Label className="text-xs">Pie de foto</Label>
             <Input value={block.caption} maxLength={160} onChange={(e) => onChange({ ...block, caption: e.target.value })} />
@@ -264,6 +366,23 @@ function BlockFields({ block, onChange }: { block: DesignBlock; onChange: (b: De
   }
 }
 
+const HISTORY_MAX = 50;
+const HISTORY_MERGE_MS = 700;
+const DRAFT_MAX_AGE = 30 * 86_400_000;
+
+/** Borrador guardado en este equipo (validado igual que en el servidor). */
+function readDraft(key: string): { design: EventDesign; mode: 'AVIATION' | 'CUSTOM' } | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || 'null') as { design?: unknown; mode?: unknown; at?: unknown } | null;
+    if (!raw || typeof raw.at !== 'number' || Date.now() - raw.at > DRAFT_MAX_AGE) return null;
+    const design = parseDesign(raw.design);
+    if (!design) return null;
+    return { design, mode: raw.mode === 'AVIATION' ? 'AVIATION' : 'CUSTOM' };
+  } catch {
+    return null;
+  }
+}
+
 /** Editor del diseño de una invitacion (solo para este evento). */
 export function DesignEditor({ eventId }: { eventId: string }) {
   const [loading, setLoading] = useState(true);
@@ -277,6 +396,30 @@ export function DesignEditor({ eventId }: { eventId: string }) {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [tab, setTab] = useState<'edit' | 'preview'>('edit');
+  const phone = useRef<HTMLDivElement>(null);
+
+  /** Lleva la vista previa al bloque indicado y lo resalta un momento. */
+  const focusPreview = (selector: string) => {
+    // Espera a que la vista previa se vuelva a pintar (cambia de invitado a anonimo)
+    window.setTimeout(() => {
+      const box = phone.current;
+      const el = box?.querySelector<HTMLElement>(selector);
+      if (!box || !el) return;
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 24;
+      box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      el.animate([{ boxShadow: '0 0 0 3px rgb(14 165 233 / 0.9)' }, { boxShadow: '0 0 0 3px rgb(14 165 233 / 0)' }], { duration: 1200, easing: 'ease-out' });
+    }, 60);
+  };
+  const viewAs = (guest: boolean) => {
+    setAsGuest(guest);
+    // Lo que cambia entre uno y otro es la confirmacion (y el lugar): se lleva ahi
+    focusPreview('[data-block-type="rsvp"]');
+  };
+
+  // Borrador en este equipo: lo que no se ha guardado no se pierde si se cierra la pestaña
+  // (no se publica solo: los invitados solo ven lo que se guarda)
+  const draftKey = `niix:diseno:${eventId}`;
+  const [draftSaved, setDraftSaved] = useState(false);
 
   useEffect(() => {
     fetch(`/api/events/${eventId}/design`)
@@ -285,12 +428,38 @@ export function DesignEditor({ eventId }: { eventId: string }) {
         setEvent(d.event);
         setPublicUrl(d.publicUrl);
         setAviationAllowed(d.aviationAllowed === true);
-        setMode(d.design === 'CUSTOM' ? 'CUSTOM' : 'AVIATION');
+        const serverMode: 'AVIATION' | 'CUSTOM' = d.design === 'CUSTOM' ? 'CUSTOM' : 'AVIATION';
         // Sin diseño propio todavia: se parte de la plantilla base (la que ya ven los invitados)
-        setDesign(d.customDesign ?? (d.aviationAllowed ? null : defaultDesign()));
+        const serverDesign: EventDesign | null = d.customDesign ?? (d.aviationAllowed ? null : defaultDesign());
+        setMode(serverMode);
+        setDesign(serverDesign);
+
+        const draft = readDraft(draftKey);
+        if (draft && JSON.stringify(draft.design) !== JSON.stringify(serverDesign)) {
+          setDesign(draft.design);
+          setMode(draft.mode === 'AVIATION' && d.aviationAllowed ? 'AVIATION' : 'CUSTOM');
+          setDirty(true);
+          toast('Recuperamos los cambios que no guardaste', {
+            description: 'Guárdalos para que tus invitados los vean.',
+            duration: 8000,
+            action: {
+              label: 'Descartar',
+              onClick: () => {
+                setDesign(serverDesign);
+                setMode(serverMode);
+                setPast([]);
+                setFuture([]);
+                setSelected(null);
+                setDirty(false);
+                localStorage.removeItem(draftKey);
+              },
+            },
+          });
+        }
       })
       .catch(() => toast.error('No se pudo cargar el diseño'))
       .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
   useEffect(() => {
@@ -300,21 +469,127 @@ export function DesignEditor({ eventId }: { eventId: string }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  const update = (next: EventDesign) => {
+  useEffect(() => {
+    setDraftSaved(false);
+    if (!dirty || !design) return;
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ design, mode, at: Date.now() }));
+        setDraftSaved(true);
+      } catch {
+        // Sin espacio o modo privado: solo no hay borrador
+      }
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [design, mode, dirty, draftKey]);
+
+  // ── Deshacer / rehacer ──
+  const [past, setPast] = useState<EventDesign[]>([]);
+  const [future, setFuture] = useState<EventDesign[]>([]);
+  const lastChange = useRef(0);
+
+  const update = (next: EventDesign, step = false) => {
+    const now = Date.now();
+    // Cambios seguidos (escribir, mover un color) cuentan como un solo paso
+    if (design && (step || now - lastChange.current > HISTORY_MERGE_MS)) setPast((p) => [...p.slice(-(HISTORY_MAX - 1)), design]);
+    lastChange.current = now;
+    setFuture([]);
     setDesign(next);
     setDirty(true);
   };
+  const keepSelection = (d: EventDesign) => setSelected((id) => (id && d.blocks.some((b) => b.id === id) ? id : null));
+  const undo = () => {
+    const prev = past[past.length - 1];
+    if (!prev || !design) return;
+    setPast(past.slice(0, -1));
+    setFuture((f) => [design, ...f]);
+    setDesign(prev);
+    keepSelection(prev);
+    lastChange.current = 0;
+    setDirty(true);
+  };
+  const redo = () => {
+    const next = future[0];
+    if (!next || !design) return;
+    setFuture(future.slice(1));
+    setPast((p) => [...p, design]);
+    setDesign(next);
+    keepSelection(next);
+    lastChange.current = 0;
+    setDirty(true);
+  };
+
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (dentro de un campo de texto se deja el deshacer del navegador)
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandler.current = (e) => {
+    if (!(e.ctrlKey || e.metaKey) || mode !== 'CUSTOM') return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      undo();
+    } else if ((k === 'z' && e.shiftKey) || k === 'y') {
+      e.preventDefault();
+      redo();
+    }
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyHandler.current(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
   const setTheme = (patch: Partial<EventDesign['theme']>) => design && update({ ...design, theme: { ...design.theme, ...patch } });
   const setBlock = (b: DesignBlock) => design && update({ ...design, blocks: design.blocks.map((x) => (x.id === b.id ? b : x)) });
+
+  // ── Acciones sobre un bloque (barrita de la vista previa) ──
+  const moveBlock = (id: string, dir: -1 | 1) => {
+    if (!design) return;
+    const i = design.blocks.findIndex((b) => b.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= design.blocks.length) return;
+    const blocks = [...design.blocks];
+    [blocks[i], blocks[j]] = [blocks[j], blocks[i]];
+    update({ ...design, blocks }, true);
+    focusPreview(`[data-block-id="${id}"]`);
+  };
+  const duplicateBlock = (id: string) => {
+    if (!design || design.blocks.length >= 30) return;
+    const i = design.blocks.findIndex((b) => b.id === id);
+    if (i < 0 || design.blocks[i].type === 'rsvp') return;
+    const copy = cloneBlock(design.blocks[i]);
+    const blocks = [...design.blocks];
+    blocks.splice(i + 1, 0, copy);
+    update({ ...design, blocks }, true);
+    setSelected(copy.id);
+  };
+  const removeBlock = (id: string) => {
+    if (!design) return;
+    const b = design.blocks.find((x) => x.id === id);
+    if (!b || b.type === 'rsvp') return;
+    update({ ...design, blocks: design.blocks.filter((x) => x.id !== id) }, true);
+    if (selected === id) setSelected(null);
+    toast(`Quitaste "${BLOCK_INFO[b.type].label}"`, { action: { label: 'Deshacer', onClick: () => undoRef.current() } });
+  };
+  // Para los toasts (se ejecutan despues, con el estado de ese momento)
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
+
+  const editText = (id: string, field: string, value: string) => {
+    const b = design?.blocks.find((x) => x.id === id);
+    if (b) setBlock(setInlineText(b, field, value));
+  };
 
   const applyPreset = (key: string) => {
     const p = DESIGN_PRESETS.find((x) => x.key === key);
     if (!p) return;
-    if (design && !confirm('¿Cambiar a esta plantilla? Se reemplaza tu diseño actual.')) return;
+    const hadDesign = !!design;
     // Copia con ids nuevos
-    update({ theme: { ...p.design.theme }, blocks: p.design.blocks.map((b) => ({ ...newBlock(b.type), ...b, id: newBlock(b.type).id })) as DesignBlock[] });
+    update({ theme: { ...p.design.theme }, blocks: p.design.blocks.map((b) => cloneBlock(b)) }, true);
     setMode('CUSTOM');
     setSelected(null);
+    if (hadDesign) toast(`Plantilla "${p.label}" aplicada`, { action: { label: 'Deshacer', onClick: () => undoRef.current() } });
   };
 
   const addBlock = (type: BlockType) => {
@@ -324,7 +599,7 @@ export function DesignEditor({ eventId }: { eventId: string }) {
     const idx = design.blocks.findIndex((x) => x.type === 'rsvp');
     const blocks = [...design.blocks];
     blocks.splice(idx >= 0 ? idx : blocks.length, 0, b);
-    update({ ...design, blocks });
+    update({ ...design, blocks }, true);
     setSelected(b.id);
   };
 
@@ -343,6 +618,11 @@ export function DesignEditor({ eventId }: { eventId: string }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
       setDirty(false);
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        // nada que limpiar
+      }
       toast.success(mode === 'CUSTOM' ? 'Diseño guardado: tus invitados ya lo ven' : 'Se usará el pase de abordar');
     } finally {
       setSaving(false);
@@ -373,10 +653,23 @@ export function DesignEditor({ eventId }: { eventId: string }) {
             <h1 className="flex items-center gap-2 text-2xl font-bold">
               <Palette className="h-6 w-6 text-pink-500" /> Diseño de la invitación
             </h1>
-            <p className="text-sm text-muted-foreground">{event.name} · solo para este evento</p>
+            <p className="text-sm text-muted-foreground">
+              {event.name} · solo para este evento
+              {dirty && draftSaved && <span className="ml-1 text-xs">· borrador guardado en este equipo</span>}
+            </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {mode === 'CUSTOM' && design && (
+            <div className="flex rounded-lg border">
+              <Button variant="ghost" size="icon" onClick={undo} disabled={past.length === 0} title="Deshacer (Ctrl+Z)" aria-label="Deshacer">
+                <Undo2 className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="icon" onClick={redo} disabled={future.length === 0} title="Rehacer (Ctrl+Shift+Z)" aria-label="Rehacer">
+                <Redo2 className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
           {publicUrl && (
             <Button asChild variant="outline">
               <a href={publicUrl} target="_blank" rel="noopener noreferrer">
@@ -502,15 +795,11 @@ export function DesignEditor({ eventId }: { eventId: string }) {
                       key={b.id}
                       block={b}
                       selected={selected === b.id}
-                      onSelect={() => setSelected(b.id)}
-                      onRemove={
-                        b.type === 'rsvp'
-                          ? undefined
-                          : () => {
-                              update({ ...design, blocks: design.blocks.filter((x) => x.id !== b.id) });
-                              if (selected === b.id) setSelected(null);
-                            }
-                      }
+                      onSelect={() => {
+                        setSelected(b.id);
+                        focusPreview(`[data-block-id="${b.id}"]`);
+                      }}
+                      onRemove={b.type === 'rsvp' ? undefined : () => removeBlock(b.id)}
                     />
                   ))}
                 </Reorder.Group>
@@ -537,6 +826,7 @@ export function DesignEditor({ eventId }: { eventId: string }) {
                     </button>
                   </div>
                   <BlockFields block={selectedBlock} onChange={setBlock} />
+                  {selectedBlock.type !== 'spacer' && <BlockStyleFields block={selectedBlock} theme={design.theme} onChange={setBlock} />}
                 </Card>
               )}
             </div>
@@ -545,14 +835,22 @@ export function DesignEditor({ eventId }: { eventId: string }) {
             <div className={cn('lg:sticky lg:top-4 lg:self-start', tab === 'edit' && 'hidden lg:block')}>
               <div className="mb-2 flex items-center justify-center gap-2 text-xs">
                 <span className="text-muted-foreground">Ver como:</span>
-                <button type="button" onClick={() => setAsGuest(false)} className={cn('rounded-full px-2.5 py-1', !asGuest ? 'bg-foreground text-background' : 'border')}>
+                <button type="button" onClick={() => viewAs(false)} className={cn('rounded-full px-2.5 py-1', !asGuest ? 'bg-foreground text-background' : 'border')}>
                   Sin identificarse
                 </button>
-                <button type="button" onClick={() => setAsGuest(true)} className={cn('rounded-full px-2.5 py-1', asGuest ? 'bg-foreground text-background' : 'border')}>
+                <button type="button" onClick={() => viewAs(true)} className={cn('rounded-full px-2.5 py-1', asGuest ? 'bg-foreground text-background' : 'border')}>
                   Invitado
                 </button>
               </div>
-              <div className="mx-auto h-[720px] w-full max-w-[390px] overflow-y-auto rounded-[2.5rem] border-[10px] border-slate-900 bg-white shadow-2xl">
+              <p className="mb-2 text-center text-[11px] text-muted-foreground">
+                {asGuest
+                  ? 'Así lo ve quien abre su link personal: con su nombre, el lugar y su pase QR.'
+                  : 'Así lo ve quien abre el link general: el lugar se oculta hasta que se identifica con su teléfono.'}
+              </p>
+              <p className="mb-2 text-center text-[11px] font-medium text-sky-600 dark:text-sky-400">
+                Toca un bloque para moverlo o duplicarlo, y escribe directo sobre sus textos.
+              </p>
+              <div ref={phone} className="mx-auto h-[720px] w-full max-w-[390px] overflow-y-auto rounded-[2.5rem] border-[10px] border-slate-900 bg-white shadow-2xl">
                 <CustomInvitation
                   key={asGuest ? 'guest' : 'anon'}
                   event={previewEvent}
@@ -560,9 +858,39 @@ export function DesignEditor({ eventId }: { eventId: string }) {
                   design={design}
                   preview
                   selectedId={selected}
-                  onSelect={(id) => {
-                    setSelected(id);
-                    setTab('edit');
+                  onSelect={setSelected}
+                  onEditText={editText}
+                  toolbar={(b) => {
+                    const i = design.blocks.findIndex((x) => x.id === b.id);
+                    const fixed = b.type === 'rsvp';
+                    const tool = 'rounded-full p-1.5 hover:bg-white/15 disabled:opacity-30 disabled:hover:bg-transparent';
+                    return (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute -top-4 right-2 z-20 flex items-center gap-0.5 rounded-full bg-slate-900 px-1.5 py-0.5 font-sans text-xs text-white shadow-lg ring-1 ring-white/10"
+                      >
+                        <span className="px-1.5 font-medium">{BLOCK_INFO[b.type].label}</span>
+                        <button type="button" className={tool} onClick={() => moveBlock(b.id, -1)} disabled={i <= 0} title="Subir" aria-label="Subir">
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button type="button" className={tool} onClick={() => moveBlock(b.id, 1)} disabled={i >= design.blocks.length - 1} title="Bajar" aria-label="Bajar">
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        {!fixed && (
+                          <button type="button" className={tool} onClick={() => duplicateBlock(b.id)} disabled={design.blocks.length >= 30} title="Duplicar" aria-label="Duplicar">
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button type="button" className={cn(tool, 'lg:hidden')} onClick={() => setTab('edit')} title="Editar" aria-label="Editar">
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {!fixed && (
+                          <button type="button" className={cn(tool, 'hover:bg-red-500/80')} onClick={() => removeBlock(b.id)} title="Quitar" aria-label="Quitar">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
                   }}
                 />
               </div>

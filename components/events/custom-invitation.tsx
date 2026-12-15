@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import { CalendarDays, CalendarPlus, Check, Clock, Download, Loader2, MapPin, Navigation, Shirt, X } from 'lucide-react';
 import { COUNTRIES, DEFAULT_COUNTRY, formatPhone } from '@/lib/phone';
 import type { InvitationEvent, InvitationGuest } from '@/lib/special-events';
-import { FONTS, type DesignBlock, type EventDesign } from '@/lib/event-design';
+import { BLOCK_PADS, FONTS, type BlockStyle, type DesignBlock, type EventDesign, type ImageFocus } from '@/lib/event-design';
 
 const TZ = 'America/Mexico_City';
 
@@ -96,12 +96,74 @@ interface Props {
   /** Bloque resaltado en el editor */
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Editor: texto escrito directo sobre la vista previa (se guarda al salir del campo) */
+  onEditText?: (id: string, field: string, value: string) => void;
+  /** Editor: barrita de acciones sobre el bloque seleccionado */
+  toolbar?: (b: DesignBlock) => ReactNode;
+}
+
+const FOCUS_POSITION: Record<ImageFocus, string> = { top: 'center top', center: 'center', bottom: 'center bottom' };
+
+/** Pega solo texto plano (nada de HTML de otra pagina). */
+function pastePlain(e: React.ClipboardEvent<HTMLElement>) {
+  e.preventDefault();
+  document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
 }
 
 /** Invitacion con el diseño propio de la agencia (bloques). La confirmacion y el QR funcionan igual que en la de NIIX. */
-export function CustomInvitation({ event, guest: initialGuest, design, invalidPass = false, preview = false, selectedId, onSelect }: Props) {
+export function CustomInvitation({ event, guest: initialGuest, design, invalidPass = false, preview = false, selectedId, onSelect, onEditText, toolbar }: Props) {
   const router = useRouter();
   const { theme } = design;
+
+  /**
+   * Props para escribir sobre la vista previa (solo en el bloque seleccionado del editor).
+   * El cambio se guarda al salir del campo; `key` reinicia el nodo para que React no choque con lo escrito.
+   */
+  const editable = (
+    b: DesignBlock,
+    field: string,
+    value: string,
+    opts: { multiline?: boolean; placeholder?: string } = {}
+  ): { key: string; props: React.HTMLAttributes<HTMLElement> & { 'data-placeholder'?: string } } => {
+    if (!onEditText || selectedId !== b.id) return { key: `${b.id}-${field}`, props: {} };
+    return {
+      key: `${b.id}-${field}-${value}`,
+      props: {
+      contentEditable: true,
+      suppressContentEditableWarning: true,
+      spellCheck: true,
+      'data-placeholder': opts.placeholder ?? 'Escribe aquí',
+      className: 'cursor-text rounded outline-dashed outline-1 outline-offset-2 outline-sky-400/70 focus:outline-2 focus:outline-sky-500 empty:before:opacity-50 empty:before:content-[attr(data-placeholder)]',
+      onPaste: pastePlain,
+      onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+        if (e.key === 'Escape') {
+          e.currentTarget.innerText = value;
+          e.currentTarget.blur();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (opts.multiline) document.execCommand('insertText', false, '\n');
+          else e.currentTarget.blur();
+        }
+      },
+      onBlur: (e: React.FocusEvent<HTMLElement>) => {
+        const next = e.currentTarget.innerText;
+        if (next !== value) onEditText(b.id, field, next);
+      },
+      },
+    };
+  };
+
+  const blockStyle = (s?: BlockStyle): React.CSSProperties | undefined => {
+    if (!s) return undefined;
+    const css: React.CSSProperties = {};
+    if (s.bg) {
+      css.background = s.bg;
+      css.borderRadius = theme.rounded ? '1.5rem' : '0.25rem';
+      css.padding = BLOCK_PADS[s.pad ?? 'md'].css;
+    } else if (s.pad) css.padding = `${BLOCK_PADS[s.pad].css} 0`;
+    if (s.color) css.color = s.color;
+    return css;
+  };
   const [guest, setGuest] = useState(initialGuest);
   const [country, setCountry] = useState(DEFAULT_COUNTRY.code);
   const [digits, setDigits] = useState('');
@@ -170,30 +232,45 @@ export function CustomInvitation({ event, guest: initialGuest, design, invalidPa
   const card = { background: theme.surface, borderRadius: radius } as const;
   const button = { background: theme.accent, color: accentText, borderRadius: theme.rounded ? '999px' : '0.375rem' } as const;
 
+  const isEditing = (b: DesignBlock) => !!onEditText && selectedId === b.id;
+
   const render = (b: DesignBlock) => {
     switch (b.type) {
-      case 'cover':
+      case 'cover': {
+        const title = editable(b, 'title', b.title, { placeholder: event.name });
+        const subtitle = editable(b, 'subtitle', b.subtitle, { placeholder: 'Subtítulo (opcional)' });
         return (
           <div className="relative flex min-h-[22rem] items-end overflow-hidden" style={{ borderRadius: radius, background: theme.accent }}>
             {b.image && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={b.image} alt="" className="absolute inset-0 h-full w-full object-cover" />
+              <img src={b.image} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: FOCUS_POSITION[b.focus ?? 'center'] }} />
             )}
             <div className="absolute inset-0" style={{ background: `linear-gradient(to top, rgba(0,0,0,${b.overlay / 100 + 0.15}), rgba(0,0,0,${b.overlay / 200}))` }} />
             <div className="relative w-full p-6 text-center text-white">
-              <h1 className="text-4xl font-bold leading-tight sm:text-5xl">{b.title || event.name}</h1>
-              {b.subtitle && <p className="mt-2 text-lg opacity-90">{b.subtitle}</p>}
+              <h1 key={title.key} {...title.props} className={`text-4xl font-bold leading-tight sm:text-5xl ${title.props.className ?? ''}`}>
+                {isEditing(b) ? b.title : b.title || event.name}
+              </h1>
+              {(b.subtitle || isEditing(b)) && (
+                <p key={subtitle.key} {...subtitle.props} className={`mt-2 text-lg opacity-90 ${subtitle.props.className ?? ''}`}>
+                  {b.subtitle}
+                </p>
+              )}
             </div>
           </div>
         );
-      case 'text':
+      }
+      case 'text': {
+        const text = editable(b, 'text', b.text, { multiline: true });
         return (
           <p
-            className={`whitespace-pre-line leading-relaxed ${b.align === 'center' ? 'text-center' : 'text-left'} ${b.size === 'lg' ? 'text-2xl font-semibold' : b.size === 'sm' ? 'text-sm' : 'text-base'}`}
+            key={text.key}
+            {...text.props}
+            className={`whitespace-pre-line leading-relaxed ${b.align === 'center' ? 'text-center' : 'text-left'} ${b.size === 'lg' ? 'text-2xl font-semibold' : b.size === 'sm' ? 'text-sm' : 'text-base'} ${text.props.className ?? ''}`}
           >
             {b.text}
           </p>
         );
+      }
       case 'details':
         return (
           <div className="space-y-3 p-5" style={card}>
@@ -224,8 +301,21 @@ export function CustomInvitation({ event, guest: initialGuest, design, invalidPa
         return b.image ? (
           <figure>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={b.image} alt={b.caption || ''} className="w-full object-cover" style={{ borderRadius: radius }} />
-            {b.caption && <figcaption className="mt-2 text-center text-sm opacity-70">{b.caption}</figcaption>}
+            <img
+              src={b.image}
+              alt={b.caption || ''}
+              className="max-h-[32rem] w-full object-cover"
+              style={{ borderRadius: radius, objectPosition: FOCUS_POSITION[b.focus ?? 'center'] }}
+            />
+            {(b.caption || isEditing(b)) &&
+              (() => {
+                const cap = editable(b, 'caption', b.caption, { placeholder: 'Pie de foto (opcional)' });
+                return (
+                  <figcaption key={cap.key} {...cap.props} className={`mt-2 text-center text-sm opacity-70 ${cap.props.className ?? ''}`}>
+                    {b.caption}
+                  </figcaption>
+                );
+              })()}
           </figure>
         ) : preview ? (
           <div className="flex h-40 items-center justify-center border-2 border-dashed text-sm opacity-60" style={{ borderRadius: radius }}>
@@ -235,7 +325,15 @@ export function CustomInvitation({ event, guest: initialGuest, design, invalidPa
       case 'schedule':
         return (
           <div className="p-5" style={card}>
-            {b.title && <h3 className="mb-3 text-center text-xl font-bold">{b.title}</h3>}
+            {(b.title || isEditing(b)) &&
+              (() => {
+                const t = editable(b, 'title', b.title, { placeholder: 'Título' });
+                return (
+                  <h3 key={t.key} {...t.props} className={`mb-3 text-center text-xl font-bold ${t.props.className ?? ''}`}>
+                    {b.title}
+                  </h3>
+                );
+              })()}
             <ul className="space-y-2">
               {b.items.map((it, i) => (
                 <li key={i} className="flex gap-4">
@@ -288,7 +386,15 @@ export function CustomInvitation({ event, guest: initialGuest, design, invalidPa
       case 'rsvp':
         return (
           <div className="space-y-4 p-6 text-center" style={card}>
-            {b.title && <h3 className="text-2xl font-bold">{b.title}</h3>}
+            {(b.title || isEditing(b)) &&
+              (() => {
+                const t = editable(b, 'title', b.title, { placeholder: 'Título' });
+                return (
+                  <h3 key={t.key} {...t.props} className={`text-2xl font-bold ${t.props.className ?? ''}`}>
+                    {b.title}
+                  </h3>
+                );
+              })()}
             {!guest ? (
               <form onSubmit={lookup} className="space-y-3">
                 <p className="text-sm opacity-80">Escribe tu teléfono para encontrar tu invitación.</p>
@@ -400,9 +506,17 @@ export function CustomInvitation({ event, guest: initialGuest, design, invalidPa
           return (
             <section
               key={b.id}
-              onClick={onSelect ? () => onSelect(b.id) : undefined}
-              className={onSelect ? `cursor-pointer rounded-2xl outline-offset-4 transition ${selectedId === b.id ? 'outline outline-2 outline-sky-500' : 'hover:outline hover:outline-1 hover:outline-sky-300'}` : undefined}
+              data-block-id={b.id}
+              data-block-type={b.type}
+              onClick={onSelect && selectedId !== b.id ? () => onSelect(b.id) : undefined}
+              style={blockStyle(b.style)}
+              className={
+                onSelect
+                  ? `relative rounded-2xl outline-offset-4 transition ${selectedId === b.id ? 'outline outline-2 outline-sky-500' : 'cursor-pointer hover:outline hover:outline-1 hover:outline-sky-300'}`
+                  : undefined
+              }
             >
+              {selectedId === b.id && toolbar?.(b)}
               {content ?? <p className="py-3 text-center text-xs opacity-50">({b.type === 'map' ? 'Agrega los links de mapas en el evento' : 'Sin contenido todavía'})</p>}
             </section>
           );
