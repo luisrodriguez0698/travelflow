@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -374,48 +375,50 @@ export function InboxBoard() {
   return (
     <div className="space-y-4">
       {/* Encabezado */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            Bandeja
-            <AnimatePresence>
-              {unreadChats > 0 && (
-                <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} className="rounded-full bg-[#25D366] px-2 py-0.5 text-xs font-semibold text-white">
-                  {unreadChats} sin leer
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </h1>
-          <p className="text-sm text-muted-foreground">WhatsApp, Facebook e Instagram en un solo lugar.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="relative flex rounded-xl border bg-muted/40 p-1">
-            {(
-              [
-                ['chats', MessagesSquare, 'Chats'],
-                ['board', Columns3, 'Tablero'],
-                ['metrics', BarChart3, 'Métricas'],
-              ] as const
-            ).map(([v, Icon, label]) => (
-              <button key={v} type="button" onClick={() => changeView(v)} aria-pressed={view === v} className="relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
-                {view === v && <motion.span layoutId="inbox-view-pill" className="absolute inset-0 rounded-lg bg-background shadow-sm" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
-                <Icon className={cn('relative h-3.5 w-3.5', view === v ? 'text-primary' : 'text-muted-foreground')} />
-                <span className={cn('relative', view === v ? 'text-foreground' : 'text-muted-foreground', v !== view && 'hidden sm:inline')}>{label}</span>
-              </button>
-            ))}
-          </div>
-          {view === 'chats' && (
-            <Button variant="outline" size="sm" className="hidden h-9 rounded-xl md:inline-flex" onClick={() => toggleFocus(true)} title="Pantalla completa (Esc para salir)">
-              <Maximize2 className="mr-1.5 h-4 w-4" /> Pantalla completa
-            </Button>
-          )}
-          <Button asChild variant="outline" size="sm" className="h-9 rounded-xl">
-            <Link href="/bandeja/conexiones">
-              <PlugZap className="mr-1.5 h-4 w-4" /> Conexiones
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Bandeja"
+        description="WhatsApp, Facebook e Instagram en un solo lugar"
+        badge={
+          <AnimatePresence>
+            {unreadChats > 0 && (
+              <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} className="rounded-full bg-[#25D366] px-2 py-0.5 text-xs font-semibold text-white">
+                {unreadChats} sin leer
+              </motion.span>
+            )}
+          </AnimatePresence>
+        }
+        actions={
+          <>
+            <div className="relative flex rounded-xl border bg-card p-1 shadow-sm">
+              {(
+                [
+                  ['chats', MessagesSquare, 'Chats'],
+                  ['board', Columns3, 'Columnas'],
+                  ['metrics', BarChart3, 'Métricas'],
+                ] as const
+              ).map(([v, Icon, label]) => (
+                <button key={v} type="button" onClick={() => changeView(v)} aria-pressed={view === v} title={label} className="relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                  {view === v && <motion.span layoutId="inbox-view-pill" className="absolute inset-0 rounded-lg bg-primary/10 ring-1 ring-primary/20" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+                  <Icon className={cn('relative h-3.5 w-3.5', view === v ? 'text-primary' : 'text-muted-foreground')} />
+                  <span className={cn('relative', view === v ? 'text-foreground' : 'text-muted-foreground', v !== view && 'hidden sm:inline')}>{label}</span>
+                </button>
+              ))}
+            </div>
+            {view === 'chats' && (
+              <Button
+                variant="outline"
+                size="icon"
+                className="hidden h-9 w-9 rounded-xl bg-card shadow-sm md:inline-flex"
+                onClick={() => toggleFocus(true)}
+                title="Pantalla completa (Esc para salir)"
+                aria-label="Pantalla completa"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {empty && data ? (
         <Card>

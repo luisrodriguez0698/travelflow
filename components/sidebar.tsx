@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ChevronDown, Lock, PanelLeftClose, PanelLeftOpen, Plane } from 'lucide-react';
+import { ChevronDown, Crown, Lock, PanelLeftClose, PanelLeftOpen, Plane } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSidebar } from './sidebar-context';
 import { destinationFor, menuGroups, visibleGroups, visibleTabs, type MenuItem } from '@/lib/navigation';
@@ -47,6 +47,8 @@ export function Sidebar() {
   // Lo que su plan no incluye (pero su rol si) tambien se muestra, con candado
   const { plan } = usePlan();
   const locked = plan?.locked;
+  // Plan con insignia dorada (Primera Clase): logo dorado
+  const gold = plan?.badgeStyle === 'gold';
   const canSeeOrLocked = useCallback((module: string) => canSee(module) || Boolean(locked && module in locked), [canSee, locked]);
   const hidden = useNavOff();
   const filteredGroups = visibleGroups(canSeeOrLocked)
@@ -134,7 +136,7 @@ export function Sidebar() {
               key={t.href}
               href={t.href}
               className={cn(
-                'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors',
+                'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50',
                 on ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
               )}
             >
@@ -200,7 +202,7 @@ export function Sidebar() {
         className={cn(
           'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-200',
           active
-            ? 'bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-md shadow-blue-500/30'
+            ? 'bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-sm shadow-blue-500/20'
             : 'text-foreground/60 group-hover/nav:text-foreground',
           mode === 'rail' && active && 'h-9 w-9 rounded-xl',
         )}
@@ -223,7 +225,7 @@ export function Sidebar() {
           aria-label={count ? `${item.title} · ${badgeHint(item.href)}` : item.title}
           {...hover}
           className={cn(
-            'group/nav flex h-12 items-center justify-center transition-colors',
+            'group/nav flex h-12 items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50',
             connected ? 'tf-nav-active ml-2 rounded-l-2xl pr-2' : 'mx-2 rounded-xl hover:bg-accent',
           )}
         >
@@ -243,7 +245,7 @@ export function Sidebar() {
             data-tour={`nav-${item.href}`}
             title={count ? `${item.title} · ${badgeHint(item.href)}` : undefined}
             className={cn(
-              'group/nav flex h-11 items-center gap-3 pl-2 text-sm transition-colors',
+              'group/nav flex h-11 items-center gap-3 pl-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50',
               connected
                 ? 'tf-nav-active rounded-l-xl pr-3 font-semibold text-foreground'
                 : active
@@ -285,13 +287,24 @@ export function Sidebar() {
       <div className="flex h-full flex-col">
         {/* Logo */}
         <div className={cn('flex h-16 shrink-0 items-center border-b border-border', rail ? 'justify-center' : 'px-4')}>
-          <Link href="/dashboard" className="flex min-w-0 items-center gap-2 overflow-x-clip py-1" aria-label="Inicio">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 shadow-md shadow-blue-500/25">
-              <Plane className="h-4 w-4 text-white" />
-            </span>
+          <Link href="/dashboard" className="flex min-w-0 items-center gap-2 py-1" aria-label="Inicio">
+            {gold ? (
+              // Primera Clase: logo dorado con corona y brillo
+              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center" title={`Plan ${plan?.name}`}>
+                <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-amber-200 via-yellow-400 to-amber-600 shadow-md shadow-amber-500/40 ring-1 ring-amber-300/70">
+                  <Plane className="h-4 w-4 text-amber-950" />
+                  <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 animate-[plan-shine_3.5s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+                </span>
+                <Crown className="absolute -right-1.5 -top-2 h-4 w-4 rotate-12 fill-amber-400 text-amber-600 drop-shadow" />
+              </span>
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 shadow-md shadow-blue-500/25">
+                <Plane className="h-4 w-4 text-white" />
+              </span>
+            )}
             {!rail && <span className="whitespace-nowrap text-lg font-bold tracking-tight text-foreground">NIIX</span>}
           </Link>
-          {!rail && plan && (
+          {!rail && plan && !gold && (
             <Link href="/cuenta" title={`Tu plan: ${plan.name}`} className="ml-1.5 min-w-0">
               <PlanBadge name={plan.name} badgeStyle={plan.badgeStyle} size="xs" />
             </Link>

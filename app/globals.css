@@ -453,7 +453,7 @@ button[aria-invalid="true"],
    Fondo de las paginas del sistema (una sola fuente: el layout y el apartado activo
    del menu lo usan, asi el activo se ve como parte de la pagina). */
 :root {
-  --page-bg: #f8fafc;
+  --page-bg: #f1f5f9;
 }
 .dark {
   --page-bg: hsl(var(--background));

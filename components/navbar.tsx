@@ -25,6 +25,8 @@ import { CommandTrigger } from './command-palette';
 import { AccountSheet } from './account-sheet';
 import { APP_VERSION_LABEL } from '@/lib/app-version';
 import { useState } from 'react';
+import { usePlan } from '@/hooks/use-plan';
+import { PlanBadge } from './billing/plan-badge';
 
 export function Navbar() {
   const { data: session } = useSession() || {};
@@ -36,6 +38,8 @@ export function Navbar() {
   const isDark = theme === 'dark';
   // Celular/tablet: el avatar abre el panel de la derecha (no el menu apretado)
   const [accountOpen, setAccountOpen] = useState(false);
+  const { plan } = usePlan();
+  const gold = plan?.badgeStyle === 'gold';
 
   return (
     // Barra fija tipo app; en iPhone instalado respeta la zona de la hora/bateria
@@ -43,6 +47,10 @@ export function Navbar() {
       className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80"
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
     >
+      {/* Primera Clase: un hilo dorado en la orilla de abajo de la barra */}
+      {gold && (
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-px h-[2px] bg-gradient-to-r from-amber-200/0 via-amber-400 to-amber-200/0" />
+      )}
       <div className="flex items-center justify-between gap-2 h-14 lg:h-16 px-2 sm:px-4 lg:px-6">
         <div className="flex items-center gap-1 min-w-0">
           {/* Menu lateral (solo movil/tablet) */}
@@ -61,6 +69,12 @@ export function Navbar() {
           <h2 className="text-base sm:text-lg lg:text-xl font-semibold text-foreground truncate">
             {(session?.user as any)?.tenantName || 'NIIX'}
           </h2>
+          {/* Primera Clase: su insignia dorada junto al nombre de la agencia */}
+          {gold && plan && (
+            <Link href="/cuenta" title={`Tu plan: ${plan.name}`} className="ml-2 hidden shrink-0 sm:inline-flex">
+              <PlanBadge name={plan.name} badgeStyle="gold" size="sm" />
+            </Link>
+          )}
         </div>
 
         <div className="flex items-center gap-0.5 sm:gap-2 lg:gap-3 shrink-0">

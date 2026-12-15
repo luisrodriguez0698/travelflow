@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/page-header';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PhoneInput } from '@/components/ui/phone-input';
@@ -752,20 +753,20 @@ export default function SalesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Ventas</h1>
-          <p className="text-muted-foreground mt-1">Gestiona tus ventas y pagos</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {can('ventas', 'create') && (<Link href="/sales/new">
-            <Button data-tour="page-action" variant="gradient">
-              <Plus className="w-4 h-4 mr-2" />
-              Nueva Venta
+      <PageHeader
+        title="Ventas"
+        description="Tus ventas, abonos y lo que falta por cobrar"
+        actions={
+          can('ventas', 'create') && (
+            <Button asChild data-tour="page-action" variant="gradient">
+              <Link href="/sales/new">
+                <Plus className="mr-1.5 h-4 w-4" />
+                Nueva venta
+              </Link>
             </Button>
-          </Link>)}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {/* Filters */}
       <Card className="p-4">

@@ -12,19 +12,20 @@ interface SidebarContextType {
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
 
 export function SidebarProvider({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
+  // De fabrica: solo iconos (el nombre sale al pasar el mouse). Cada quien puede expandirlo y se recuerda
+  const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Persist collapsed state
   useEffect(() => {
-    const saved = localStorage.getItem('sidebar-collapsed');
+    const saved = localStorage.getItem('sidebar-collapsed-v2');
     if (saved !== null) {
       setCollapsed(JSON.parse(saved));
     }
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('sidebar-collapsed', JSON.stringify(collapsed));
+    localStorage.setItem('sidebar-collapsed-v2', JSON.stringify(collapsed));
   }, [collapsed]);
 
   return (

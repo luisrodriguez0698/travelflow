@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/page-header';
 import { playConvertAnimation } from '@/components/convert-celebration';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -45,7 +46,7 @@ import { SupplierAllocation, useSupplierDebts, type AllocationValue } from '@/co
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useLiveList } from '@/hooks/use-live-list';
-import { EntityLink } from '@/components/entity-link';
+import { EntityLink } from '@/components/entity-link';
 import { checkRequired } from '@/lib/required-fields';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
@@ -680,18 +681,20 @@ export default function QuotationsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Cotizaciones</h1>
-          <p className="text-muted-foreground mt-1">Gestiona tus cotizaciones y borradores</p>
-        </div>
-        {can('cotizaciones', 'create') && (<Link href="/quotations/new">
-          <Button data-tour="page-action" className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600">
-            <Plus className="w-4 h-4 mr-2" />
-            Nueva Cotización
-          </Button>
-        </Link>)}
-      </div>
+      <PageHeader
+        title="Cotizaciones"
+        description="Tus cotizaciones y borradores"
+        actions={
+          can('cotizaciones', 'create') && (
+            <Button asChild data-tour="page-action" className="bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:from-amber-600 hover:to-orange-600">
+              <Link href="/quotations/new">
+                <Plus className="mr-1.5 h-4 w-4" />
+                Nueva cotización
+              </Link>
+            </Button>
+          )
+        }
+      />
 
       {/* Filters */}
       <Card className="p-4">

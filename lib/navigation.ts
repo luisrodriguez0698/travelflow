@@ -79,7 +79,7 @@ export const menuGroups: MenuGroup[] = [
         module: 'prospectos',
         hint: 'WhatsApp, Facebook e Instagram en un tablero',
         tabs: [
-          { title: 'Tablero', href: '/bandeja', icon: Inbox, module: 'prospectos' },
+          { title: 'Chats', href: '/bandeja', icon: Inbox, module: 'prospectos' },
           { title: 'Conexiones', href: '/bandeja/conexiones', icon: PlugZap, module: 'prospectos' },
         ],
       },
