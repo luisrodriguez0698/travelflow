@@ -4,6 +4,8 @@ import { prismaBase } from './prisma';
 import { getFileUrl } from './s3';
 import { bookingDestination } from './booking-destination';
 import { decrypt } from './encryption';
+import { INITIAL_PAYMENT_REFS, initialPaymentAmount } from './initial-payment';
+import { suggestedPayment } from './payment-allocation';
 
 // Portal del cliente: link unico por venta (token aleatorio) + PIN opcional (4
 // ultimos digitos del telefono del cliente). Solo lectura y SOLO datos que el
@@ -195,17 +197,41 @@ export async function loadPortalData(bookingId: string) {
     paid: Math.round(paid * 100) / 100,
     remaining,
     progress,
-    payments: b.payments.map((p) => ({
-      number: p.paymentNumber,
-      dueDate: p.dueDate.toISOString(),
-      amount: p.amount,
-      paidAmount: p.paidAmount || 0,
-      status: p.status,
-    })),
+    // El plan de pagos es interno: al cliente solo le llega lo que pago y, si la
+    // agencia lo deja, un pago sugerido (sin atrasos ni fechas pasadas)
+    received: await receivedPayments(b),
+    suggested:
+      cash || !b.shareSuggestPayment || remaining <= 0.01
+        ? null
+        : suggestedPayment(b.payments.map((p) => ({ paymentNumber: p.paymentNumber, dueDate: p.dueDate.toISOString(), amount: p.amount, paidAmount: p.paidAmount || 0 }))),
     passengers: b.passengers.map((p) => ({ name: p.name, type: p.type, isHolder: p.isHolder })),
     ...services,
     accounts: await depositAccounts(b.tenantId),
   };
+}
+
+/** Dinero que de verdad entro (anticipo y abonos), como lo ve el cliente. */
+async function receivedPayments(b: { id: string; tenantId: string; paymentType: string; totalPrice: number; downPayment: number; saleDate: Date }) {
+  const initialRefs = Object.values(INITIAL_PAYMENT_REFS) as string[];
+  const incomes = await prismaBase.bankTransaction.findMany({
+    where: { bookingId: b.id, tenantId: b.tenantId, type: 'INCOME', status: 'ACTIVE' },
+    orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+    select: { date: true, amount: true, reference: true },
+  });
+  const rows = incomes.map((t) => ({
+    date: t.date.toISOString(),
+    amount: t.amount,
+    kind: (t.reference === INITIAL_PAYMENT_REFS.CASH ? 'contado' : initialRefs.includes(t.reference ?? '') ? 'anticipo' : 'abono') as
+      | 'anticipo'
+      | 'contado'
+      | 'abono',
+  }));
+  // Anticipo que aun no entra a un banco: igual cuenta como pagado (con la fecha de la venta)
+  const initial = initialPaymentAmount(b);
+  if (initial > 0 && !incomes.some((t) => initialRefs.includes(t.reference ?? ''))) {
+    rows.unshift({ date: b.saleDate.toISOString(), amount: initial, kind: b.paymentType === 'CASH' ? 'contado' : 'anticipo' });
+  }
+  return rows;
 }
 
 // ── Servicios del viaje (portal de la venta y cotizacion): solo lo que ve el cliente ──

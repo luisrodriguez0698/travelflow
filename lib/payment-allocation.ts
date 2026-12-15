@@ -149,3 +149,28 @@ export function planStanding(plans: PlanRow[], now = new Date()): PlanStanding {
       : null,
   };
 }
+
+export interface SuggestedPayment {
+  amount: number;
+  /** Fecha sugerida (siempre hoy o futura); null si ya no quedan fechas por delante */
+  dueDate: string | null;
+}
+
+/**
+ * Pago sugerido para el CLIENTE: lo que le deja al dia en su siguiente fecha del
+ * plan. Nunca habla de atrasos ni muestra fechas ya pasadas: si debe cuotas
+ * vencidas se suman en silencio al monto; si ya no hay fechas por delante, se
+ * sugiere el saldo sin fecha. El cliente puede abonar mas o menos: es solo guia.
+ */
+export function suggestedPayment(plans: PlanRow[], now = new Date()): SuggestedPayment | null {
+  const today = dayKey(now);
+  const open = [...plans]
+    .sort((a, b) => a.paymentNumber - b.paymentNumber)
+    .map((p) => ({ due: dayKey(p.dueDate), dueDate: p.dueDate, pending: round2(Math.max(0, p.amount - (p.paidAmount || 0))) }))
+    .filter((p) => p.pending > EPS);
+  if (!open.length) return null;
+  const upcoming = open.find((p) => p.due >= today);
+  if (!upcoming) return { amount: round2(open.reduce((s, p) => s + p.pending, 0)), dueDate: null };
+  const amount = round2(open.filter((p) => p.due <= upcoming.due).reduce((s, p) => s + p.pending, 0));
+  return { amount, dueDate: upcoming.dueDate };
+}

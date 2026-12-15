@@ -193,6 +193,8 @@ interface Sale extends QuoteAcceptanceInfo {
     };
   };
   payments: PaymentPlan[];
+  /** Mostrar al cliente el pago sugerido (link, estado de cuenta y resumen) */
+  shareSuggestPayment?: boolean;
   /** Cobros reales (anticipo/abonos) para explicar que abono cubrio cada cuota */
   received?: ReceivedPayment[];
   tenant?: {

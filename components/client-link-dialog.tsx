@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Eye, KeyRound, Link2, Loader2, MessageCircle, RefreshCw } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, KeyRound, Link2, Loader2, MessageCircle, RefreshCw, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -24,6 +24,9 @@ export interface ShareInfo {
   clientName: string;
   views: number;
   lastViewedAt: string | null;
+  /** Mostrar al cliente el pago sugerido (link, estado de cuenta y resumen) */
+  suggestPayment: boolean;
+  suggested: { amount: number; dueDate: string | null } | null;
 }
 
 export function whatsappTo(phone: string | null, text: string) {
@@ -74,7 +77,7 @@ export function ClientLinkDialog({
     if (open) load();
   }, [open, load]);
 
-  const act = async (action: 'enable' | 'disable' | 'regenerate' | 'pin', extra: object = {}) => {
+  const act = async (action: 'enable' | 'disable' | 'regenerate' | 'pin' | 'suggest', extra: object = {}) => {
     setBusy(true);
     try {
       const res = await fetch(`/api/sales/${saleId}/share`, {
@@ -174,6 +177,13 @@ export function ClientLinkDialog({
                 />
               </div>
 
+              <SuggestPaymentRow
+                checked={info.suggestPayment}
+                suggested={info.suggested}
+                disabled={busy || !canEdit}
+                onChange={(v) => act('suggest', { suggestPayment: v })}
+              />
+
               <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                 <Eye className="w-3.5 h-3.5" />
                 {info.views > 0
@@ -197,6 +207,46 @@ export function ClientLinkDialog({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** "$1,346 antes del 15 dic" (o solo el monto si ya no hay fecha por delante). */
+export function suggestedLabel(s: { amount: number; dueDate: string | null }) {
+  const amount = `$${s.amount.toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return s.dueDate ? `${amount} antes del ${new Date(s.dueDate).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}` : amount;
+}
+
+/**
+ * Interruptor "Sugerir al cliente su próximo pago". Una sola opcion por venta:
+ * aplica al link, al estado de cuenta (PDF) y al resumen de pagos.
+ */
+export function SuggestPaymentRow({
+  checked,
+  suggested,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  suggested: { amount: number; dueDate: string | null } | null;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="rounded-lg border p-3 flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium flex items-center gap-1.5">
+          <Wallet className="w-4 h-4 text-primary" />
+          Sugerirle su próximo pago
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {suggested
+            ? `Verá "Pago sugerido: ${suggestedLabel(suggested)}". Nunca ve atrasos ni el plan; puede abonar más o menos.`
+            : 'No hay pagos por sugerir: la venta es de contado o ya está liquidada.'}
+        </p>
+        <p className="text-[11px] text-muted-foreground/80 mt-0.5">Aplica al link, al estado de cuenta y al resumen de pagos.</p>
+      </div>
+      <Switch className="shrink-0" checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </div>
   );
 }
 

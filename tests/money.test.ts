@@ -122,3 +122,23 @@ test('gasto variable: el aproximado es el promedio de los ultimos 3 pagos', () =
   assert.equal(estimateAmount([100, 100.01, 100.02]), 100.01);
   assert.equal(estimateAmount([0, -5, 300]), 300);
 });
+
+test('suggestedPayment: guia al cliente sin fechas pasadas', async () => {
+  const { suggestedPayment } = await import('../lib/payment-allocation');
+  const now = new Date('2026-12-10T12:00:00Z');
+  const plan = [
+    { paymentNumber: 1, dueDate: '2026-11-15T12:00:00Z', amount: 1000, paidAmount: 1000 },
+    { paymentNumber: 2, dueDate: '2026-11-30T12:00:00Z', amount: 1000, paidAmount: 850 },
+    { paymentNumber: 3, dueDate: '2026-12-15T12:00:00Z', amount: 1000, paidAmount: 0 },
+    { paymentNumber: 4, dueDate: '2026-12-31T12:00:00Z', amount: 1000, paidAmount: 0 },
+  ];
+  // Lo vencido ($150) se suma en silencio a la siguiente fecha
+  assert.deepEqual(suggestedPayment(plan, now), { amount: 1150, dueDate: '2026-12-15T12:00:00Z' });
+  // Al corriente: solo la siguiente cuota
+  const current = plan.map((p) => (p.paymentNumber === 2 ? { ...p, paidAmount: 1000 } : p));
+  assert.deepEqual(suggestedPayment(current, now), { amount: 1000, dueDate: '2026-12-15T12:00:00Z' });
+  // Sin fechas por delante: el saldo, sin fecha
+  assert.deepEqual(suggestedPayment(plan, new Date('2027-02-01T12:00:00Z')), { amount: 2150, dueDate: null });
+  // Liquidado
+  assert.equal(suggestedPayment(plan.map((p) => ({ ...p, paidAmount: p.amount })), now), null);
+});

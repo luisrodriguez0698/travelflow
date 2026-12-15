@@ -3,6 +3,7 @@ import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { newShareToken, pinFromPhone } from '@/lib/client-portal';
 import { tenantPublicBase } from '@/lib/custom-domain';
+import { suggestedPayment } from '@/lib/payment-allocation';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,9 @@ async function loadBooking(id: string, scope: object) {
       shareToken: true,
       shareEnabled: true,
       sharePinRequired: true,
+      shareSuggestPayment: true,
+      paymentType: true,
+      payments: { select: { paymentNumber: true, dueDate: true, amount: true, paidAmount: true } },
       shareViews: true,
       shareLastViewedAt: true,
       client: { select: { phone: true, fullName: true } },
@@ -41,6 +45,12 @@ async function view(request: NextRequest, b: NonNullable<Awaited<ReturnType<type
     clientName: b.client.fullName,
     views: b.shareViews,
     lastViewedAt: b.shareLastViewedAt,
+    suggestPayment: b.shareSuggestPayment,
+    // Lo que el cliente veria como pago sugerido (null: contado o liquidado)
+    suggested:
+      b.paymentType === 'CASH'
+        ? null
+        : suggestedPayment(b.payments.map((p) => ({ ...p, dueDate: p.dueDate.toISOString(), paidAmount: p.paidAmount ?? 0 }))),
   };
 }
 
@@ -60,8 +70,8 @@ export async function GET(request: NextRequest, { params }: Params) {
 }
 
 /**
- * body.action: 'enable' | 'disable' | 'regenerate' | 'pin'
- * (pin: body.pinRequired true/false)
+ * body.action: 'enable' | 'disable' | 'regenerate' | 'pin' | 'suggest'
+ * (pin: body.pinRequired true/false; suggest: body.suggestPayment true/false)
  */
 export async function POST(request: NextRequest, { params }: Params) {
   try {
@@ -85,6 +95,9 @@ export async function POST(request: NextRequest, { params }: Params) {
         break;
       case 'pin':
         data = { sharePinRequired: body.pinRequired !== false };
+        break;
+      case 'suggest':
+        data = { shareSuggestPayment: body.suggestPayment === true };
         break;
       default:
         return NextResponse.json({ error: 'Acción no válida' }, { status: 400 });

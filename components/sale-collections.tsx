@@ -616,7 +616,7 @@ export function SaleCollections({
       </AlertDialog>
 
       {/* Comprobante (por cobro) o resumen de pagos para enviar al cliente */}
-      {receiptSale && <PaymentReceiptDialog sale={receiptSale} collections={items} target={receipt} onClose={() => setReceipt(null)} />}
+      {receiptSale && <PaymentReceiptDialog sale={receiptSale} collections={items} target={receipt} onClose={() => setReceipt(null)} onSaleChanged={onChanged} />}
     </Card>
   );
 }

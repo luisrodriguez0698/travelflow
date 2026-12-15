@@ -530,8 +530,10 @@ export function DepositAccounts({ accounts, note }: { accounts: Data['accounts']
 export function TripPortal({ data, trips = [], currentToken = '', madeWith = null }: { data: Data; trips?: Trip[]; currentToken?: string; madeWith?: string | null }) {
   const firstName = data.clientName.split(/\s+/)[0];
   const days = data.departureDate ? daysUntil(data.departureDate) : null;
-  const nextPayment = data.payments.find((p) => p.paidAmount < p.amount - 0.01);
-  const nextDays = nextPayment ? daysUntil(nextPayment.dueDate) : null;
+  // Pago sugerido (si la agencia lo activo): nunca una fecha pasada ni un "atraso"
+  const suggested = data.suggested;
+  const nextDays = suggested?.dueDate ? daysUntil(suggested.dueDate) : null;
+  const KIND = { anticipo: 'Anticipo', contado: 'Pago de contado', abono: 'Abono' } as const;
   const [policiesOpen, setPoliciesOpen] = useState(false);
   const proofLink = whatsappLink(data.agency.phone, `Hola, soy ${data.clientName}. Te envío mi comprobante de pago del viaje (folio ${data.folio}).`);
   const helpLink = whatsappLink(data.agency.phone, `Hola, soy ${data.clientName}. Tengo una duda sobre mi viaje (folio ${data.folio}).`);
@@ -605,22 +607,23 @@ export function TripPortal({ data, trips = [], currentToken = '', madeWith = nul
         </Reveal>
 
         {/* Proximo pago */}
-        {nextPayment && data.remaining > 0 && (
+        {data.remaining > 0 && (
           <Reveal className="rounded-3xl bg-gradient-to-br from-amber-400 to-orange-400 p-5 text-white shadow-lg shadow-orange-500/20">
             <p className="text-sm text-white/90 flex items-center gap-1.5">
               <Clock className="w-4 h-4" />
-              Tu próximo pago
+              {suggested ? 'Pago sugerido' : 'Saldo por pagar'}
             </p>
             <div className="flex items-end justify-between gap-3 mt-1">
-              <p className="text-3xl font-black">{money(nextPayment.amount - nextPayment.paidAmount)}</p>
-              <p className="text-right text-sm">
-                {fmtDate(nextPayment.dueDate, { day: 'numeric', month: 'long' })}
-                <br />
-                <span className="text-white/90">
-                  {nextDays === null ? '' : nextDays > 1 ? `en ${nextDays} días` : nextDays === 1 ? 'mañana' : nextDays === 0 ? 'hoy' : 'aún estás a tiempo 💛'}
-                </span>
-              </p>
+              <p className="text-3xl font-black">{money(suggested ? suggested.amount : data.remaining)}</p>
+              {suggested?.dueDate && (
+                <p className="text-right text-sm">
+                  antes del {fmtDate(suggested.dueDate, { day: 'numeric', month: 'long' })}
+                  <br />
+                  <span className="text-white/90">{nextDays === null ? '' : nextDays > 1 ? `en ${nextDays} días` : nextDays === 1 ? 'mañana' : 'hoy'}</span>
+                </p>
+              )}
             </div>
+            <p className="mt-2 text-xs text-white/90">Puedes abonar la cantidad que gustes: cada pago se descuenta de tu saldo 💛</p>
             <div className="flex flex-wrap gap-2 mt-4">
               {data.accounts.length > 0 && (
                 <a href="#como-pagar" className="rounded-full bg-white text-orange-600 px-4 py-2 text-sm font-semibold">
@@ -646,48 +649,27 @@ export function TripPortal({ data, trips = [], currentToken = '', madeWith = nul
 
         <TripServices data={data} />
 
-        {/* Plan de pagos */}
-        {(data.payments.length > 0 || data.downPayment > 0) && (
+        {/* Pagos recibidos: solo el dinero que ya entro (el plan de pagos es interno) */}
+        {data.received.length > 0 && (
           <Section icon={CalendarDays} title="Tus pagos">
             <ol className="relative space-y-3 before:absolute before:left-[15px] before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-100">
-              {data.downPayment > 0 && data.paymentType !== 'CASH' && (
-                <li className="relative flex items-center gap-3">
+              {data.received.map((r, i) => (
+                <li key={i} className="relative flex items-center gap-3">
                   <span className="relative z-10 w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center">
                     <Check className="w-4 h-4" />
                   </span>
-                  <div className="flex-1">
-                    <p className="font-medium">Anticipo</p>
-                    <p className="text-xs text-slate-500">Pagado</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium">{KIND[r.kind]}</p>
+                    <p className="text-xs text-slate-500">{fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })} · Recibido</p>
                   </div>
-                  <p className="font-semibold text-emerald-600">{money(data.downPayment)}</p>
+                  <p className="font-semibold text-emerald-600">{money(r.amount)}</p>
                 </li>
-              )}
-              {data.payments.map((p) => {
-                const done = p.paidAmount >= p.amount - 0.01;
-                const partial = !done && p.paidAmount > 0;
-                const late = !done && daysUntil(p.dueDate) < 0;
-                return (
-                  <li key={p.number} className="relative flex items-center gap-3">
-                    <span
-                      className={cn(
-                        'relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold',
-                        done ? 'bg-emerald-500 text-white' : late ? 'bg-amber-100 text-amber-600' : p === nextPayment ? 'bg-sky-500 text-white' : 'bg-slate-100 text-slate-500'
-                      )}
-                    >
-                      {done ? <Check className="w-4 h-4" /> : p.number}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium">Pago {p.number}</p>
-                      <p className="text-xs text-slate-500">
-                        {fmtDate(p.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}
-                        {done ? ' · Pagado' : partial ? ` · Abonado ${money(p.paidAmount)}` : late ? ' · Pendiente' : ''}
-                      </p>
-                    </div>
-                    <p className={cn('font-semibold', done ? 'text-emerald-600' : 'text-slate-700')}>{money(p.amount)}</p>
-                  </li>
-                );
-              })}
+              ))}
             </ol>
+            <div className="mt-4 flex items-center justify-between border-t pt-3 text-sm">
+              <span className="text-slate-500">Total pagado</span>
+              <span className="font-bold text-slate-800">{money(data.paid)}</span>
+            </div>
           </Section>
         )}
 

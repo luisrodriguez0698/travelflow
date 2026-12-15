@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getFontEmbedCSS, toPng } from 'html-to-image';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Download, ExternalLink, FileText, Loader2, MapPin, Send, Share2, Sparkles, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BedDouble, CalendarDays, CheckCircle2, Download, ExternalLink, FileText, Loader2, MapPin, Send, Share2, Sparkles, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ResponsiveDialog as Dialog,
@@ -15,8 +15,9 @@ import {
 } from '@/components/ui/responsive-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { paymentMethodLabel } from '@/lib/payment-methods';
-import { coverPlan, planStanding, type PlanRow } from '@/lib/payment-allocation';
-import { whatsappTo } from '@/components/client-link-dialog';
+import { coverPlan, suggestedPayment, type PlanRow, type SuggestedPayment } from '@/lib/payment-allocation';
+import { SuggestPaymentRow, suggestedLabel, whatsappTo } from '@/components/client-link-dialog';
+import { useCan } from '@/hooks/use-can';
 import { fetchClientChats, sendToChat, type ClientChat } from '@/components/inbox/send-to-chat';
 import { CHANNELS } from '@/lib/inbox-shared';
 import { getWhatsAppMode, openExternal } from '@/lib/whatsapp-open';
@@ -35,6 +36,10 @@ export interface ReceiptSale {
   client: { id?: string; fullName: string; phone?: string | null; email?: string | null };
   destination?: { name: string } | null;
   payments: PlanRow[];
+  /** Servicios: de aqui sale el hotel que se muestra en el comprobante */
+  items?: { type: string; description?: string | null; hotel?: { name: string } | null }[];
+  /** Mostrar al cliente el pago sugerido (por venta; tambien en el link y el PDF) */
+  shareSuggestPayment?: boolean;
   tenant?: { name: string; phone?: string | null; email?: string | null; logo?: string | null } | null;
 }
 
@@ -136,11 +141,14 @@ export function PaymentReceiptDialog({
   collections,
   target,
   onClose,
+  onSaleChanged,
 }: {
   sale: ReceiptSale;
   collections: ReceiptCollection[];
   target: ReceiptTarget | null;
   onClose: () => void;
+  /** La venta cambio (p. ej. se activo/desactivo el pago sugerido) */
+  onSaleChanged?: () => void;
 }) {
   const { toast } = useToast();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -210,9 +218,27 @@ export function PaymentReceiptDialog({
   // si se genera en ese momento, Safari bloquea el menu de compartir
   const prepared = useRef<{ key: string; blob: Blob; dataUrl: string; w: number; h: number } | null>(null);
   const targetKey = target ? (target.type === 'single' ? target.collection.id : 'summary') : '';
-  const prepKey = `${targetKey}|${logo ? 'logo' : 'nologo'}|${collections.length}`;
+  // Pago sugerido: una opcion por venta (la misma del link y del estado de cuenta)
+  const can = useCan();
+  const [suggestOn, setSuggestOn] = useState(sale.shareSuggestPayment !== false);
+  useEffect(() => setSuggestOn(sale.shareSuggestPayment !== false), [sale.shareSuggestPayment]);
+  const toggleSuggest = async (v: boolean) => {
+    setSuggestOn(v); // al instante; si falla se regresa
+    const res = await fetch(`/api/sales/${sale.id}/share`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'suggest', suggestPayment: v }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setSuggestOn(!v);
+      toast({ title: 'No se pudo guardar', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+    } else onSaleChanged?.();
+  };
+
+  const prepKey = `${targetKey}|${logo ? 'logo' : 'nologo'}|${collections.length}|${suggestOn ? 's' : 'n'}`;
 
   const data = useMemo(() => buildData(sale, collections), [sale, collections]);
+  const suggested = suggestOn && data.balance > 0.01 ? data.suggested : null;
   const folio = sale.id.slice(-8).toUpperCase();
   const firstName = sale.client.fullName.split(/\s+/)[0] ?? '';
   const agency = sale.tenant?.name || 'Agencia de viajes';
@@ -226,7 +252,7 @@ export function PaymentReceiptDialog({
   const message =
     target?.type === 'single' && single
       ? `¡Hola ${firstName}! 👋 Te compartimos el comprobante de tu ${KIND_LABEL[single.c.kind].toLowerCase()} de ${mxn(single.c.amount)} del ${shortDate(single.c.date)}${sale.destination?.name ? ` para tu viaje a ${sale.destination.name}` : ''}.\n\nSaldo pendiente: ${mxn(single.balanceAfter)}.\n¡Gracias por tu pago! ✈️`
-      : `¡Hola ${firstName}! 👋 Te compartimos el resumen de tus pagos${sale.destination?.name ? ` de tu viaje a ${sale.destination.name}` : ''}.\n\nPagado: ${mxn(data.paid)} de ${mxn(sale.totalPrice)}\nSaldo pendiente: ${mxn(data.balance)}${data.standing?.next ? `\nPróximo pago: ${mxn(data.standing.next.pending)} a más tardar el ${shortDate(data.standing.next.dueDate)}` : ''}\n\n¡Gracias! ✈️`;
+      : `¡Hola ${firstName}! 👋 Te compartimos el resumen de tus pagos${sale.destination?.name ? ` de tu viaje a ${sale.destination.name}` : ''}.\n\nPagado: ${mxn(data.paid)} de ${mxn(sale.totalPrice)}\nSaldo pendiente: ${mxn(data.balance)}${suggested ? `\nPago sugerido: ${suggestedLabel(suggested)}` : ''}\n\n¡Gracias! ✈️`;
 
   /**
    * Genera la imagen. Safari (iPhone) a veces omite las imagenes (el logo) en la
@@ -401,6 +427,10 @@ export function PaymentReceiptDialog({
           <DialogDescription>Descárgalo o envíalo por WhatsApp. Así lo verá tu cliente:</DialogDescription>
         </DialogHeader>
 
+        {target?.type === 'summary' && !confirm && data.suggested && data.balance > 0.01 && (
+          <SuggestPaymentRow checked={suggestOn} suggested={data.suggested} disabled={!can('ventas', 'edit')} onChange={(v) => void toggleSuggest(v)} />
+        )}
+
         <div ref={frameRef} className="overflow-x-hidden rounded-xl md:max-h-[60vh] md:overflow-y-auto">
           <div
             className="mx-auto"
@@ -416,7 +446,7 @@ export function PaymentReceiptDialog({
               {target?.type === 'single' && single && (
                 <SingleBody sale={sale} folio={folio} info={single} total={sale.totalPrice} />
               )}
-              {target?.type === 'summary' && <SummaryBody sale={sale} folio={folio} data={data} />}
+              {target?.type === 'summary' && <SummaryBody sale={sale} folio={folio} data={data} suggested={suggested} />}
               <Footer sale={sale} />
             </div>
           </div>
@@ -560,7 +590,8 @@ function buildData(sale: ReceiptSale, collections: ReceiptCollection[]) {
   // Totales como en la venta: anticipo + lo abonado al plan (o contado)
   const paid = isCash ? sale.totalPrice : round2((sale.downPayment || 0) + sale.payments.reduce((s, p) => s + (p.paidAmount || 0), 0));
   const balance = Math.max(0, round2(sale.totalPrice - paid));
-  const standing = !isCash && sale.payments.length ? planStanding(sale.payments) : null;
+  // Guia para el cliente (sin atrasos): solo si la venta tiene plan
+  const suggested = !isCash && sale.payments.length ? suggestedPayment(sale.payments) : null;
   const items: { date: string; label: string; amount: number; ref?: string }[] = sorted.map((c) => ({
     date: c.date,
     label: KIND_LABEL[c.kind],
@@ -568,7 +599,7 @@ function buildData(sale: ReceiptSale, collections: ReceiptCollection[]) {
     ref: c.note || undefined,
   }));
   if (base > 0 && !isCash) items.unshift({ date: '', label: 'Anticipo', amount: base });
-  return { byId, paid, balance, standing, items, progress: sale.totalPrice ? Math.min(100, Math.round((paid / sale.totalPrice) * 100)) : 0 };
+  return { byId, paid, balance, suggested, items, progress: sale.totalPrice ? Math.min(100, Math.round((paid / sale.totalPrice) * 100)) : 0 };
 }
 
 // ─── Piezas de la tarjeta ───
@@ -640,7 +671,29 @@ function ProgressBar({ pct }: { pct: number }) {
   );
 }
 
+/** Hoteles de la venta (sin repetir), p. ej. "Barceló Huatulco" */
+function hotelNames(sale: ReceiptSale) {
+  const names = (sale.items ?? []).filter((i) => i.type === 'HOTEL').map((i) => (i.hotel?.name || i.description || '').trim()).filter(Boolean);
+  return Array.from(new Set(names));
+}
+
 function TripLine({ sale }: { sale: ReceiptSale }) {
+  const hotels = hotelNames(sale);
+  if (!sale.destination?.name && !sale.departureDate && !hotels.length) return null;
+  return (
+    <div className="space-y-1">
+      {hotels.length > 0 && (
+        <p className="flex items-start gap-1 text-[12px] font-semibold" style={{ color: '#0F172A' }}>
+          <BedDouble className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: '#0EA5E9' }} />
+          <span>{hotels.join(' · ')}</span>
+        </p>
+      )}
+      <TripMeta sale={sale} />
+    </div>
+  );
+}
+
+function TripMeta({ sale }: { sale: ReceiptSale }) {
   if (!sale.destination?.name && !sale.departureDate) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: '#334155' }}>
@@ -744,16 +797,22 @@ function SingleBody({ sale, folio, info, total }: { sale: ReceiptSale; folio: st
   );
 }
 
-function SummaryBody({ sale, folio, data }: { sale: ReceiptSale; folio: string; data: ReturnType<typeof buildData> }) {
-  const st = data.standing;
+function SummaryBody({
+  sale,
+  folio,
+  data,
+  suggested,
+}: {
+  sale: ReceiptSale;
+  folio: string;
+  data: ReturnType<typeof buildData>;
+  suggested: SuggestedPayment | null;
+}) {
+  // Al cliente nunca se le dice "atrasado" ni "vencido": solo cuanto lleva y cuanto falta
   const pill =
     data.balance <= 0.01
       ? { text: 'Viaje liquidado', bg: '#DCFCE7', fg: '#15803D' }
-      : st?.status === 'behind'
-        ? { text: `Pendiente vencido ${mxn(Math.abs(st.diff))}`, bg: '#FEE2E2', fg: '#B91C1C' }
-        : st?.status === 'ahead'
-          ? { text: `Adelantado ${mxn(st.diff)}`, bg: '#DCFCE7', fg: '#15803D' }
-          : { text: 'Al corriente', bg: '#DBEAFE', fg: '#1D4ED8' };
+      : { text: `${data.progress}% pagado`, bg: '#DBEAFE', fg: '#1D4ED8' };
   return (
     <>
       <div className="relative -mt-10 px-5">
@@ -802,7 +861,7 @@ function SummaryBody({ sale, folio, data }: { sale: ReceiptSale; folio: string; 
         </div>
       </div>
 
-      {st?.next && data.balance > 0.01 && (
+      {suggested && (
         <div className="px-6 pt-3">
           <div className="flex items-center gap-3 rounded-2xl p-3.5" style={{ background: 'linear-gradient(135deg,#EFF6FF,#E0F2FE)', border: '1px solid #BFDBFE' }}>
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: '#1D4ED8' }}>
@@ -810,14 +869,14 @@ function SummaryBody({ sale, folio, data }: { sale: ReceiptSale; folio: string; 
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: '#1D4ED8' }}>
-                Próximo pago
+                Pago sugerido
               </p>
-              <p className="text-[13px] font-semibold" style={{ color: '#0F172A' }}>
-                Pago #{st.next.paymentNumber} · a más tardar el {shortDate(st.next.dueDate)}
+              <p className="text-[12px] font-medium leading-snug" style={{ color: '#334155' }}>
+                {suggested.dueDate ? `Antes del ${shortDate(suggested.dueDate)}` : 'Cuando puedas'} · abona lo que gustes
               </p>
             </div>
             <p className="text-[16px] font-extrabold" style={{ color: '#0B1B3F' }}>
-              {mxn(st.next.pending)}
+              {mxn(suggested.amount)}
             </p>
           </div>
         </div>

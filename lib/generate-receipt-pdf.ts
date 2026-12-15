@@ -3,7 +3,7 @@ import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { P, TABLE, alignHeadToColumn, checkPageBreak, drawFooters, drawHeader, infoCards, noticeBox, progressBar, sectionTitle, statCards, tableMargin } from './pdf-premium';
-import { coverPlan, planStanding, type ReceivedPayment } from './payment-allocation';
+import { suggestedPayment, type ReceivedPayment } from './payment-allocation';
 
 interface Payment {
   paymentNumber: number;
@@ -88,6 +88,8 @@ interface SaleData {
   payments: Payment[];
   /** Cobros reales (anticipo y abonos) */
   received?: ReceivedPayment[];
+  /** Mostrar al cliente el pago sugerido (por venta) */
+  shareSuggestPayment?: boolean;
   paymentFrequency?: string;
   items?: BookingItem[];
   tenant?: {
@@ -663,114 +665,25 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
 
     y = noticeBox(doc, y, margin, pageWidth, ['Viaje pagado de contado. ¡Gracias por tu confianza!'], P.GREEN, [236, 253, 245]);
   } else {
-    y = checkPageBreak(doc, y, 20, margin);
-    const freqLabel = sale.paymentFrequency
-      ? sale.paymentFrequency === 'MENSUAL' ? 'Mensual' : sale.paymentFrequency === 'PERSONALIZADO' ? 'Personalizado' : 'Quincenal'
-      : '';
-    y = sectionTitle(doc, 'Historial de Pagos', y, margin, pageWidth, freqLabel ? `Frecuencia: ${freqLabel}` : undefined);
-
-    // Como va el cliente contra su plan, en una frase
+    // El plan de pagos es interno: aqui solo va el dinero que de verdad entro y,
+    // si la agencia lo deja, un pago sugerido (sin atrasos ni fechas pasadas)
     const received = sale.received ?? [];
-    const covered = new Map(coverPlan(sale.payments, received).map((c) => [c.paymentNumber, c]));
-    const standing = planStanding(sale.payments);
-    const shortDate = (d: string) => format(new Date(d), 'd MMM yyyy', { locale: es });
-    let standingText =
-      standing.status === 'settled'
-        ? 'Plan de pagos liquidado.'
-        : standing.status === 'behind'
-          ? `Atrasado ${formatCurrency(Math.abs(standing.diff))}: a la fecha el plan pedía ${formatCurrency(standing.expected)} y se han abonado ${formatCurrency(standing.paid)}.`
-          : standing.status === 'ahead'
-            ? `Adelantado ${formatCurrency(standing.diff)}: a la fecha el plan pedía ${formatCurrency(standing.expected)} y se han abonado ${formatCurrency(standing.paid)}.`
-            : 'Al corriente con el plan de pagos.';
-    if (standing.next && standing.status !== 'settled') {
-      standingText += ` Siguiente: pago #${standing.next.paymentNumber}, ${formatCurrency(standing.next.pending)} a más tardar el ${formatDate(standing.next.dueDate)}.`;
-    }
-    const standingColor: [number, number, number] =
-      standing.status === 'behind' ? [220, 38, 38] : standing.status === 'ahead' || standing.status === 'settled' ? [22, 163, 74] : [37, 99, 235];
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...standingColor);
-    const standingLines = doc.splitTextToSize(standingText, pageWidth - margin * 2) as string[];
-    doc.text(standingLines, margin, y);
-    y += standingLines.length * 4 + 1;
-    doc.setFontSize(7.5);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...GRAY);
-    doc.text('Cada abono cubre primero la cuota más antigua; si sobra, pasa a la siguiente.', margin, y);
-    y += 3;
-
-    const headers = ['#', 'Fecha de Vencimiento', 'Monto', 'Abonado', 'Pendiente', 'Estado', 'Cubierto con'];
-
-    const body = sale.payments.map((p) => {
-      const pending = Math.max(0, p.amount - (p.paidAmount || 0));
-      const c = covered.get(p.paymentNumber);
-      const statusText = c
-        ? c.state === 'paid'
-          ? c.paidLate ? 'Pagado\n(con atraso)' : 'Pagado'
-          : c.state === 'overdue' ? 'Vencido' : c.state === 'partial' ? 'Parcial' : 'Pendiente'
-        : p.status === 'PAID' ? 'Pagado' : p.status === 'PENDING' ? 'Pendiente' : 'Vencido';
-      const pieces = c?.pieces.length
-        ? c.pieces.map((piece) => `${shortDate(piece.date)}  ${formatCurrency(piece.amount)}`).join('\n')
-        : p.paidDate ? formatDate(p.paidDate) : '-';
-      return [
-        String(p.paymentNumber),
-        formatDate(p.dueDate),
-        formatCurrency(p.amount),
-        formatCurrency(p.paidAmount || 0),
-        formatCurrency(pending),
-        statusText,
-        pieces,
-      ];
-    });
-    // El anticipo va fuera de las cuotas: se muestra como fila "A" para que el total cuadre con lo abonado
-    if ((sale.downPayment || 0) > 0) {
-      const dpDate = received.find((r) => r.kind === 'anticipo')?.date ?? sale.saleDate;
-      body.unshift([
-        'A',
-        'Anticipo',
-        formatCurrency(sale.downPayment!),
-        formatCurrency(sale.downPayment!),
-        formatCurrency(0),
-        'Pagado',
-        `${shortDate(dpDate)}  ${formatCurrency(sale.downPayment!)}`,
-      ]);
+    const suggested = sale.shareSuggestPayment === false || remaining <= 0.01 ? null : suggestedPayment(sale.payments);
+    if (suggested) {
+      y = checkPageBreak(doc, y, 20, margin);
+      const when = suggested.dueDate ? ` antes del ${formatDate(suggested.dueDate)}` : '';
+      y = noticeBox(
+        doc,
+        y,
+        margin,
+        pageWidth,
+        [`Pago sugerido: ${formatCurrency(suggested.amount)}${when}.`, 'Puedes abonar la cantidad que gustes: cada pago se descuenta de tu saldo.'],
+        [37, 99, 235],
+        [239, 246, 255]
+      );
     }
 
-    autoTable(doc, {
-      startY: y,
-      head: [headers],
-      body,
-      foot: [['', 'Total', formatCurrency(sale.totalPrice), formatCurrency(totalPaid), formatCurrency(Math.max(0, remaining)), '', '']],
-      showFoot: 'lastPage',
-      footStyles: { fillColor: [248, 250, 252], textColor: [30, 41, 59], fontStyle: 'bold', halign: 'right' },
-      margin: tableMargin(margin),
-      styles: { ...TABLE.styles, cellPadding: 3 },
-      headStyles: TABLE.headStyles,
-      alternateRowStyles: TABLE.alternateRowStyles,
-      bodyStyles: TABLE.bodyStyles,
-      columnStyles: {
-        0: { halign: 'center', cellWidth: 10 },
-        2: { halign: 'right' },
-        3: { halign: 'right' },
-        4: { halign: 'right' },
-        5: { halign: 'center' },
-        6: { fontSize: 7, textColor: [71, 85, 105] },
-      },
-      didParseCell: (data) => {
-        alignHeadToColumn(data);
-        if (data.section === 'body' && data.column.index === 5) {
-          const val = data.cell.raw as string;
-          if (val.startsWith('Pagado')) data.cell.styles.textColor = [22, 163, 74];
-          else if (val === 'Pendiente') data.cell.styles.textColor = [249, 115, 22];
-          else if (val === 'Parcial') data.cell.styles.textColor = [37, 99, 235];
-          else if (val === 'Vencido') data.cell.styles.textColor = [220, 38, 38];
-        }
-      },
-    });
-
-    // ─── PAGOS RECIBIDOS: el dinero que de verdad entro, tal como lo ve el cliente ───
     if (received.length) {
-      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
       // Tabla corta: si no cabe completa, empieza en la pagina siguiente
       y = checkPageBreak(doc, y, 30 + received.length * 8, margin);
       y = sectionTitle(doc, 'Pagos Recibidos', y, margin, pageWidth);
@@ -781,7 +694,7 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
         startY: y,
         head: [['#', 'Fecha', 'Concepto', 'Monto']],
         body: received.map((r, i) => [String(i + 1), formatDate(r.date), kindLabel[r.kind], formatCurrency(r.amount)]),
-        foot: [['', '', 'Total recibido', formatCurrency(receivedTotal)]],
+        foot: [['', '', 'Total pagado', formatCurrency(receivedTotal)]],
         showFoot: 'lastPage',
         margin: tableMargin(margin),
         styles: { ...TABLE.styles, cellPadding: 3 },
@@ -791,14 +704,11 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
         columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 3: { halign: 'right' } },
         didParseCell: alignHeadToColumn,
       });
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
     }
   }
 
   // ─── NOTES ───
-  if (!isCash) {
-    const finalY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
-    y = finalY + 10;
-  }
 
   if (sale.notes) {
     y = checkPageBreak(doc, y, 20, margin);

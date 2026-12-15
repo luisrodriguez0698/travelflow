@@ -367,6 +367,8 @@ model Booking {
   shareToken        String?   @unique
   shareEnabled      Boolean   @default(false)
   sharePinRequired  Boolean   @default(true)
+  // Mostrar al cliente un "pago sugerido" (link, estado de cuenta y resumen). Nunca se le muestran atrasos ni el plan
+  shareSuggestPayment Boolean @default(true)
   shareViews        Int       @default(0)
   shareLastViewedAt DateTime?
   shareNotifiedAt   DateTime? // ultimo aviso al agente de que el cliente abrio la cotizacion
