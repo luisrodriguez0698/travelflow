@@ -6,6 +6,7 @@ import { prisma } from './prisma';
 import { openUserSession, SESSION_IDLE_MS, TOUCH_EVERY_MS } from './user-sessions';
 import { ALL_MODULES, resolvePermissionList, isProtectedRole } from './permissions';
 import { rateLimit } from './rate-limit';
+import { clientIp } from './client-ip';
 import { accessState, asBadgeStyle, CORE_MODULES, filterPermissionsByPlan, PLAN_FEATURES, planModules, type SessionPlan } from './plans';
 import { checkSecondFactor } from './totp';
 import { sendBillingEmail } from './emails/billing-email';
@@ -147,6 +148,11 @@ export const authOptions: NextAuthOptions = {
         const rl = rateLimit(`login:${credentials.email.toLowerCase()}`, 10, 15 * 60 * 1000);
         if (!rl.allowed) {
           throw new Error(`Demasiados intentos. Intenta de nuevo en ${rl.retryAfterSeconds} segundos.`);
+        }
+        // Y por IP: evita que alguien pruebe muchos correos distintos desde el mismo lugar
+        const ipRl = rateLimit(`login-ip:${clientIp(req?.headers as Record<string, string | undefined> | undefined)}`, 30, 15 * 60 * 1000);
+        if (!ipRl.allowed) {
+          throw new Error(`Demasiados intentos desde esta conexión. Intenta de nuevo en ${Math.ceil(ipRl.retryAfterSeconds / 60)} min.`);
         }
 
         let user;

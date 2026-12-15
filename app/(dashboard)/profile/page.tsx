@@ -17,6 +17,7 @@ import { uploadAvatar } from '@/lib/avatar-upload';
 import { InstallAppCard } from '@/components/install-app-card';
 import { PushNotificationsToggle } from '@/components/push-notifications-toggle';
 import { NotificationSoundToggle } from '@/components/notification-sound-toggle';
+import { NotificationPrefsCard } from '@/components/notification-prefs-card';
 import { WhatsAppModeToggle } from '@/components/whatsapp-mode-toggle';
 import { TwoFactorCard } from '@/components/two-factor-card';
 import { CalendarFeedCard } from '@/components/calendar-feed-card';
@@ -502,6 +503,7 @@ export default function ProfilePage() {
         <div className="space-y-3">
           <InstallAppCard />
           <PushNotificationsToggle />
+          <NotificationPrefsCard />
           <NotificationSoundToggle />
           <WhatsAppModeToggle />
         </div>

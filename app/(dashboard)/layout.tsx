@@ -75,7 +75,7 @@ export default async function DashboardLayout({
     <RealtimeProvider>
     <SidebarProvider>
       {/* Fondo de pagina: gris muy claro / el tono mas oscuro del tema (las tarjetas resaltan encima) */}
-      <div className="min-h-screen bg-muted/50 dark:bg-background relative">
+      <div className="min-h-screen bg-[var(--page-bg)] relative">
         <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(59,130,246,0.08),transparent)] dark:bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(59,130,246,0.15),transparent)]" />
         <Sidebar />
         <DashboardContent>

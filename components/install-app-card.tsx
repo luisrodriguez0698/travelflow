@@ -45,6 +45,11 @@ export function InstallAppCard() {
   }
 
   const handleInstall = async () => {
+    // Sin el aviso del navegador: se muestran los pasos para hacerlo a mano
+    if (!canInstall) {
+      setHelpOpen(true);
+      return;
+    }
     const accepted = await promptInstall();
     if (accepted) {
       toast({ title: 'App instalada', description: 'NIIX ya está en tu pantalla de inicio.' });
@@ -56,8 +61,21 @@ export function InstallAppCard() {
   let help: React.ReactNode = null;
 
   if (platform === 'ios-safari') {
-    description = 'En iPhone se instala desde Safari:';
-    help = <Steps items={[<>Toca {b('Compartir')} (el cuadrito con flecha ↑)</>, <>Elige {b('Agregar a pantalla de inicio')}</>, <>Toca {b('Agregar')}</>]} />;
+    description = 'En iPhone y iPad se instala desde Safari:';
+    help = (
+      <>
+        <Steps
+          items={[
+            <>Toca {b('Compartir')} (el cuadrito con flecha ↑)</>,
+            <>Elige {b('Agregar a pantalla de inicio')} y toca {b('Agregar')}</>,
+            <>Abre NIIX {b('desde ese ícono')} y activa {b('Notificaciones')} aquí abajo</>,
+          ]}
+        />
+        <p className="mt-2 text-xs text-muted-foreground">
+          En iPhone y iPad los avisos solo llegan a la app abierta desde el ícono de inicio, no a Safari.
+        </p>
+      </>
+    );
   } else if (platform === 'ios-other') {
     description = 'En iPhone solo se puede instalar desde Safari.';
     help = <Steps items={[<>Abre esta página en {b('Safari')}</>, <>Toca {b('Compartir')} → {b('Agregar a pantalla de inicio')}</>]} />;
@@ -83,37 +101,36 @@ export function InstallAppCard() {
       />
     );
   } else if (platform === 'desktop-chromium') {
-    // El caso que confunde: Chrome sincroniza las apps instaladas con tu cuenta de Google
+    // El caso que confunde: Chrome sincroniza las apps con tu cuenta de Google y en otra
+    // computadora la marca como "ya instalada" aunque ahi no tenga acceso directo
     description = (
       <>
-        Chrome indica que <b>ya está instalada</b> en este equipo. Suele pasar si la instalaste en otra computadora con la misma cuenta de
-        Google en Chrome: Chrome la copia sola.
+        Chrome la tiene registrada con tu cuenta de Google (quizá la instalaste en otra computadora), por eso no muestra su aviso. Toca{' '}
+        <b>Instalar</b> y te decimos cómo en 3 pasos.
       </>
     );
     help = (
       <div className="mt-2 space-y-3 text-sm text-muted-foreground">
         <div>
-          <p className="font-medium text-foreground">Para abrirla</p>
+          <p className="font-medium text-foreground">Opción rápida</p>
           <Steps
             items={[
-              <>Toca {b('Abrir en aplicación')} en la barra de direcciones (arriba a la derecha)</>,
-              <>O búscala como {b('NIIX')} en el menú Inicio de Windows</>,
+              <>Abre el menú {b('⋮')} de Chrome (arriba a la derecha)</>,
+              <>{b('Transmitir, guardar y compartir')} → {b('Instalar página como app')}</>,
+              <>Ponle de nombre {b('NIIX')} y toca {b('Instalar')}</>,
             ]}
           />
         </div>
         <div>
-          <p className="font-medium text-foreground">Para reinstalarla desde cero</p>
+          <p className="font-medium text-foreground">Si aparece gris o con el nombre viejo (TravelFlow)</p>
           <Steps
             items={[
               <>Escribe {b('chrome://apps')} en la barra de direcciones</>,
-              <>Clic derecho en NIIX → {b('Quitar de Chrome')}</>,
-              <>Recarga esta página y toca {b('Instalar')}</>,
+              <>Clic derecho en el ícono → {b('Instalar')} (o {b('Quitar de Chrome')} si es el viejo)</>,
+              <>Recarga esta página y vuelve a tocar {b('Instalar')}</>,
             ]}
           />
         </div>
-        <p className="text-xs">
-          ¿No quieres que se copie a tus otras computadoras? En Chrome → Configuración → Sincronización, desactiva {b('Apps')}.
-        </p>
       </div>
     );
   } else {
@@ -147,7 +164,7 @@ export function InstallAppCard() {
           ))}
         </div>
         {showButton && (
-          <Button onClick={handleInstall} disabled={!canInstall} variant="outline" className="shrink-0">
+          <Button onClick={handleInstall} disabled={!checked && !canInstall} variant={canInstall ? 'default' : 'outline'} className="shrink-0">
             Instalar
           </Button>
         )}

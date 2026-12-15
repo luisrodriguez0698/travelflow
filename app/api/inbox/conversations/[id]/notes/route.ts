@@ -68,7 +68,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
             body: preview,
             url: `/bandeja?c=${conv.id}`,
             tag: `inbox-note-${conv.id}`,
-          }).catch(() => undefined);
+          }, 'mentions').catch(() => undefined);
         })
       );
     }

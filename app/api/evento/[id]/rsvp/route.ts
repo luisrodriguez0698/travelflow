@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prismaBase } from '@/lib/prisma';
+import { rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/client-ip';
 import { notifyActivity } from '@/lib/activity';
 import { publishEventChange, rsvpClosedReason } from '@/lib/special-events';
 
@@ -16,6 +18,8 @@ const bodySchema = z.object({
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const { id } = await params;
+    const rl = rateLimit(`event-rsvp:${clientIp(request.headers)}`, 30, 10 * 60 * 1000);
+    if (!rl.allowed) return NextResponse.json({ error: 'Demasiados intentos. Espera unos minutos.' }, { status: 429 });
     const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) return NextResponse.json({ error: 'Datos no válidos' }, { status: 400 });
     const { token, response, note } = parsed.data;

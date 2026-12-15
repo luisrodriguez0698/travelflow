@@ -153,6 +153,8 @@ model User {
   // Link privado del calendario (Google Calendar / iPhone) con sus salidas y cobros
   calendarToken String? @unique
   lastLoginAt   DateTime? // para la salud de la agencia en /admin
+  // Que avisos le llegan al celular/PC (lib/notify-prefs.ts). null = los de fabrica
+  notifyPrefs   Json?
 
   // Relations
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)

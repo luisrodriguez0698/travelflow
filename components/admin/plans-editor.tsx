@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/responsive-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
-import { activePromo, asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, AI_PLAN_ITEM, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
+import { activePromo, asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, AI_PLAN_ITEM, INBOX_PLAN_ITEM, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
 import { PlanBadge } from '@/components/billing/plan-badge';
 import { cn } from '@/lib/utils';
 import { checkRequired } from '@/lib/required-fields';
@@ -313,10 +313,12 @@ export function PlansEditor() {
                   <dt className="text-muted-foreground">Por archivo</dt>
                   <dd className="font-semibold">{limitText(p.maxFileMb, ' MB')}</dd>
                 </div>
-                <div className="rounded-lg bg-muted/50 p-2">
-                  <dt className="text-muted-foreground">WhatsApp/mes</dt>
-                  <dd className="font-semibold">{limitText(p.maxWaMessages)}</dd>
-                </div>
+                {p.modules.includes(INBOX_PLAN_ITEM) && (
+                  <div className="rounded-lg bg-muted/50 p-2">
+                    <dt className="text-muted-foreground">WhatsApp/mes</dt>
+                    <dd className="font-semibold">{limitText(p.maxWaMessages)}</dd>
+                  </div>
+                )}
                 {p.modules.includes(AI_PLAN_ITEM) && (
                   <div className="rounded-lg bg-muted/50 p-2">
                     <dt className="text-muted-foreground">Pilo IA/mes</dt>
@@ -414,7 +416,7 @@ export function PlansEditor() {
 
             <div className="sm:col-span-2">
               <Label>Límites (vacío = sin límite)</Label>
-              <div className="mt-1.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mt-1.5 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
                   <span className="text-xs text-muted-foreground">Usuarios</span>
                   <Input type="number" min={1} value={form.maxUsers} onChange={(e) => setForm({ ...form, maxUsers: e.target.value })} />
@@ -426,10 +428,6 @@ export function PlansEditor() {
                 <div className="space-y-1">
                   <span className="text-xs text-muted-foreground">Por archivo (MB)</span>
                   <Input type="number" min={1} value={form.maxFileMb} onChange={(e) => setForm({ ...form, maxFileMb: e.target.value })} />
-                </div>
-                <div className="space-y-1">
-                  <span className="text-xs text-muted-foreground" title="Recordatorios automáticos por WhatsApp. Se reinicia el día 1 y no se acumula.">Avisos WhatsApp / mes</span>
-                  <Input type="number" min={1} value={form.maxWaMessages} onChange={(e) => setForm({ ...form, maxWaMessages: e.target.value })} />
                 </div>
               </div>
             </div>
@@ -485,6 +483,17 @@ export function PlansEditor() {
                     <Input type="number" min={1} className="w-36" value={form.maxAiRequests} onChange={(e) => setForm({ ...form, maxAiRequests: e.target.value })} placeholder="Sin límite" />
                   </div>
                   <p className="min-w-[12rem] flex-1 text-xs text-sky-900/80 dark:text-sky-100/80">Cada sugerencia de Pilo cuenta 1. Se reinicia el día 1. Vacío = sin límite (cuidado: cada uso te cuesta en Claude).</p>
+                </div>
+              )}
+              {form.modules.includes(INBOX_PLAN_ITEM) && (
+                <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                  <div className="space-y-1">
+                    <span className="text-xs font-medium text-emerald-800 dark:text-emerald-200">Avisos automáticos de WhatsApp al mes</span>
+                    <Input type="number" min={1} className="w-36" value={form.maxWaMessages} onChange={(e) => setForm({ ...form, maxWaMessages: e.target.value })} placeholder="Sin límite" />
+                  </div>
+                  <p className="min-w-[12rem] flex-1 text-xs text-emerald-900/80 dark:text-emerald-100/80">
+                    Recordatorios de pago que salen solos desde el número de WhatsApp conectado en la Bandeja. Se reinicia el día 1 y no se acumula. Vacío = sin límite (cada mensaje te cuesta en Meta).
+                  </p>
                 </div>
               )}
             </div>

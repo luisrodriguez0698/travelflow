@@ -448,3 +448,39 @@ button[aria-invalid="true"],
   background-image: radial-gradient(hsl(var(--foreground) / 0.06) 1px, transparent 1px);
   background-size: 18px 18px;
 }
+
+/* ── Menu lateral "conectado" ──
+   Fondo de las paginas del sistema (una sola fuente: el layout y el apartado activo
+   del menu lo usan, asi el activo se ve como parte de la pagina). */
+:root {
+  --page-bg: #f8fafc;
+}
+.dark {
+  --page-bg: hsl(var(--background));
+}
+.tf-nav-active {
+  position: relative;
+  z-index: 1;
+  background: var(--page-bg);
+}
+/* Esquinas curvas hacia adentro arriba y abajo del activo (se funde con la pagina) */
+.tf-nav-active::before,
+.tf-nav-active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 1rem;
+  height: 1rem;
+  pointer-events: none;
+  background: transparent;
+}
+.tf-nav-active::before {
+  top: -1rem;
+  border-bottom-right-radius: 1rem;
+  box-shadow: 0.35rem 0.35rem 0 0.35rem var(--page-bg);
+}
+.tf-nav-active::after {
+  bottom: -1rem;
+  border-top-right-radius: 1rem;
+  box-shadow: 0.35rem -0.35rem 0 0.35rem var(--page-bg);
+}

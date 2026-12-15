@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
       title: 'Pago próximo a vencer',
       body: `${clientName}: ${formatCurrency(payment.amount - payment.paidAmount)} vence el ${new Date(payment.dueDate).toLocaleDateString('es-MX')}`,
       url: `/sales/${payment.bookingId}#cobros`,
-    });
+    }, 'payments');
     await prisma.paymentPlan.update({ where: { id: payment.id }, data: { lastReminderSentAt: now } });
     sent++;
   }
@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
       title: 'Pago vencido',
       body: `${clientName}: ${formatCurrency(payment.amount - payment.paidAmount)} venció el ${new Date(payment.dueDate).toLocaleDateString('es-MX')}`,
       url: `/sales/${payment.bookingId}#cobros`,
-    });
+    }, 'payments');
     await prisma.paymentPlan.update({ where: { id: payment.id }, data: { lastReminderSentAt: now } });
     sent++;
   }

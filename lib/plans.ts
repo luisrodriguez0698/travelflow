@@ -10,16 +10,21 @@ export const OPTIONAL_MODULES = ALL_MODULES.filter((m) => !CORE_MODULES.includes
 export { MODULE_LABELS };
 
 /** Funciones del plan que no son un modulo del menu. */
-export const PLAN_FEATURES = ['web', 'chat', 'omnicanal', 'ia'] as const;
+export const PLAN_FEATURES = ['web', 'chat', 'omnicanal', 'ia', 'respaldo'] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 export const FEATURE_LABELS: Record<PlanFeature, string> = {
   web: 'Página web de la agencia',
   chat: 'Chat del equipo',
   omnicanal: 'Bandeja WhatsApp, Facebook e Instagram',
   ia: 'Pilo IA: asistente con inteligencia artificial',
+  respaldo: 'Respaldo completo de tus datos (.zip)',
 };
 /** Pilo IA cuesta por uso: se prende a mano en cada plan (no viene de fabrica en uno nuevo). */
 export const AI_PLAN_ITEM: PlanFeature = 'ia';
+/** Respaldo completo (.zip): por plan. Las descargas sueltas (CSV) son de todos: los datos son de la agencia. */
+export const BACKUP_PLAN_ITEM: PlanFeature = 'respaldo';
+/** Bandeja omnicanal: sin ella no hay numero de WhatsApp conectado (ni avisos automaticos). */
+export const INBOX_PLAN_ITEM: PlanFeature = 'omnicanal';
 /** Todo lo que se puede prender o apagar en un plan (modulos + funciones). */
 export const PLAN_ITEMS: string[] = [...OPTIONAL_MODULES, ...PLAN_FEATURES];
 export const planItemLabel = (key: string): string =>

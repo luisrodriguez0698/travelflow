@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { userLimitError } from '@/lib/plan-limits';
+import { rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/client-ip';
 
 const acceptInviteSchema = z.object({
   token: z.string().min(1, 'Token requerido'),
@@ -17,6 +19,9 @@ export const dynamic = 'force-dynamic';
 // Validate invitation token
 export async function GET(request: NextRequest) {
   try {
+    if (!rateLimit(`invite-check:${clientIp(request.headers)}`, 30, 15 * 60 * 1000).allowed) {
+      return NextResponse.json({ valid: false, reason: 'Demasiados intentos. Espera unos minutos.' }, { status: 429 });
+    }
     const { searchParams } = new URL(request.url);
     const token = searchParams.get('token');
 
@@ -68,6 +73,9 @@ export async function GET(request: NextRequest) {
 // Accept invitation and create user
 export async function POST(request: NextRequest) {
   try {
+    if (!rateLimit(`invite-accept:${clientIp(request.headers)}`, 10, 15 * 60 * 1000).allowed) {
+      return NextResponse.json({ error: 'Demasiados intentos. Espera unos minutos.' }, { status: 429 });
+    }
     const body = await request.json();
     const parsed = acceptInviteSchema.safeParse(body);
     if (!parsed.success) {

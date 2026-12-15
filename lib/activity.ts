@@ -1,11 +1,25 @@
 import { prisma } from './prisma';
 import { resolvePermissionList, can, ALL_MODULES, isProtectedRole } from './permissions';
 import { publishToUser } from './realtime';
+import type { NotifyTopic } from './notify-prefs';
 
 // Avisos de actividad para el equipo ("nueva venta", "abono", "ingreso").
 // Cada evento exige el acceso de su apartado: solo lo recibe quien puede verlo.
 
 export type ActivityType = 'SALE_CREATED' | 'PAYMENT_RECEIVED' | 'BANK_INCOME' | 'GOAL_REACHED' | 'FIXED_EXPENSE' | 'EVENT_RSVP' | 'LEAD' | 'QUOTE' | 'UPDATE';
+
+/** Que preferencia de avisos aplica a cada tipo (Mi perfil → Qué me avisa). */
+const EVENT_TOPIC: Record<ActivityType, NotifyTopic> = {
+  SALE_CREATED: 'sales',
+  PAYMENT_RECEIVED: 'sales',
+  BANK_INCOME: 'bank',
+  GOAL_REACHED: 'sales',
+  FIXED_EXPENSE: 'expenses',
+  EVENT_RSVP: 'events',
+  LEAD: 'leads',
+  QUOTE: 'quotes',
+  UPDATE: 'updates',
+};
 
 const EVENT_MODULE: Record<ActivityType, string> = {
   SALE_CREATED: 'ventas',
@@ -86,7 +100,7 @@ export async function notifyUsers(input: Omit<ActivityInput, 'actor'> & { actorN
     for (const { userId, ...item } of created) publishToUser(userId, 'activity', item);
     import('./push')
       .then(({ sendPushToUser }) =>
-        Promise.all(userIds.map((id) => sendPushToUser(id, { title: input.title, body: input.body, url: input.url }).catch(() => {})))
+        Promise.all(userIds.map((id) => sendPushToUser(id, { title: input.title, body: input.body, url: input.url }, EVENT_TOPIC[input.type]).catch(() => {})))
       )
       .catch((error) => console.error('Activity push error:', error));
   } catch (error) {
@@ -142,7 +156,7 @@ export async function notifyActivity(input: ActivityInput): Promise<void> {
       .then(({ sendPushToUser }) =>
         Promise.all(
           recipients.map((u) =>
-            sendPushToUser(u.id, { title: input.title, body: input.body, url: input.url }).catch(() => {})
+            sendPushToUser(u.id, { title: input.title, body: input.body, url: input.url }, EVENT_TOPIC[input.type]).catch(() => {})
           )
         )
       )

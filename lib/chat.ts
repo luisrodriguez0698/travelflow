@@ -232,7 +232,7 @@ function chatPush(conv: Conv, userIds: string[], title: string, text: string) {
         body: n > 1 ? `${n} mensajes nuevos · ${st.text}` : st.text,
         url: `/chat?c=${conv.id}`,
         tag: `chat-${conv.id}`,
-      });
+      }, 'chat');
     };
     if (now - st.last > PUSH_GAP) void send().catch((error) => console.error('Chat push failed', error));
     else if (!st.timer) st.timer = setTimeout(() => void send().catch((error) => console.error('Chat push failed', error)), PUSH_GAP - (now - st.last));

@@ -1,12 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ChevronLeft, ChevronRight, ChevronDown, Lock, Plane } from 'lucide-react';
+import { ChevronDown, Lock, PanelLeftClose, PanelLeftOpen, Plane } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from './ui/button';
 import { useSidebar } from './sidebar-context';
 import { destinationFor, menuGroups, visibleGroups, visibleTabs, type MenuItem } from '@/lib/navigation';
 import { usePlan } from '@/hooks/use-plan';
@@ -15,23 +14,33 @@ import { APP_VERSION_LABEL } from '@/lib/app-version';
 import { badgeHint, badgeLabel, useNavBadges, useNavOff } from '@/hooks/use-nav-badges';
 
 // Color de cada numerito: verde = mensajes, rojo = dinero atrasado, ambar = por vencer, azul = por atender
-const BADGE_TONE: Record<string, { idle: string; active: string }> = {
-  '/bandeja': { idle: 'bg-[#25D366] text-white', active: 'bg-white text-emerald-600' },
-  '/sales': { idle: 'bg-rose-500 text-white', active: 'bg-white text-rose-600' },
-  '/quotations': { idle: 'bg-amber-500 text-white', active: 'bg-white text-amber-600' },
+const BADGE_TONE: Record<string, string> = {
+  '/bandeja': 'bg-[#25D366] text-white',
+  '/sales': 'bg-rose-500 text-white',
+  '/quotations': 'bg-amber-500 text-white',
 };
-const DEFAULT_TONE = { idle: 'bg-blue-600 text-white', active: 'bg-white text-blue-600' };
+const DEFAULT_TONE = 'bg-blue-600 text-white';
+const tone = (href: string) => BADGE_TONE[href] ?? DEFAULT_TONE;
+
+/** Ancho del menu angosto (solo iconos). Debe coincidir con app/(dashboard)/dashboard-content.tsx */
+const RAIL_PX = 72;
 
 // El menu vive en lib/navigation.ts (ordenado por tarea, con pestañas por seccion)
 export { menuGroups, type MenuGroup, type MenuItem } from '@/lib/navigation';
 
+type Fly = { item: MenuItem; top: number };
+
+/**
+ * Menu lateral. En PC el apartado activo queda "conectado" con la pagina (mismo fondo y
+ * esquinas curvas). Angosto: solo iconos y, al pasar el mouse, su nombre y sus paginas.
+ */
 export function Sidebar() {
   const { collapsed, setCollapsed, mobileOpen, setMobileOpen } = useSidebar();
   const badges = useNavBadges();
   const pathname = usePathname();
   const { data: session } = useSession();
 
-  const permissions = (session?.user as any)?.permissions as string[] | undefined;
+  const permissions = (session?.user as { permissions?: string[] } | undefined)?.permissions;
 
   // Sin permisos cargados todavia (o admin anterior) se muestra todo; el servidor valida
   const canSee = useCallback((module: string) => !permissions || permissions.includes(module), [permissions]);
@@ -53,57 +62,129 @@ export function Sidebar() {
 
   // Apartado activo: el de la pagina del menu mas especifica (Metas -> Ventas)
   const activeParent = pathname ? destinationFor(pathname)?.parent : undefined;
+  const isItemActive = (item: MenuItem) => !!activeParent && activeParent.title === item.title;
 
-  // All labeled groups start open
+  // Grupos abiertos (todos al inicio); el del apartado activo se abre solo
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(menuGroups.filter((g) => g.label).map((g) => [g.label!, true])),
   );
-
-  // Auto-open group that contains the active route
   useEffect(() => {
     menuGroups.forEach((group) => {
       if (!group.label) return;
-      const hasActive = !!activeParent && group.items.some((item) => item.title === activeParent.title);
-      if (hasActive) {
+      if (activeParent && group.items.some((item) => item.title === activeParent.title)) {
         setOpenGroups((prev) => ({ ...prev, [group.label!]: true }));
       }
     });
   }, [pathname, activeParent]);
+  const toggleGroup = (label: string) => setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
 
   // Close mobile menu on navigation
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname, setMobileOpen]);
 
-  const toggleGroup = (label: string) =>
-    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
-
-  const isItemActive = (item: MenuItem) => !!activeParent && activeParent.title === item.title;
-
   // Apartados con subpaginas desplegados a mano (sin entrar). El activo se abre solo.
   const [openItems, setOpenItems] = useState<Record<string, boolean>>({});
   const toggleItem = (title: string, current: boolean) => setOpenItems((prev) => ({ ...prev, [title]: !current }));
 
-  const NavItem = ({ item, isMobile }: { item: MenuItem; isMobile: boolean }) => {
+  // ── Menu angosto: nombre y paginas al pasar el mouse ──
+  const [fly, setFly] = useState<Fly | null>(null);
+  const flyTimer = useRef<ReturnType<typeof setTimeout>>();
+  const openFly = (item: MenuItem, el: HTMLElement) => {
+    clearTimeout(flyTimer.current);
+    const r = el.getBoundingClientRect();
+    const rows = Math.max(1, visibleTabs(item, canSee).length + 1);
+    // Que no se salga por abajo de la pantalla
+    const top = Math.max(8, Math.min(r.top - 6, window.innerHeight - 24 - rows * 36));
+    setFly({ item, top });
+  };
+  const closeFly = () => {
+    clearTimeout(flyTimer.current);
+    flyTimer.current = setTimeout(() => setFly(null), 160);
+  };
+  const keepFly = () => clearTimeout(flyTimer.current);
+  useEffect(() => setFly(null), [pathname, collapsed]);
+  useEffect(() => () => clearTimeout(flyTimer.current), []);
+
+  /** Numerito del apartado. */
+  const badge = (href: string, className?: string) => {
+    const count = badges[href] ?? 0;
+    if (!count) return null;
+    return (
+      <span
+        aria-label={badgeHint(href)}
+        className={cn('min-w-[1.3rem] shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-[1.3rem] tabular-nums', tone(href), className)}
+      >
+        {badgeLabel(count)}
+      </span>
+    );
+  };
+
+  /** Paginas de un apartado (debajo, en el menu ancho; en el flotante, en el angosto). */
+  const tabList = (item: MenuItem, className?: string) => {
+    const tabs = visibleTabs(item, canSee);
+    return (
+      <div className={className}>
+        {tabs.map((t) => {
+          const on =
+            pathname === t.href ||
+            (pathname?.startsWith(t.href + '/') && !tabs.some((o) => o.href !== t.href && o.href.length > t.href.length && pathname?.startsWith(o.href)));
+          return (
+            <Link
+              key={t.href}
+              href={t.href}
+              className={cn(
+                'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors',
+                on ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <t.icon className="h-4 w-4 shrink-0" />
+              {t.title}
+            </Link>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // ── Un apartado del menu ──
+  // Funcion (no componente) para que React no lo vuelva a crear en cada cambio (scroll y foco se conservan)
+  const renderItem = (item: MenuItem, mode: 'rail' | 'wide' | 'mobile') => {
     const lockedModule = lockedModuleOf(item);
+    const active = !lockedModule && isItemActive(item);
+    const connected = active && mode !== 'mobile';
+    const tabs = visibleTabs(item, canSee);
+    const count = badges[item.href] ?? 0;
+    const hover =
+      mode === 'rail'
+        ? {
+            onMouseEnter: (e: React.MouseEvent<HTMLElement>) => openFly(item, e.currentTarget),
+            onMouseLeave: closeFly,
+            onFocus: (e: React.FocusEvent<HTMLElement>) => openFly(item, e.currentTarget),
+            onBlur: closeFly,
+          }
+        : {};
+
     if (lockedModule) {
       const planName = locked?.[lockedModule];
       return (
         <Link
+          key={item.href}
           href={`/mejorar?modulo=${lockedModule}`}
+          {...hover}
+          aria-label={`${item.title}: disponible en ${planName ? `el plan ${planName}` : 'otro plan'}`}
           className={cn(
-            'group/locked flex items-center space-x-3 rounded-lg px-3 py-2.5 text-foreground/45 hover:bg-amber-50 hover:text-foreground/80 dark:hover:bg-amber-500/10',
-            collapsed && !isMobile && 'justify-center px-2',
+            'flex h-11 items-center rounded-xl text-foreground/40 transition-colors hover:bg-amber-500/10 hover:text-foreground/80',
+            mode === 'rail' ? 'mx-2 justify-center' : 'mr-3 gap-3 pl-2.5 pr-2',
           )}
-          title={`${item.title}: disponible en ${planName ? `el plan ${planName}` : 'otro plan'}`}
         >
-          <span className="relative flex-shrink-0">
-            <item.icon className="h-5 w-5" />
-            {collapsed && !isMobile && <Lock className="absolute -bottom-1 -right-1 h-3 w-3 rounded-full bg-card text-amber-500" />}
+          <span className="relative flex h-8 w-8 shrink-0 items-center justify-center">
+            <item.icon className="h-[18px] w-[18px]" />
+            {mode === 'rail' && <Lock className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-card text-amber-500" />}
           </span>
-          {(!collapsed || isMobile) && (
+          {mode !== 'rail' && (
             <>
-              <span className="flex-1 truncate font-medium">{item.title}</span>
+              <span className="flex-1 truncate text-sm font-medium">{item.title}</span>
               <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
                 <Lock className="h-2.5 w-2.5" />
                 {planName ? <span className="max-w-[4.5rem] truncate">{planName}</span> : null}
@@ -113,195 +194,192 @@ export function Sidebar() {
         </Link>
       );
     }
-    const isActive = isItemActive(item);
-    const tabs = visibleTabs(item, canSee);
-    const iconOnly = collapsed && !isMobile;
-    const hasTabs = tabs.length >= 2 && !iconOnly;
-    const expanded = hasTabs && (openItems[item.title] ?? isActive);
-    const count = badges[item.href] ?? 0;
-    const link = (
-      <Link
-        href={item.href}
-        data-tour={`nav-${item.href}`}
+
+    const icon = (
+      <span
         className={cn(
-          'flex items-center space-x-3 px-3 py-2.5 rounded-lg',
-          isActive
-            ? 'bg-gradient-to-r from-blue-500 to-cyan-500 text-white shadow-md'
-            : 'text-foreground/80 hover:bg-accent',
-          iconOnly && 'justify-center px-2',
-          hasTabs && 'pr-10',
+          'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-200',
+          active
+            ? 'bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-md shadow-blue-500/30'
+            : 'text-foreground/60 group-hover/nav:text-foreground',
+          mode === 'rail' && active && 'h-9 w-9 rounded-xl',
         )}
-        title={count ? `${item.title} · ${badgeHint(item.href)}` : iconOnly ? item.title : undefined}
       >
-        <span className="relative flex-shrink-0">
-          <item.icon className="w-5 h-5" />
-          {/* Menu angosto: el numero va sobre el icono */}
-          {iconOnly && count > 0 && (
-            <span className={cn('absolute -right-2 -top-2 min-w-[1.1rem] rounded-full px-1 text-center text-[10px] font-bold leading-[1.1rem] ring-2 ring-card', (BADGE_TONE[item.href] ?? DEFAULT_TONE).idle)}>
-              {badgeLabel(count)}
-            </span>
-          )}
-        </span>
-        {!iconOnly && <span className="flex-1 truncate font-medium">{item.title}</span>}
-        {!iconOnly && count > 0 && (
-          <span
-            aria-label={badgeHint(item.href)}
-            className={cn(
-              'min-w-[1.35rem] shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-[1.35rem] tabular-nums',
-              isActive ? (BADGE_TONE[item.href] ?? DEFAULT_TONE).active : (BADGE_TONE[item.href] ?? DEFAULT_TONE).idle,
-            )}
-          >
+        <item.icon className="h-[18px] w-[18px]" />
+        {mode === 'rail' && count > 0 && (
+          <span className={cn('absolute -right-1.5 -top-1.5 min-w-[1.1rem] rounded-full px-1 text-center text-[10px] font-bold leading-[1.1rem] ring-2 ring-card', tone(item.href))}>
             {badgeLabel(count)}
           </span>
         )}
-      </Link>
+      </span>
     );
-    if (!hasTabs) return link;
-    // Apartado con varias paginas: la flecha despliega sus paginas sin tener que entrar
+
+    if (mode === 'rail') {
+      return (
+        <Link
+          key={item.href}
+          href={item.href}
+          data-tour={`nav-${item.href}`}
+          aria-label={count ? `${item.title} · ${badgeHint(item.href)}` : item.title}
+          {...hover}
+          className={cn(
+            'group/nav flex h-12 items-center justify-center transition-colors',
+            connected ? 'tf-nav-active ml-2 rounded-l-2xl pr-2' : 'mx-2 rounded-xl hover:bg-accent',
+          )}
+        >
+          {icon}
+        </Link>
+      );
+    }
+
+    // Menu ancho (PC) o celular
+    const hasTabs = tabs.length >= 2;
+    const expanded = hasTabs && (openItems[item.title] ?? active);
     return (
-      <div>
+      <div key={item.href}>
         <div className="relative">
-          {link}
-          <button
-            type="button"
-            onClick={() => toggleItem(item.title, expanded)}
-            aria-expanded={expanded}
-            aria-label={`${expanded ? 'Ocultar' : 'Ver'} páginas de ${item.title}`}
-            title={expanded ? 'Ocultar páginas' : 'Ver páginas'}
+          <Link
+            href={item.href}
+            data-tour={`nav-${item.href}`}
+            title={count ? `${item.title} · ${badgeHint(item.href)}` : undefined}
             className={cn(
-              'absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors',
-              isActive ? 'text-white/90 hover:bg-white/20' : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground',
+              'group/nav flex h-11 items-center gap-3 pl-2 text-sm transition-colors',
+              connected
+                ? 'tf-nav-active rounded-l-xl pr-3 font-semibold text-foreground'
+                : active
+                  ? 'mr-3 rounded-xl bg-primary/10 pr-3 font-semibold text-foreground'
+                  : 'mr-3 rounded-xl pr-3 font-medium text-foreground/75 hover:bg-accent hover:text-foreground',
+              hasTabs && 'pr-10',
+              hasTabs && connected && 'pr-[3.25rem]',
             )}
           >
-            <ChevronDown className={cn('h-4 w-4 transition-transform', !expanded && '-rotate-90')} />
-          </button>
+            {icon}
+            <span className="flex-1 truncate">{item.title}</span>
+            {badge(item.href)}
+          </Link>
+          {hasTabs && (
+            // Apartado con varias paginas: la flecha despliega sus paginas sin tener que entrar
+            <button
+              type="button"
+              onClick={() => toggleItem(item.title, expanded)}
+              aria-expanded={expanded}
+              aria-label={`${expanded ? 'Ocultar' : 'Ver'} páginas de ${item.title}`}
+              title={expanded ? 'Ocultar páginas' : 'Ver páginas'}
+              className={cn(
+                'absolute right-4 top-1/2 z-[2] flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground',
+              )}
+            >
+              <ChevronDown className={cn('h-4 w-4 transition-transform duration-200', !expanded && '-rotate-90')} />
+            </button>
+          )}
         </div>
-        {expanded && (
-        <div className="ml-5 mt-1 mb-1.5 space-y-0.5 border-l border-border pl-3">
-          {tabs.map((t) => {
-            const on = pathname === t.href || (pathname?.startsWith(t.href + '/') && !tabs.some((o) => o.href !== t.href && o.href.length > t.href.length && pathname?.startsWith(o.href)));
+        {expanded && tabList(item, 'mb-1.5 ml-[1.6rem] mr-3 mt-1 space-y-0.5 border-l border-border pl-2.5')}
+      </div>
+    );
+  };
+
+  // ── Contenido del menu ──
+  const content = (mode: 'rail' | 'wide' | 'mobile') => {
+    const rail = mode === 'rail';
+    return (
+      <div className="flex h-full flex-col">
+        {/* Logo */}
+        <div className={cn('flex h-16 shrink-0 items-center border-b border-border', rail ? 'justify-center' : 'px-4')}>
+          <Link href="/dashboard" className="flex min-w-0 items-center gap-2 overflow-x-clip py-1" aria-label="Inicio">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 shadow-md shadow-blue-500/25">
+              <Plane className="h-4 w-4 text-white" />
+            </span>
+            {!rail && <span className="whitespace-nowrap text-lg font-bold tracking-tight text-foreground">NIIX</span>}
+          </Link>
+          {!rail && plan && (
+            <Link href="/cuenta" title={`Tu plan: ${plan.name}`} className="ml-1.5 min-w-0">
+              <PlanBadge name={plan.name} badgeStyle={plan.badgeStyle} size="xs" />
+            </Link>
+          )}
+        </div>
+
+        {/* Apartados */}
+        <nav className={cn('relative flex-1 overflow-y-auto overflow-x-hidden py-4', rail ? 'space-y-1' : 'pl-3')}>
+          {filteredGroups.map((group, groupIndex) => {
+            if (!group.label) {
+              return (
+                <div key={`standalone-${groupIndex}`} className="space-y-1">
+                  {group.items.map((item) => renderItem(item, mode))}
+                </div>
+              );
+            }
+            if (rail) {
+              return (
+                <div key={group.label} className="space-y-1">
+                  <div className="mx-5 my-2 h-px bg-border" aria-hidden />
+                  {group.items.map((item) => renderItem(item, mode))}
+                </div>
+              );
+            }
+            const isOpen = openGroups[group.label] ?? true;
             return (
-              <Link
-                key={t.href}
-                href={t.href}
-                className={cn(
-                  'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm',
-                  on ? 'font-semibold text-blue-600 dark:text-blue-400' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                )}
-              >
-                <t.icon className="h-3.5 w-3.5 shrink-0" />
-                {t.title}
-              </Link>
+              <div key={group.label} data-tour={`nav-group-${group.label}`} className="mt-4 first:mt-0">
+                <button
+                  onClick={() => toggleGroup(group.label!)}
+                  className="group/header mb-1 mr-3 flex w-[calc(100%-0.75rem)] items-center justify-between rounded-md px-2.5 py-1 hover:bg-accent"
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground group-hover/header:text-foreground">{group.label}</span>
+                  <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform duration-200', !isOpen && '-rotate-90')} />
+                </button>
+                {isOpen && <div className="space-y-1">{group.items.map((item) => renderItem(item, mode))}</div>}
+              </div>
             );
           })}
-        </div>
+        </nav>
+
+        {/* Pie: contraer / expandir (solo PC) y version publicada */}
+        {mode !== 'mobile' ? (
+          <div className={cn('flex shrink-0 items-center border-t border-border py-2', rail ? 'justify-center' : 'justify-between pl-4 pr-2')}>
+            {!rail && <span className="text-[10px] text-muted-foreground">NIIX {APP_VERSION_LABEL}</span>}
+            <button
+              type="button"
+              onClick={() => setCollapsed(!collapsed)}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
+              title={collapsed ? 'Expandir menú' : 'Solo iconos'}
+            >
+              {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}
+            </button>
+          </div>
+        ) : (
+          <p className="shrink-0 border-t border-border px-4 py-2 text-[10px] text-muted-foreground">NIIX {APP_VERSION_LABEL}</p>
         )}
       </div>
     );
   };
 
-  const SidebarContent = ({ isMobile = false }: { isMobile?: boolean }) => {
-    const showExpanded = !collapsed || isMobile;
-
+  // ── Flotante del menu angosto ──
+  const flyout = () => {
+    if (!collapsed || !fly) return null;
+    const { item } = fly;
+    const lockedModule = lockedModuleOf(item);
+    const planName = lockedModule ? locked?.[lockedModule] : undefined;
+    const tabs = lockedModule ? [] : visibleTabs(item, canSee);
     return (
-      <div className="flex flex-col h-full">
-        {/* Logo */}
-        <div className="flex items-center justify-between h-16 px-4 border-b border-border">
-          <div className="flex min-w-0 items-center space-x-2 overflow-x-clip py-1">
-            <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-lg flex items-center justify-center flex-shrink-0">
-              <Plane className="w-4 h-4 text-white" />
-            </div>
-            {showExpanded && (
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="text-lg font-bold text-foreground whitespace-nowrap">
-                  NIIX
-                </span>
-                {plan && (
-                  <Link href="/cuenta" title={`Tu plan: ${plan.name}`}>
-                    <PlanBadge name={plan.name} badgeStyle={plan.badgeStyle} size="xs" />
-                  </Link>
-                )}
-              </span>
-            )}
-          </div>
-          {!isMobile && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setCollapsed(!collapsed)}
-              className="ml-auto flex-shrink-0"
-            >
-              {collapsed ? (
-                <ChevronRight className="w-4 h-4" />
-              ) : (
-                <ChevronLeft className="w-4 h-4" />
-              )}
-            </Button>
-          )}
+      <div
+        onMouseEnter={keepFly}
+        onMouseLeave={closeFly}
+        className="fixed z-50 duration-150 animate-in fade-in-0 slide-in-from-left-1"
+        style={{ left: RAIL_PX + 6, top: fly.top }}
+      >
+        <div className="min-w-[12rem] rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-xl">
+          <Link
+            href={lockedModule ? `/mejorar?modulo=${lockedModule}` : item.href}
+            className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm font-semibold hover:bg-accent"
+          >
+            {item.title}
+            {!lockedModule && badge(item.href)}
+            {lockedModule && <Lock className="h-3.5 w-3.5 text-amber-500" />}
+          </Link>
+          {lockedModule && <p className="px-2.5 pb-1.5 text-xs text-muted-foreground">Disponible en {planName ? `el plan ${planName}` : 'otro plan'}</p>}
+          {!lockedModule && (badges[item.href] ?? 0) > 0 && <p className="px-2.5 pb-1 text-xs text-muted-foreground">{badgeHint(item.href)}</p>}
+          {tabs.length >= 2 && tabList(item, 'mt-1 space-y-0.5 border-t border-border pt-1')}
         </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-4 px-2">
-          <div className="space-y-0.5">
-            {filteredGroups.map((group, groupIndex) => {
-              // Standalone items (no group label — e.g. Dashboard)
-              if (!group.label) {
-                return (
-                  <div key={`standalone-${groupIndex}`} className="space-y-0.5">
-                    {group.items.map((item) => (
-                      <NavItem key={item.href} item={item} isMobile={isMobile} />
-                    ))}
-                  </div>
-                );
-              }
-
-              // Collapsed sidebar: thin separator + flat icon list
-              if (!showExpanded) {
-                return (
-                  <div key={group.label}>
-                    <div className="h-px bg-muted mx-1 my-1.5" />
-                    <div className="space-y-0.5">
-                      {group.items.map((item) => (
-                        <NavItem key={item.href} item={item} isMobile={isMobile} />
-                      ))}
-                    </div>
-                  </div>
-                );
-              }
-
-              // Expanded sidebar: collapsible group
-              const isOpen = openGroups[group.label] ?? true;
-              return (
-                <div key={group.label} data-tour={`nav-group-${group.label}`} className="mt-3 first:mt-0">
-                  <button
-                    onClick={() => toggleGroup(group.label!)}
-                    className="w-full flex items-center justify-between px-3 py-1.5 mb-0.5 rounded-md group/header hover:bg-accent"
-                  >
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground group-hover/header:text-gray-700 dark:group-hover/header:text-gray-300">
-                      {group.label}
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        'w-3.5 h-3.5 text-muted-foreground group-hover/header:text-gray-600 dark:group-hover/header:text-gray-400',
-                        !isOpen && '-rotate-90',
-                      )}
-                    />
-                  </button>
-
-                  {isOpen && (
-                    <div className="space-y-0.5">
-                      {group.items.map((item) => (
-                        <NavItem key={item.href} item={item} isMobile={isMobile} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </nav>
-        {/* Version publicada (cambia con cada push) */}
-        {showExpanded && <p className="shrink-0 border-t border-border px-4 py-2 text-[10px] text-muted-foreground">NIIX {APP_VERSION_LABEL}</p>}
       </div>
     );
   };
@@ -309,35 +387,27 @@ export function Sidebar() {
   return (
     <>
       {/* El boton para abrir el menu en movil vive en la barra superior (Navbar) */}
+      {mobileOpen && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setMobileOpen(false)} />}
 
-      {/* Mobile overlay */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      {/* Mobile Sidebar */}
+      {/* Celular */}
       <aside
         className={cn(
           // 100dvh: en iOS, h-screen queda detras de la barra de Safari
-          'fixed left-0 top-0 z-50 h-[100dvh] w-72 max-w-[85vw] bg-card border-r border-border lg:hidden shadow-2xl transition-transform duration-300 ease-out',
+          'fixed left-0 top-0 z-50 h-[100dvh] w-72 max-w-[85vw] border-r border-border bg-card shadow-2xl transition-transform duration-300 ease-out lg:hidden',
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
-        <SidebarContent isMobile={true} />
+        {content('mobile')}
       </aside>
 
-      {/* Desktop Sidebar */}
+      {/* PC: la linea de la derecha queda detras del apartado activo (asi se "conecta" con la pagina) */}
       <aside
-        className={cn(
-          'hidden lg:block fixed left-0 top-0 z-40 h-screen bg-card border-r border-border',
-          collapsed ? 'w-16' : 'w-64',
-        )}
+        className={cn('fixed left-0 top-0 z-40 hidden h-screen bg-card transition-[width] duration-300 ease-out lg:block', collapsed ? 'w-[4.5rem]' : 'w-64')}
       >
-        <SidebarContent isMobile={false} />
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-px bg-border" />
+        {content(collapsed ? 'rail' : 'wide')}
+        {flyout()}
       </aside>
     </>
   );

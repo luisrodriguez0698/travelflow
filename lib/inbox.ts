@@ -9,6 +9,7 @@ import { addTenantStorage } from './storage-usage';
 import { logLeadActivity } from './leads';
 import { OPEN_STAGES } from './lead-rules';
 import { notifyUsers } from './activity';
+import { pushInboxMessage } from './inbox-push';
 import { tenantHasPlanItem } from './tenant-plan';
 import { getPlatformSettings } from './platform-core';
 import * as meta from './meta';
@@ -541,6 +542,15 @@ async function ingestInbound(conn: Connection, input: Inbound) {
   });
   if (conv.leadId) await prisma.lead.update({ where: { id: conv.leadId }, data: { lastActivityAt: new Date() } }).catch(() => undefined);
   notify(conn.tenantId, conv.id);
+
+  // Aviso al celular/PC de quien lo atiende (al asignado de un chat nuevo ya le llega el de "Nuevo chat")
+  void pushInboxMessage(
+    conv,
+    conn,
+    contact.name || input.name || contact.phone || 'Cliente',
+    previewOf(input.type, input.body, file?.name).slice(0, 140),
+    isNew && conv.assignedUserId ? [conv.assignedUserId] : []
+  ).catch((error) => console.error('Inbox push failed', error));
 
   if (isNew && conv.assignedUserId) {
     await notifyUsers({

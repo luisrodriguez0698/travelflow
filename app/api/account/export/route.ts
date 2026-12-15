@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { rateLimit } from '@/lib/rate-limit';
+import { tenantHasPlanItem } from '@/lib/tenant-plan';
+import { BACKUP_PLAN_ITEM } from '@/lib/plans';
 import { strToU8, zipSync } from 'fflate';
 
 export const dynamic = 'force-dynamic';
@@ -151,6 +153,9 @@ export async function GET(request: NextRequest) {
     const today = fmtDate(new Date());
 
     if (raw === 'respaldo') {
+      if (!(await tenantHasPlanItem(tenantId, BACKUP_PLAN_ITEM))) {
+        return NextResponse.json({ error: 'El respaldo completo no viene en tu plan. Puedes bajar cada parte por separado o mejorar tu plan.' }, { status: 403 });
+      }
       const files: Record<string, Uint8Array> = {};
       for (const [name, build] of Object.entries(BUILDERS)) {
         files[`${name}.csv`] = strToU8(await build(tenantId));
