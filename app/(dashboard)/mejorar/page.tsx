@@ -26,7 +26,7 @@ const PITCH: Record<string, string> = {
   prospectos: 'Nunca pierdas a alguien que preguntó por un viaje.',
 };
 
-export default async function UpgradePage({ searchParams }: { searchParams: { modulo?: string } }) {
+export default async function UpgradePage({ searchParams }: { searchParams: { modulo?: string; plan?: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as { tenantId?: string; permissions?: string[]; plan?: SessionPlan | null } | undefined;
   if (!user?.tenantId) redirect('/login');
@@ -46,7 +46,9 @@ export default async function UpgradePage({ searchParams }: { searchParams: { mo
   ]);
   const currentPrice = sub?.plan?.priceMonthly ?? 0;
   // Sin modulo: el siguiente plan por encima del suyo
-  const target = (modulo ? plans.find((p) => p.id !== sub?.planId) : plans.find((p) => p.priceMonthly > currentPrice)) ?? null;
+  // ?plan=ID (desde "Cambiar de plan" en Mi plan): ese plan, si es de subida
+  const chosen = searchParams.plan ? plans.find((p) => p.id === searchParams.plan && p.priceMonthly > currentPrice) : undefined;
+  const target = (chosen ?? (modulo ? plans.find((p) => p.id !== sub?.planId) : plans.find((p) => p.priceMonthly > currentPrice))) ?? null;
   const canSelfUpgrade = Boolean(target && sub && can(user.permissions ?? [], 'configuracion', 'edit') && !selfUpgradeBlocker(sub, target));
   const newPrice = target && sub ? formatMoney(effectivePrice({ ...sub, plan: target, priceOverride: null }), target.currency) + (sub.interval === 'YEARLY' ? ' al año' : ' al mes') : '';
   const label = modulo ? planItemLabel(modulo) : 'Más funciones';

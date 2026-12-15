@@ -13,7 +13,8 @@ import { discountText } from '@/lib/offer-math';
 import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
 import { ALL_MODULES } from '@/lib/permissions';
 import { fmtDate } from '@/components/admin/ui';
-import { PayButton, EnterButton, SignOutButton } from '@/components/billing/account-actions';
+import { PayButton, EnterButton, SignOutButton, BackButton } from '@/components/billing/account-actions';
+import { PlanChangeRequest, type PlanOption } from '@/components/billing/plan-change-request';
 import { cn } from '@/lib/utils';
 import { scheduledDeletion } from '@/lib/retention';
 
@@ -55,6 +56,17 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
   const paidOk = searchParams.pago === 'ok';
   const discount = sub ? activeDiscount(sub) : null;
   const deleteAt = state.blocked === 'canceled' && sub?.canceledAt ? await scheduledDeletion(user.tenantId, sub.canceledAt) : null;
+  // Otros planes a la venta: para "Cambiar de plan" y saber si hay uno mas alto
+  const salePlans = await prisma.plan.findMany({
+    where: { isActive: true },
+    orderBy: { priceMonthly: 'asc' },
+    select: { id: true, name: true, priceMonthly: true, currency: true },
+  });
+  const currentPrice = plan?.priceMonthly ?? 0;
+  const hasHigherPlan = salePlans.some((p) => p.priceMonthly > currentPrice);
+  const otherPlans: PlanOption[] = salePlans
+    .filter((p) => p.id !== plan?.id)
+    .map((p) => ({ id: p.id, name: p.name, priceText: `${formatMoney(p.priceMonthly, p.currency)}/mes`, up: p.priceMonthly > currentPrice }));
   const wantsInvoice = isAdmin && Boolean(await prisma.fiscalProfile.findUnique({ where: { tenantId: user.tenantId }, select: { id: true } }));
 
   return (
@@ -67,7 +79,7 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
             </span>
             NIIX
           </Link>
-          <SignOutButton />
+          {state.blocked ? <SignOutButton /> : <BackButton />}
         </div>
 
         <div>
@@ -161,9 +173,18 @@ export default async function AccountPage({ searchParams }: { searchParams: { pa
                 </p>
               )}
               {isAdmin && !user.accountBlocked && (
-                <Link href="/mejorar" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 hover:underline dark:text-amber-300">
-                  <Crown className="h-4 w-4" /> Mejorar mi plan <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+                  {hasHigherPlan ? (
+                    <Link href="/mejorar" className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 hover:underline dark:text-amber-300">
+                      <Crown className="h-4 w-4" /> Mejorar mi plan <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 dark:text-amber-300">
+                      <Crown className="h-4 w-4" /> Tienes nuestro plan más completo
+                    </span>
+                  )}
+                  {otherPlans.length > 0 && <PlanChangeRequest plans={otherPlans} periodEnd={sub.currentPeriodEnd?.toISOString() ?? null} />}
+                </div>
               )}
               <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                 {sub.status === 'TRIAL' && sub.trialEndsAt && (

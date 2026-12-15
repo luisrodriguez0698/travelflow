@@ -185,6 +185,99 @@ export async function syncStripePrice(tenantId: string): Promise<void> {
   });
 }
 
+// ── Subir de plan con prorrateo: se cobra HOY la parte proporcional de los dias que faltan ──
+
+/** Suscripcion activa en Stripe lista para cambiar de plan (o null si la agencia no paga por Stripe). */
+async function upgradeContext(tenantId: string, planId: string) {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  const [sub, target] = await Promise.all([
+    prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true } }),
+    prisma.plan.findUnique({ where: { id: planId } }),
+  ]);
+  if (!sub?.stripeSubscriptionId || !sub.plan || !target) return null;
+  let remote: Stripe.Subscription;
+  try {
+    remote = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+  } catch (error) {
+    if (isStripeMissing(error)) return null;
+    throw error;
+  }
+  const item = remote.items.data[0];
+  if (!item || !['active', 'trialing'].includes(remote.status)) return null;
+  const productId = await ensureStripeProduct(target);
+  return {
+    stripe,
+    remote,
+    item,
+    trialing: remote.status === 'trialing',
+    currency: target.currency,
+    items: [{ id: item.id, price_data: priceData(productId, { ...sub, plan: target }) }],
+  };
+}
+
+export interface UpgradePreview {
+  /** Lo que se cobra hoy (0 en periodo de prueba o si no paga por Stripe) */
+  dueNow: number;
+  currency: string;
+  /** Fecha del siguiente cobro normal (ISO) */
+  nextChargeAt: string | null;
+  /** Para que el cobro real sea exactamente el de la vista previa */
+  prorationDate: number | null;
+  viaStripe: boolean;
+}
+
+/** Cuanto se cobraria hoy por subir al plan (calculado por Stripe, no por nosotros). */
+export async function previewPlanUpgrade(tenantId: string, planId: string): Promise<UpgradePreview> {
+  const ctx = await upgradeContext(tenantId, planId);
+  if (!ctx) return { dueNow: 0, currency: 'MXN', nextChargeAt: null, prorationDate: null, viaStripe: false };
+  const nextChargeAt = new Date(ctx.item.current_period_end * 1000).toISOString();
+  // En prueba no hay nada que prorratear: el precio nuevo aplica al primer cobro
+  if (ctx.trialing) return { dueNow: 0, currency: ctx.currency, nextChargeAt, prorationDate: null, viaStripe: true };
+  const prorationDate = Math.floor(Date.now() / 1000);
+  const preview = await ctx.stripe.invoices.createPreview({
+    customer: typeof ctx.remote.customer === 'string' ? ctx.remote.customer : ctx.remote.customer.id,
+    subscription: ctx.remote.id,
+    subscription_details: { items: ctx.items, proration_behavior: 'always_invoice', proration_date: prorationDate },
+  });
+  // Solo las lineas de prorrateo: es lo que se cobra al momento
+  const cents = preview.lines.data
+    .filter((l) => l.parent?.subscription_item_details?.proration || l.parent?.invoice_item_details?.proration)
+    .reduce((s, l) => s + l.amount, 0);
+  return { dueNow: Math.max(0, cents) / 100, currency: ctx.currency, nextChargeAt, prorationDate, viaStripe: true };
+}
+
+/**
+ * Cambia el precio en Stripe y cobra la diferencia al momento. Si la tarjeta es
+ * rechazada Stripe no aplica el cambio (error_if_incomplete) y aqui se lanza el
+ * error: el plan NO se sube. Devuelve false si la agencia no paga por Stripe.
+ */
+export async function applyPlanUpgrade(tenantId: string, planId: string, prorationDate: number | null): Promise<boolean> {
+  const ctx = await upgradeContext(tenantId, planId);
+  if (!ctx) return false;
+  await ctx.stripe.subscriptions.update(ctx.remote.id, {
+    items: ctx.items,
+    ...(ctx.trialing
+      ? { proration_behavior: 'none' as const }
+      : {
+          proration_behavior: 'always_invoice' as const,
+          payment_behavior: 'error_if_incomplete' as const,
+          // Solo se respeta si es reciente (la vista previa de hace unos minutos)
+          ...(prorationDate && Date.now() / 1000 - prorationDate < 30 * 60 ? { proration_date: prorationDate } : {}),
+        }),
+  });
+  return true;
+}
+
+/** Mensaje claro cuando Stripe rechaza el cobro. */
+export function stripeChargeError(error: unknown): string | null {
+  const e = error as { type?: string; code?: string; message?: string };
+  if (e?.type === 'StripeCardError' || e?.code === 'card_declined' || e?.code === 'subscription_payment_intent_requires_action') {
+    return 'Tu tarjeta no aceptó el cobro. Revísala en "Administrar pago" o usa otra y vuelve a intentarlo. Tu plan no cambió.';
+  }
+  return null;
+}
+
 /** Pausa o reanuda el cobro en Stripe (la cuenta pausada no se cobra). */
 export async function setStripePaused(tenantId: string, paused: boolean): Promise<void> {
   const stripe = getStripe();

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { signOut } from 'next-auth/react';
-import { ArrowRight, Loader2, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, LogOut } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/lib/toast';
 
@@ -45,7 +46,25 @@ export function EnterButton() {
 export function SignOutButton() {
   return (
     <Button variant="ghost" size="sm" onClick={() => signOut({ callbackUrl: '/login' })}>
-      <LogOut className="mr-1.5 h-4 w-4" /> Salir
+      <LogOut className="mr-1.5 h-4 w-4" /> Cerrar sesión
+    </Button>
+  );
+}
+
+/** Regresa a donde estaba (si llego desde el sistema); si no, al inicio. No cierra sesion. */
+export function BackButton() {
+  const router = useRouter();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        const fromApp = typeof document !== 'undefined' && document.referrer.startsWith(window.location.origin);
+        if (fromApp && window.history.length > 1) router.back();
+        else router.push('/dashboard');
+      }}
+    >
+      <ArrowLeft className="mr-1.5 h-4 w-4" /> Volver
     </Button>
   );
 }

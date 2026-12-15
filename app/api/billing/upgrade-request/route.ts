@@ -12,9 +12,11 @@ export const dynamic = 'force-dynamic';
 const schema = z.object({
   planId: z.string().min(1).max(40),
   modulo: z.string().max(40).optional(),
+  /** Comentario opcional (p. ej. por que quiere bajar) */
+  note: z.string().max(300).optional(),
 });
 
-// "Quiero este plan": le avisa al dueño de la plataforma para que haga el cambio
+// "Quiero este plan" (subir o bajar): le avisa al dueño de la plataforma para que haga el cambio
 export async function POST(request: NextRequest) {
   try {
     const user = await getSessionUser();
@@ -29,18 +31,32 @@ export async function POST(request: NextRequest) {
     }
 
     const [plan, tenant] = await Promise.all([
-      prisma.plan.findFirst({ where: { id: parsed.data.planId, isActive: true }, select: { name: true } }),
-      prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { name: true, subscription: { select: { plan: { select: { name: true } } } } } }),
+      prisma.plan.findFirst({ where: { id: parsed.data.planId, isActive: true }, select: { id: true, name: true, priceMonthly: true } }),
+      prisma.tenant.findUnique({
+        where: { id: user.tenantId },
+        select: { name: true, subscription: { select: { currentPeriodEnd: true, plan: { select: { id: true, name: true, priceMonthly: true } } } } },
+      }),
     ]);
     if (!plan || !tenant) return NextResponse.json({ error: 'Ese plan ya no está disponible' }, { status: 400 });
+    const current = tenant.subscription?.plan ?? null;
+    if (current?.id === plan.id) return NextResponse.json({ error: 'Ya tienes ese plan' }, { status: 400 });
 
+    // Bajar de plan nunca es automatico: se avisa y se aplica al terminar el periodo pagado
+    const downgrade = !!current && plan.priceMonthly < current.priceMonthly;
     const modulo = parsed.data.modulo && PLAN_ITEMS.includes(parsed.data.modulo) ? planItemLabel(parsed.data.modulo) : null;
+    const note = parsed.data.note?.trim().replace(/\s+/g, ' ');
+    const periodEnd = tenant.subscription?.currentPeriodEnd;
     await notifyPlatformAdmins({
-      title: '⬆️ Quiere mejorar su plan',
-      body: `${tenant.name} quiere pasar de ${tenant.subscription?.plan?.name ?? 'su plan'} a ${plan.name}${modulo ? ` (le interesó: ${modulo})` : ''}. Pidió: ${user.name}.`,
+      title: downgrade ? '⬇️ Quiere bajar de plan' : '⬆️ Quiere mejorar su plan',
+      body:
+        `${tenant.name} quiere pasar de ${current?.name ?? 'su plan'} a ${plan.name}` +
+        (modulo ? ` (le interesó: ${modulo})` : '') +
+        (downgrade && periodEnd ? `. Aplícalo al terminar su periodo pagado (${periodEnd.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })})` : '') +
+        `. Pidió: ${user.name}.` +
+        (note ? ` Comentario: "${note}"` : ''),
       url: `/admin/agencias/${user.tenantId}`,
     });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, downgrade, periodEnd: periodEnd?.toISOString() ?? null });
   } catch (error) {
     console.error('Upgrade request error:', error);
     return NextResponse.json({ error: 'No se pudo enviar tu solicitud' }, { status: 500 });

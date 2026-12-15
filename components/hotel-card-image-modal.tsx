@@ -55,15 +55,55 @@ interface Props {
   caption?: string;
 }
 
-async function fetchAsBlobUrl(src: string): Promise<string> {
+/**
+ * Foto como dataURL ya reducida. Safari (iPhone/iPad) omite las imagenes con
+ * blob: URL o muy grandes al convertir la tarjeta a imagen: la foto salia en la
+ * vista previa pero no en lo enviado. Redibujarla en un canvas chico lo evita.
+ */
+async function fetchAsDataUrl(src: string, max: number, type: 'image/jpeg' | 'image/png'): Promise<string> {
   try {
-    // Fetched through our own origin so the browser never needs the R2 bucket's CORS headers
+    // Por nuestro propio dominio: el navegador no necesita CORS del bucket
     const res = await fetch(`/api/image-proxy?url=${encodeURIComponent(src)}`);
-    const blob = await res.blob();
-    return URL.createObjectURL(blob);
+    if (!res.ok) throw new Error('proxy');
+    const url = URL.createObjectURL(await res.blob());
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const ratio = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+      canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL(type, 0.9);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   } catch {
     return src;
   }
+}
+
+const isAppleTouch = () =>
+  typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+/** Espera a que todas las imagenes de la tarjeta esten decodificadas */
+async function imagesReady(node: HTMLElement) {
+  await Promise.all(Array.from(node.querySelectorAll('img')).map((img) => img.decode().catch(() => undefined)));
+}
+
+/**
+ * Captura la tarjeta. Safari a veces deja fuera las imagenes en la primera
+ * pasada de html-to-image: se hacen pasadas de calentamiento y se usa la ultima.
+ */
+async function captureCard(node: HTMLElement, kind: 'png' | 'jpeg'): Promise<string> {
+  await imagesReady(node);
+  const opts = { pixelRatio: 2, quality: 0.9, backgroundColor: '#ffffff' };
+  const shot = () => (kind === 'png' ? toPng(node, opts) : toJpeg(node, opts));
+  let dataUrl = await shot();
+  const passes = isAppleTouch() ? 2 : 0;
+  for (let i = 0; i < passes; i++) dataUrl = await shot();
+  return dataUrl;
 }
 
 export function HotelCardImageModal({ hotel, open, onClose, onSend, caption = '' }: Props) {
@@ -95,7 +135,7 @@ export function HotelCardImageModal({ hotel, open, onClose, onSend, caption = ''
     if (!open) return;
     let alive = true;
     setImgLoading(true);
-    fetchAsBlobUrl(images[selectedIdx]).then((url) => {
+    fetchAsDataUrl(images[selectedIdx], 900, 'image/jpeg').then((url) => {
       if (!alive) return;
       setBlobUrl(url);
       setImgLoading(false);
@@ -112,7 +152,7 @@ export function HotelCardImageModal({ hotel, open, onClose, onSend, caption = ''
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!alive || !data?.logoUrl) return;
-        return fetchAsBlobUrl(data.logoUrl).then((url) => {
+        return fetchAsDataUrl(data.logoUrl, 400, 'image/png').then((url) => {
           if (alive) setLogoBlobUrl(url);
         });
       })
@@ -126,7 +166,7 @@ export function HotelCardImageModal({ hotel, open, onClose, onSend, caption = ''
     try {
       // cacheBust appends a "?timestamp" to every image URL, which breaks blob: URLs
       // (they don't support query strings) — the card image is already loaded fresh via blob.
-      const dataUrl = await toPng(cardRef.current, { pixelRatio: 2 });
+      const dataUrl = await captureCard(cardRef.current, 'png');
       const link = document.createElement('a');
       link.download = `${hotel.name.toLowerCase().replace(/\s+/g, '-')}.png`;
       link.href = dataUrl;
@@ -143,7 +183,7 @@ export function HotelCardImageModal({ hotel, open, onClose, onSend, caption = ''
     setSending(true);
     try {
       // JPEG: WhatsApp acepta imágenes de hasta 5 MB y una foto en PNG 2x se pasa fácil
-      const dataUrl = await toJpeg(cardRef.current, { pixelRatio: 2, quality: 0.9, backgroundColor: '#ffffff' });
+      const dataUrl = await captureCard(cardRef.current, 'jpeg');
       const blob = await (await fetch(dataUrl)).blob();
       onSend(blob, note.trim());
     } catch {
