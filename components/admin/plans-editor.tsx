@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/responsive-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
+import { CAMPAIGN_PACK_SIZE } from '@/lib/campaigns-shared';
 import { activePromo, asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODULES, AI_PLAN_ITEM, INBOX_PLAN_ITEM, FEATURE_LABELS, MODULE_LABELS, OPTIONAL_MODULES, PLAN_FEATURES, PLAN_ITEMS, formatMoney, planItemLabel, type BadgeStyle } from '@/lib/plans';
 import { PlanBadge } from '@/components/billing/plan-badge';
 import { cn } from '@/lib/utils';
@@ -37,6 +38,8 @@ interface Plan {
   maxFileMb: number | null;
   maxWaMessages: number | null;
   maxAiRequests: number | null;
+  maxCampaignContacts: number | null;
+  campaignPackPrice?: number | null;
   features: string[];
   isActive: boolean;
   isPublic: boolean;
@@ -65,6 +68,8 @@ interface Form {
   maxFileMb: string;
   maxWaMessages: string;
   maxAiRequests: string;
+  maxCampaignContacts: string;
+  campaignPackPrice: string;
   features: string;
   isActive: boolean;
   isPublic: boolean;
@@ -91,6 +96,8 @@ const EMPTY: Form = {
   maxFileMb: '10',
   maxWaMessages: '100',
   maxAiRequests: '300',
+  maxCampaignContacts: '',
+  campaignPackPrice: '',
   features: '',
   isActive: true,
   isPublic: true,
@@ -120,6 +127,8 @@ const toForm = (p: Plan): Form => ({
   maxFileMb: p.maxFileMb != null ? String(p.maxFileMb) : '',
   maxWaMessages: p.maxWaMessages != null ? String(p.maxWaMessages) : '',
   maxAiRequests: p.maxAiRequests != null ? String(p.maxAiRequests) : '',
+  maxCampaignContacts: p.maxCampaignContacts != null ? String(p.maxCampaignContacts) : '',
+  campaignPackPrice: p.campaignPackPrice != null ? String(p.campaignPackPrice) : '',
   features: p.features.join('\n'),
   isActive: p.isActive,
   isPublic: p.isPublic,
@@ -149,6 +158,8 @@ function toPayload(f: Form) {
     maxFileMb: intOrNull(f.maxFileMb),
     maxWaMessages: intOrNull(f.maxWaMessages),
     maxAiRequests: intOrNull(f.maxAiRequests),
+    maxCampaignContacts: intOrNull(f.maxCampaignContacts),
+    campaignPackPrice: f.campaignPackPrice.trim() === '' ? null : Math.max(1, Number(f.campaignPackPrice) || 1),
     features: f.features
       .split('\n')
       .map((s) => s.trim())
@@ -325,6 +336,12 @@ export function PlansEditor() {
                     <dd className="font-semibold">{limitText(p.maxAiRequests)}</dd>
                   </div>
                 )}
+                {p.modules.includes('campanas') && (
+                  <div className="rounded-lg bg-muted/50 p-2">
+                    <dt className="text-muted-foreground">Campañas/mes</dt>
+                    <dd className="font-semibold">{limitText(p.maxCampaignContacts)}</dd>
+                  </div>
+                )}
               </dl>
               <div className="mt-3 flex flex-wrap gap-1">
                 {PLAN_ITEMS.map((m) => (
@@ -493,6 +510,21 @@ export function PlansEditor() {
                   </div>
                   <p className="min-w-[12rem] flex-1 text-xs text-emerald-900/80 dark:text-emerald-100/80">
                     Recordatorios de pago que salen solos desde el número de WhatsApp conectado en la Bandeja. Se reinicia el día 1 y no se acumula. Vacío = sin límite (cada mensaje te cuesta en Meta).
+                  </p>
+                </div>
+              )}
+              {form.modules.includes('campanas') && (
+                <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-500/30 dark:bg-violet-500/10">
+                  <div className="space-y-1">
+                    <span className="text-xs font-medium text-violet-800 dark:text-violet-200">Contactos de campañas al mes</span>
+                    <Input type="number" min={1} className="w-36" value={form.maxCampaignContacts} onChange={(e) => setForm({ ...form, maxCampaignContacts: e.target.value })} placeholder="Sin límite" />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-xs font-medium text-violet-800 dark:text-violet-200">Paquete extra de {CAMPAIGN_PACK_SIZE.toLocaleString('es-MX')} ({form.currency})</span>
+                    <Input type="number" min={1} className="w-36" value={form.campaignPackPrice} onChange={(e) => setForm({ ...form, campaignPackPrice: e.target.value })} placeholder="No se vende" />
+                  </div>
+                  <p className="min-w-[12rem] flex-1 text-xs text-violet-900/80 dark:text-violet-100/80">
+                    Cuántas personas puede alcanzar la agencia con campañas cada mes. Meta le cobra cada mensaje a la tarjeta de la agencia, no a ti. Se reinicia el día 1 y no se acumula. Vacío = sin límite. El paquete extra lo compra la agencia con tarjeta desde Campañas y solo vale ese mes.
                   </p>
                 </div>
               )}

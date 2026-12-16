@@ -73,6 +73,65 @@ const HELP: Record<string, PageHelp> = {
     intro: 'Cuánto ganas en cada venta: precio de venta menos lo que pagas a proveedores.',
     points: ['Revisa las ventas con margen bajo para ajustar tus precios.'],
   },
+  '/bandeja': {
+    title: 'Bandeja',
+    intro: 'Los chats de WhatsApp, Facebook e Instagram de tu agencia en un solo lugar.',
+    points: [
+      'Con el <b>reloj</b> junto a Enviar programas un mensaje para más tarde (dentro de las 24 h que deja Meta desde el último mensaje del cliente).',
+      'Toca el <b>avatar</b> de un chat (o “Seleccionar varios” en su menú) para elegir varios y marcarlos leídos, archivarlos, etiquetarlos, asignarlos o recordártelos de una vez.',
+      'Desliza un chat (en el cel) o usa el ⋯ para fijarlo, archivarlo o cambiar su etapa.',
+    ],
+  },
+  '/campanas': {
+    title: 'Campañas de WhatsApp',
+    intro: 'Manda una plantilla aprobada por Meta a muchos clientes y prospectos a la vez, y ve quién la recibió, la leyó y respondió.',
+    points: [
+      'Solo les llega a quienes <b>aceptaron promociones por WhatsApp</b> (casilla en la ficha del cliente o del prospecto). Quien responde <b>BAJA</b> deja de recibirlas solo.',
+      'Las plantillas se crean y aprueban en Meta; aquí toca <b>Sincronizar</b> para traerlas.',
+      'Sale en tandas de 9 am a 8 pm y respeta el límite diario de tu número. Si muchos fallan o Meta baja la calidad, se pausa sola para cuidar tu número.',
+      'Meta cobra cada mensaje a la tarjeta de tu agencia (≈ $0.73 MXN en México). Las respuestas llegan a tu Bandeja: quien responde se vuelve prospecto y le llega a un asesor.',
+      'En cada campaña ves las <b>ventas</b> de quienes la recibieron (30 días después). Si se te acaban los contactos del mes, compra un <b>paquete extra</b> desde el recuadro de contactos.',
+    ],
+  },
+  '/campanas/automaticas': {
+    title: 'Campañas automáticas',
+    intro: 'Campañas que salen solas cada día con una plantilla aprobada: cumpleaños, después del viaje y preventas de temporada.',
+    points: [
+      '<b>Cumpleaños</b>: felicita a cada cliente el día de su cumpleaños (fecha de nacimiento en su ficha).',
+      '<b>Después del viaje</b>: escríbele X días después de su regreso, para pedir su opinión u ofrecer el siguiente viaje.',
+      '<b>Preventa de temporada</b>: el día que elijas (o cada año), a quienes viajaron en esa temporada y, si quieres, a prospectos interesados en sus destinos.',
+      'Cada envío aparece en Campañas con su embudo y sus ventas, y usa los contactos del mes. Solo les llega a quienes aceptaron promociones.',
+    ],
+  },
+  '/campanas/plantillas': {
+    title: 'Plantillas de WhatsApp',
+    intro: 'Los mensajes que usan tus campañas. Meta revisa cada plantilla antes de que puedas usarla.',
+    points: [
+      'Con <b>Nueva plantilla</b> la escribes tú o le pides a <b>Pilo</b> una propuesta; solo usa los precios y fechas que tú le des.',
+      'Usa los botones <b>+ Nombre</b>, <b>+ Destino</b> y <b>+ Agencia</b> para que cada cliente vea su propio dato.',
+      'Meta suele aprobarlas en minutos; te avisamos cuando pase. Si la rechaza, verás el motivo para ajustarla.',
+    ],
+  },
+  '/agenda': {
+    title: 'Agenda',
+    intro: 'Reuniones, cumpleaños, aniversarios, feriados y fechas importantes de tu agencia en un solo lugar.',
+    points: [
+      'Usa las <b>capas</b> de arriba para ver solo lo que te interesa (equipo, clientes, proveedores, feriados, viajes).',
+      '<b>Nuevo</b> agenda una reunión con link (Meet, Zoom, Teams), invita a tu equipo y te avisa antes de empezar.',
+      'En un cumpleaños toca <b>Felicitar</b> para mandar el WhatsApp listo.',
+      'Los cumpleaños salen de la fecha de nacimiento del cliente, del usuario o del contacto del proveedor.',
+    ],
+  },
+  '/team/absences': {
+    title: 'Vacaciones y permisos',
+    intro: 'Tu equipo pide días desde aquí, quien administra aprueba y el sistema lleva el saldo de vacaciones de cada quien.',
+    points: [
+      '<b>Pedir días</b>: elige vacaciones, permiso, incapacidad o home office; te dice cuántos días hábiles son (sin feriados oficiales) y cuánto te queda.',
+      'El <b>motivo</b> solo lo ven quien pide y quien aprueba; el resto del equipo solo ve que estás fuera.',
+      'Las vacaciones siguen la ley (art. 76 LFT): 12 días al primer año, +2 por año hasta 20, y luego +2 cada 5 años. Requiere la fecha de ingreso.',
+      'Lo aprobado sale en la Agenda, y la Bandeja no le asigna chats nuevos a quien está fuera.',
+    ],
+  },
   '/calendar': {
     title: 'Calendario',
     intro: 'Salidas y regresos de tus clientes en el calendario.',
@@ -103,6 +162,15 @@ const HELP: Record<string, PageHelp> = {
     intro: 'Los datos de contacto de tus proveedores. Lo que les debes está en la pestaña <b>Lo que debo</b>.',
     points: ['Al capturar una venta, cada servicio se liga a su proveedor y su costo.'],
     tour: 'suppliers',
+  },
+  '/efectivo': {
+    title: 'Efectivo',
+    intro: 'El efectivo que cobra cada quien queda en <b>su caja</b> hasta que lo entrega.',
+    points: [
+      'Al registrar un cobro en <b>Efectivo</b>, el dinero entra solo a tu caja (si no tienes, se crea de un clic).',
+      'Cuando lo deposites o lo dejes en la oficina, usa <b>Entregar efectivo</b>: queda <b>en camino</b> hasta que quien administra el dinero confirma que lo recibió.',
+      'Al confirmarse se hace el traspaso en Bancos solo. Si alguien trae efectivo más días de los permitidos, NIIX avisa.',
+    ],
   },
   '/banks': {
     title: 'Bancos',

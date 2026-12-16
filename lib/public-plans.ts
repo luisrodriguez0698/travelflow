@@ -15,6 +15,7 @@ export const publicPlanSelect = {
   maxStorageMb: true,
   maxWaMessages: true,
   maxAiRequests: true,
+  maxCampaignContacts: true,
   features: true,
   highlighted: true,
   badge: true,
@@ -37,6 +38,7 @@ export interface PublicPlan {
   maxStorageMb: number | null;
   maxWaMessages: number | null;
   maxAiRequests: number | null;
+  maxCampaignContacts: number | null;
   features: string[];
   highlighted: boolean;
   badge: string | null;

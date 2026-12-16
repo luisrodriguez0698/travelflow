@@ -8,12 +8,13 @@ import { ALL_MODULES } from '@/lib/permissions';
 import { getPlatformSettings, isPlatformAdminEmail } from '@/lib/platform-core';
 import { LEGACY_MAX_USERS } from '@/lib/plan-limits';
 import { aiMonthCostUsd, aiStatus } from '@/lib/ai';
+import { campaignQuota } from '@/lib/campaigns';
 import { SectionCard, StatusPill, UsageBar, fmtDate, fmtDateTime, fromNow, since } from '@/components/admin/ui';
 import { ViewAsButton } from '@/components/admin/view-as-button';
 import { ExclusiveInvitationToggle } from '@/components/admin/exclusive-invitation-toggle';
 import { MetaOneClickToggle } from '@/components/admin/meta-one-click-toggle';
 import { InboxPilotToggle } from '@/components/admin/inbox-pilot-toggle';
-import { TenantActions, DeletePaymentButton, DeleteTenantZone, DiscountButton, ExtrasButton, AddonButton, InvoiceButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
+import { TenantActions, DeletePaymentButton, DeleteTenantZone, DiscountButton, ExtrasButton, AddonButton, CampaignCreditButton, InvoiceButton, RecomputeStorageButton } from '@/components/admin/tenant-actions';
 import { CFDI_USES, TAX_REGIMES, satLabel } from '@/lib/sat';
 import { discountText } from '@/lib/offer-math';
 import { cn } from '@/lib/utils';
@@ -63,6 +64,7 @@ export default async function AdminTenantPage({ params }: { params: { id: string
   const modules = plan ? new Set<string>([...CORE_MODULES, ...(planModules(sub) ?? [])]) : new Set<string>([...ALL_MODULES, ...PLAN_FEATURES]);
   // Pilo IA: uso del mes y costo real aproximado en Claude
   const [ai, aiCost] = plan && modules.has(AI_PLAN_ITEM) ? await Promise.all([aiStatus(tenant.id), aiMonthCostUsd(tenant.id)]) : [null, 0];
+  const campaigns = plan && modules.has('campanas') ? await campaignQuota(tenant.id) : null;
   const extras = new Set<string>(sub?.extraModules ?? []);
   const totalPaid = tenant.subscriptionPayments.reduce((s, p) => s + p.amount, 0);
 
@@ -200,6 +202,17 @@ export default async function AdminTenantPage({ params }: { params: { id: string
                       </span>
                     </span>
                     <AddonButton kind="ai" tenantId={tenant.id} qty={sub.extraAiPacks} unitPrice={sub.extraAiPackPrice} planAmount={plan?.maxAiRequests ?? null} currency={plan?.currency ?? 'MXN'} yearly={sub.interval === 'YEARLY'} />
+                  </span>
+                </Row>
+              )}
+              {campaigns && (
+                <Row label="Campañas">
+                  <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                    <span className="text-right">
+                      {campaigns.used.toLocaleString('es-MX')} de {campaigns.limit != null ? campaigns.limit.toLocaleString('es-MX') : 'sin límite'} contactos este mes
+                      {campaigns.extra > 0 && <span className="block text-[11px] text-muted-foreground">Incluye +{campaigns.extra.toLocaleString('es-MX')} extra</span>}
+                    </span>
+                    {campaigns.limit != null && <CampaignCreditButton tenantId={tenant.id} />}
                   </span>
                 </Row>
               )}

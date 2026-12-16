@@ -10,6 +10,7 @@ import { PlaneMascot } from '@/components/plane-mascot';
 import { pageHelpFor } from '@/lib/page-help';
 import { trackHelp } from '@/lib/help-track';
 import { HelpVote } from '@/components/help-feedback';
+import { PiloAsk } from '@/components/pilo-ask';
 
 // Globo de Pilo "¿Qué ves aquí?" la primera vez que alguien entra a una pantalla.
 // Al cerrarlo queda contraido en una pestañita para volver a abrirlo (o desde Pilo).
@@ -150,6 +151,7 @@ export function PageIntro() {
                 )}
                 <HelpVote helpKey={`Pantalla: ${help.title}`} className="ml-auto" />
               </div>
+              <PiloAsk path={found.key} placeholder={`¿cómo uso ${help.title}?`} />
             </div>
             <button type="button" onClick={dismiss} aria-label="Cerrar" className="absolute right-3 top-3 text-muted-foreground hover:text-foreground">
               <X className="h-4 w-4" />

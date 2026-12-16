@@ -106,6 +106,9 @@ interface User {
   avatar?: string | null;
   createdAt: string;
   roleRef: { id: string; name: string } | null;
+  birthDate?: string | null;
+  hireDate?: string | null;
+  jobTitle?: string | null;
 }
 
 interface Role {
@@ -172,7 +175,7 @@ export default function UsersPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRoleId, setInviteRoleId] = useState('');
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [editUserForm, setEditUserForm] = useState({ name: '', phone: '', roleId: '' });
+  const [editUserForm, setEditUserForm] = useState({ name: '', phone: '', roleId: '', jobTitle: '', birthDate: '', hireDate: '' });
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [roleFormData, setRoleFormData] = useState({ name: '', permissions: [] as string[], ownDataOnly: false });
   const [deleteRoleTarget, setDeleteRoleTarget] = useState<Role | null>(null);
@@ -426,6 +429,9 @@ export default function UsersPage() {
           name: editUserForm.name,
           phone: editUserForm.phone || null,
           roleId: editUserForm.roleId,
+          jobTitle: editUserForm.jobTitle || null,
+          birthDate: editUserForm.birthDate || null,
+          hireDate: editUserForm.hireDate || null,
         }),
       });
       const data = await res.json();
@@ -466,7 +472,14 @@ export default function UsersPage() {
 
   const openEditUser = (user: User) => {
     setSelectedUser(user);
-    setEditUserForm({ name: user.name || '', phone: user.phone || '', roleId: user.roleId || '' });
+    setEditUserForm({
+      name: user.name || '',
+      phone: user.phone || '',
+      roleId: user.roleId || '',
+      jobTitle: user.jobTitle || '',
+      birthDate: user.birthDate ? user.birthDate.slice(0, 10) : '',
+      hireDate: user.hireDate ? user.hireDate.slice(0, 10) : '',
+    });
     setIsEditUserModalOpen(true);
   };
 
@@ -1254,6 +1267,37 @@ export default function UsersPage() {
                 onChange={(e) => setEditUserForm({ ...editUserForm, phone: e.target.value })}
                 disabled={isSubmitting}
               />
+            </div>
+            <div className="space-y-2">
+              <Label>Puesto</Label>
+              <Input
+                placeholder="Ej. Asesora de viajes"
+                value={editUserForm.jobTitle}
+                maxLength={80}
+                onChange={(e) => setEditUserForm({ ...editUserForm, jobTitle: e.target.value })}
+                disabled={isSubmitting}
+              />
+            </div>
+            {/* Para la Agenda: cumpleaños y aniversario en la agencia */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label>🎂 Cumpleaños</Label>
+                <Input
+                  type="date"
+                  value={editUserForm.birthDate}
+                  onChange={(e) => setEditUserForm({ ...editUserForm, birthDate: e.target.value })}
+                  disabled={isSubmitting}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>🏅 Ingresó el</Label>
+                <Input
+                  type="date"
+                  value={editUserForm.hireDate}
+                  onChange={(e) => setEditUserForm({ ...editUserForm, hireDate: e.target.value })}
+                  disabled={isSubmitting}
+                />
+              </div>
             </div>
             <div className="space-y-2">
               <Label>Rol *</Label>

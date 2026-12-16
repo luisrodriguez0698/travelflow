@@ -1,6 +1,6 @@
 'use client';
 
-import { AlarmClock, AlarmClockOff, Archive, ArchiveRestore, Check, MoreHorizontal, Pin, PinOff, Tag as TagIcon, UserRound, UserX, Workflow } from 'lucide-react';
+import { AlarmClock, AlarmClockOff, Archive, ArchiveRestore, Check, CheckSquare, MoreHorizontal, Pin, PinOff, Tag as TagIcon, UserRound, UserX, Workflow } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,6 +36,8 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   onChange: (change: RowChange) => void;
   className?: string;
+  /** Empezar a elegir varios chats con este */
+  onSelect?: () => void;
 }
 
 /** Fijar / quitar de fijados (personal) */
@@ -52,7 +54,7 @@ export function archiveChange(c: InboxCardDTO): RowChange {
 }
 
 /** Acciones rapidas de un chat sin abrirlo: etapa, etiquetas, recordatorio y quien lo atiende. */
-export function ChatRowMenu({ c, me, canAssign, team, open, onOpenChange, onChange, className }: Props) {
+export function ChatRowMenu({ c, me, canAssign, team, open, onOpenChange, onChange, className, onSelect }: Props) {
   const { tags } = useInboxTags();
   const snoozed = isSnoozed(c, Date.now());
   const full = c.tags.length >= MAX_TAGS_PER_CHAT;
@@ -79,6 +81,11 @@ export function ChatRowMenu({ c, me, canAssign, team, open, onOpenChange, onChan
           {c.status === 'CLOSED' ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
           {c.status === 'CLOSED' ? 'Desarchivar' : 'Archivar'}
         </DropdownMenuItem>
+        {onSelect && (
+          <DropdownMenuItem className="gap-2" onClick={onSelect}>
+            <CheckSquare className="h-4 w-4" /> Seleccionar varios
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
 
         <DropdownMenuSub>

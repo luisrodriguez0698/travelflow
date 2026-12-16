@@ -1,6 +1,7 @@
 import { prisma } from './prisma';
 import type { Access } from './access';
 import { cleanPaymentMethod } from './payment-methods';
+import { canUseAccount } from './cash-shared';
 
 // Pago inicial de una venta: el anticipo (credito) o el total (contado). Ese
 // dinero entra a una cuenta bancaria; se registra como ingreso vinculado a la
@@ -43,9 +44,13 @@ export async function validateInitialPaymentAccount(
   }
   const account = await prisma.bankAccount.findFirst({
     where: { id: bankAccountId, ...access.bankScope, isActive: true },
-    select: { id: true },
+    select: { id: true, kind: true, ownerUserId: true },
   });
-  return account ? { bankAccountId: account.id } : { error: 'Cuenta bancaria no válida', status: 400 };
+  if (!account) return { error: 'Cuenta bancaria no válida', status: 400 };
+  if (!canUseAccount(account, { userId: access.userId, manager: access.can('bancos', 'edit') })) {
+    return { error: 'Esa caja de efectivo es de otra persona: usa la tuya', status: 403 };
+  }
+  return { bankAccountId: account.id };
 }
 
 /** Registra el ingreso del pago inicial y suma el saldo a la cuenta. */

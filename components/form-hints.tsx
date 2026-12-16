@@ -128,7 +128,7 @@ const HINTS = {
     title: 'Cuenta donde entra el dinero',
     body: (
       <>
-        <p>La cuenta de banco (o efectivo) donde recibes este pago. Su saldo sube solo y el movimiento queda en <b>Bancos</b>.</p>
+        <p>La cuenta de banco donde recibes este pago. Si te pagaron en <b>efectivo</b>, elige tu caja (💵): el dinero queda a tu nombre hasta que lo entregues desde <b>Efectivo</b>.</p>
         <p>Así tus cuentas cuadran con lo que realmente tienes.</p>
       </>
     ),

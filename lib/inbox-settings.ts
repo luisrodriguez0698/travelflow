@@ -45,13 +45,18 @@ export const forgetInboxSettings = (tenantId: string) => cache.delete(tenantId);
 
 /**
  * Siguiente asesor en turno para un chat nuevo de un canal de la agencia.
- * Se salta a quien ya no esta activo. Guarda a quien le toco.
+ * Se salta a quien ya no esta activo y a quien esta de vacaciones o con permiso
+ * hoy (si todos estan fuera, reparte entre los activos). Guarda a quien le toco.
  */
 export async function takeTurn(tenantId: string, pool: string[]): Promise<string | null> {
   if (!pool.length) return null;
   const active = await prisma.user.findMany({ where: { tenantId, id: { in: pool }, deletedAt: null, isActive: true }, select: { id: true } });
   const ok = new Set(active.map((u) => u.id));
-  const order = pool.filter((id) => ok.has(id));
+  const inPool = pool.filter((id) => ok.has(id));
+  const { absentUserIds } = await import('./team-server');
+  const away = await absentUserIds(tenantId);
+  const present = inPool.filter((id) => !away.has(id));
+  const order = present.length ? present : inPool;
   if (!order.length) return null;
   const row = await prisma.inboxSettings.findUnique({ where: { tenantId }, select: { lastAssigned: true } });
   const next = nextInTurn(order, row?.lastAssigned ?? null);

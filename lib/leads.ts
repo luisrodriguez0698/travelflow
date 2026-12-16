@@ -63,6 +63,8 @@ export const leadInputSchema = z.object({
   assignedTo: z.string().min(1).nullish(),
   nextActionAt: dayStr.nullish(),
   nextActionNote: optText(200),
+  /** Acepta promociones por WhatsApp (campañas) */
+  whatsappOptIn: z.boolean().optional(),
 });
 export type LeadInput = z.infer<typeof leadInputSchema>;
 
@@ -101,6 +103,7 @@ export const LEAD_LIST_SELECT = {
   lostReason: true,
   lostNote: true,
   clientId: true,
+  whatsappOptIn: true,
   stageChangedAt: true,
   lastActivityAt: true,
   createdAt: true,
@@ -133,6 +136,7 @@ export function toListItem(l: LeadRow): LeadListItem {
     lostReason: (l.lostReason && l.lostReason in LOST_REASONS ? l.lostReason : null) as LostReason | null,
     lostNote: l.lostNote,
     clientId: l.clientId,
+    whatsappOptIn: l.whatsappOptIn,
     quotes: live.filter((b) => b.type === 'QUOTATION').length,
     sales: live.filter((b) => b.type === 'SALE').length,
     amount: (sale ?? live[0])?.totalPrice ?? null,

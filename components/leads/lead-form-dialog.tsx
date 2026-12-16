@@ -30,6 +30,7 @@ interface FormState {
   assignedTo: string; // '' = sin asignar
   nextActionAt: string;
   nextActionNote: string;
+  whatsappOptIn: boolean;
 }
 
 const empty = (me: string): FormState => ({
@@ -47,6 +48,7 @@ const empty = (me: string): FormState => ({
   assignedTo: me,
   nextActionAt: addDaysKey(1),
   nextActionNote: 'Mandar cotización',
+  whatsappOptIn: false,
 });
 
 const fromLead = (l: LeadListItem): FormState => ({
@@ -64,6 +66,7 @@ const fromLead = (l: LeadListItem): FormState => ({
   assignedTo: l.assignedTo ?? '',
   nextActionAt: l.nextActionAt ? dayKey(l.nextActionAt) : '',
   nextActionNote: l.nextActionNote ?? '',
+  whatsappOptIn: l.whatsappOptIn,
 });
 
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -118,6 +121,7 @@ export function LeadFormDialog({
         notes: form.notes || null,
         nextActionAt: form.nextActionAt || null,
         nextActionNote: form.nextActionNote || null,
+        whatsappOptIn: form.whatsappOptIn,
         ...(canAssign && { assignedTo: form.assignedTo || null }),
       };
       const res = await fetch(lead ? `/api/leads/${lead.id}` : '/api/leads', {
@@ -154,6 +158,10 @@ export function LeadFormDialog({
             <div className="space-y-1.5">
               <Label>WhatsApp / teléfono</Label>
               <PhoneInput value={form.phone} onChange={(v) => set('phone', v)} />
+              <label className="flex items-center gap-2 pt-0.5 text-xs text-muted-foreground">
+                <input type="checkbox" className="h-4 w-4 accent-[#25D366]" checked={form.whatsappOptIn} onChange={(e) => set('whatsappOptIn', e.target.checked)} />
+                Acepta promociones por WhatsApp
+              </label>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="lead-email">Correo</Label>

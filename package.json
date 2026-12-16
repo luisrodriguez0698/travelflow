@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && npm test && next build",
-    "test": "tsx --test tests/money.test.ts tests/security.test.ts tests/ical.test.ts tests/health.test.ts tests/event-design.test.ts tests/digest-schedule.test.ts tests/chat.test.ts tests/support-bot.test.ts tests/webm-duration.test.ts tests/inbox.test.ts tests/device-info.test.ts tests/plans.test.ts tests/notify-prefs.test.ts",
+    "test": "tsx --test tests/money.test.ts tests/security.test.ts tests/ical.test.ts tests/health.test.ts tests/event-design.test.ts tests/digest-schedule.test.ts tests/chat.test.ts tests/support-bot.test.ts tests/webm-duration.test.ts tests/inbox.test.ts tests/device-info.test.ts tests/plans.test.ts tests/notify-prefs.test.ts tests/agenda.test.ts tests/team-absence.test.ts tests/inbox-schedule.test.ts tests/campaigns.test.ts tests/campaigns-phase2.test.ts tests/campaign-automations.test.ts tests/cash-boxes.test.ts",
     "start": "next start",
     "lint": "next lint"
   },

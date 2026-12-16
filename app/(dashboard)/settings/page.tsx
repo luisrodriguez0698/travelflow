@@ -46,6 +46,7 @@ interface AgencySettings {
   phone: string;
   address: string | null;
   policies: string | null;
+  anniversaryDate?: string | null;
 }
 
 export default function SettingsPage() {
@@ -65,6 +66,7 @@ export default function SettingsPage() {
     phone: '',
     address: '',
     policies: '',
+    anniversaryDate: '',
   });
 
   useEffect(() => {
@@ -85,6 +87,7 @@ export default function SettingsPage() {
           phone: data.phone || '',
           address: data.address || '',
           policies: data.policies || '',
+          anniversaryDate: data.anniversaryDate ? String(data.anniversaryDate).slice(0, 10) : '',
         });
       }
     } catch (error) {
@@ -413,6 +416,19 @@ export default function SettingsPage() {
               placeholder="Calle, número, colonia, ciudad, estado, CP"
               rows={2}
             />
+          </div>
+
+          {/* Aniversario: sale en la Agenda de todo el equipo */}
+          <div className="space-y-2">
+            <Label htmlFor="anniversaryDate">🎉 Aniversario de la agencia</Label>
+            <Input
+              id="anniversaryDate"
+              type="date"
+              className="max-w-[12rem]"
+              value={formData.anniversaryDate}
+              onChange={(e) => setFormData((prev) => ({ ...prev, anniversaryDate: e.target.value }))}
+            />
+            <p className="text-xs text-muted-foreground">El día que abrieron. Aparece cada año en la Agenda.</p>
           </div>
 
           {/* Policies */}

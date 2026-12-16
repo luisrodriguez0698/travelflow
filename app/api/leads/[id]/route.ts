@@ -172,6 +172,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
           ...(d.notes !== undefined && { notes: d.notes }),
           ...(nextAt !== undefined && { nextActionAt: nextAt }),
           ...(d.nextActionNote !== undefined && { nextActionNote: d.nextActionNote }),
+          ...(d.whatsappOptIn !== undefined && { whatsappOptIn: d.whatsappOptIn }),
           ...(assignedTo !== undefined && { assignedTo }),
           ...stageData,
         },

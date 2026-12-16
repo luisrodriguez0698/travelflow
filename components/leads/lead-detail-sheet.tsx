@@ -609,6 +609,7 @@ export function LeadDetailSheet({
               {/* Datos */}
               <section className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                 <Field label="WhatsApp / teléfono" value={lead.phone} />
+                <Field label="Promociones por WhatsApp" value={lead.whatsappOptIn ? 'Sí acepta' : 'No (actívalo en Editar)'} />
                 <Field label="Correo" value={lead.email} />
                 <Field label="Destino" value={lead.destination} />
                 <Field label="Fechas" value={lead.travelFrom ? `${shortDate(lead.travelFrom)}${lead.travelTo ? ` – ${shortDate(lead.travelTo)}` : ''}` : null} />

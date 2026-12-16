@@ -3,6 +3,7 @@ import { requireAccess, accessErrorResponse, deniedMessage } from '@/lib/access'
 import { prisma } from '@/lib/prisma';
 import { encrypt } from '@/lib/encryption';
 import { decryptAccountFields as decryptAccount, parseBankExtras } from '@/lib/bank-fields';
+import { canUseAccount } from '@/lib/cash-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,9 @@ export async function GET(request: NextRequest) {
     const fullAccess = access.can('bancos');
     const { searchParams } = new URL(request.url);
     const all = searchParams.get('all');
+    // Cajas de efectivo: la persona ve la suya marcada y no puede cobrar en la de otro
+    const who = { userId: access.userId, manager: access.can('bancos', 'edit') };
+    const cashFlags = (a: { kind: string; ownerUserId: string | null }) => ({ mine: a.ownerUserId === access.userId, usable: canUseAccount(a, who) });
     // status: 'active' (default) | 'archived' | 'all'
     const status = fullAccess ? searchParams.get('status') || 'active' : 'active';
     const statusWhere = status === 'all' ? {} : { isActive: status === 'archived' ? false : true };
@@ -34,9 +38,10 @@ export async function GET(request: NextRequest) {
       const accounts = await prisma.bankAccount.findMany({
         where: { ...access.bankScope, isActive: true },
         orderBy: { referenceName: 'asc' },
-        select: { id: true, referenceName: true, bankName: true, accountType: true, currentBalance: true, shared: true, isActive: true },
+        select: { id: true, referenceName: true, bankName: true, accountType: true, currentBalance: true, shared: true, isActive: true, kind: true, ownerUserId: true },
       });
-      return NextResponse.json(accounts);
+      // Sin Bancos: las cajas de otras personas ni se listan
+      return NextResponse.json(accounts.filter((a) => canUseAccount(a, who)).map((a) => ({ ...a, ...cashFlags(a) })));
     }
 
     if (all === 'true') {
@@ -49,6 +54,7 @@ export async function GET(request: NextRequest) {
         allAccounts.map((a) => ({
           ...a,
           ...decryptAccount(a),
+          ...cashFlags(a),
           creatorName: a.createdBy ? names[a.createdBy] || null : null,
           canManage: !access.ownOnly || a.createdBy === access.userId,
         }))
@@ -85,6 +91,7 @@ export async function GET(request: NextRequest) {
       data: accounts.map((a) => ({
         ...a,
         ...decryptAccount(a),
+        ...cashFlags(a),
         creatorName: a.createdBy ? names[a.createdBy] || null : null,
         canManage: !access.ownOnly || a.createdBy === access.userId,
       })),

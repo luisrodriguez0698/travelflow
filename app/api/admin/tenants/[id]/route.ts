@@ -9,6 +9,8 @@ import { forgetAiPlan } from '@/lib/ai';
 import { isPlatformAdminEmail } from '@/lib/platform-core';
 import { cancelStripeSubscription, getStripe, setStripePaused, syncStripePrice } from '@/lib/stripe';
 import { notifyTenantAdmins } from '@/lib/billing-notify';
+import { grantCampaignCredit } from '@/lib/campaigns';
+import { monthKeyMx } from '@/lib/campaigns-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -149,6 +151,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         });
         forgetAiPlan(tenant.id);
         if (sub.stripeSubscriptionId) await stripeTry(() => syncStripePrice(tenant.id));
+        break;
+      }
+      case 'campaignCredit': {
+        await grantCampaignCredit({ tenantId: tenant.id, month: monthKeyMx(), contacts: body.contacts, amount: body.amount, currency: 'MXN', source: 'ADMIN' });
         break;
       }
       case 'extras': {

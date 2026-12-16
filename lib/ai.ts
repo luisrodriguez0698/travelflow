@@ -12,7 +12,9 @@ import { monthStartMx } from './inbox-shared';
 /** Rapido y barato: sugerencias, resumenes, etiquetas. */
 export const AI_MODEL_FAST = 'claude-haiku-5-5';
 
-export type AiKind = 'SUGGEST_REPLY' | 'SUMMARY';
+/** HELP = ayuda del sistema (Pilo Ayuda): la paga la plataforma, NO cuenta para el limite de la agencia */
+export type AiKind = 'SUGGEST_REPLY' | 'SUMMARY' | 'HELP' | 'CAMPAIGN_DRAFT';
+export const PLATFORM_KINDS: AiKind[] = ['HELP'];
 
 export class AiError extends Error {
   constructor(message: string, public status = 400) {
@@ -64,7 +66,7 @@ export async function aiStatus(tenantId: string, now = new Date()): Promise<AiSt
   const next = new Date(start);
   next.setUTCMonth(next.getUTCMonth() + 1);
   const plan = await aiPlan(tenantId);
-  const used = plan.on ? await prisma.aiUsage.count({ where: { tenantId, ok: true, createdAt: { gte: start } } }) : 0;
+  const used = plan.on ? await prisma.aiUsage.count({ where: { tenantId, ok: true, kind: { notIn: PLATFORM_KINDS }, createdAt: { gte: start } } }) : 0;
   return { included: plan.on, enabled: plan.on && aiConfigured(), used, limit: plan.limit, resetsAt: next.toISOString() };
 }
 
@@ -74,17 +76,107 @@ const PRICE_PER_MTOK: Record<string, { in: number; out: number }> = {
   'claude-sonnet-5-5': { in: 2, out: 10 },
 };
 
-/** Costo aproximado (USD) de Pilo IA de una agencia este mes: para ver si su plan es rentable. */
+// Cache de prompts: escribir cuesta 1.25x la entrada normal (cache de 5 min); leer cuesta
+// una fraccion que depende del modelo. VERIFICA estos valores en anthropic.com/pricing.
+const CACHE_WRITE_FACTOR = 1.25;
+const CACHE_READ_FACTOR = 0.1;
+
+export interface UsageTokens {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
+/** Costo estimado (USD) de unos tokens. inputTokens incluye la parte de cache. */
+export function usageCostUsd(u: UsageTokens): number {
+  const p = PRICE_PER_MTOK[u.model] ?? PRICE_PER_MTOK[AI_MODEL_FAST];
+  const plain = Math.max(0, u.inputTokens - u.cacheReadTokens - u.cacheWriteTokens);
+  const input = plain + u.cacheWriteTokens * CACHE_WRITE_FACTOR + u.cacheReadTokens * CACHE_READ_FACTOR;
+  return (input * p.in + u.outputTokens * p.out) / 1_000_000;
+}
+
+/** Costo aproximado (USD) de la IA de una agencia este mes (Pilo IA + Ayuda): para ver si su plan es rentable. */
 export async function aiMonthCostUsd(tenantId: string, now = new Date()): Promise<number> {
   const rows = await prisma.aiUsage.groupBy({
     by: ['model'],
     where: { tenantId, createdAt: { gte: monthStartMx(now) } },
-    _sum: { inputTokens: true, outputTokens: true },
+    _sum: { inputTokens: true, outputTokens: true, cacheReadTokens: true, cacheWriteTokens: true },
   });
-  return rows.reduce((total, r) => {
-    const p = PRICE_PER_MTOK[r.model] ?? PRICE_PER_MTOK[AI_MODEL_FAST];
-    return total + ((r._sum.inputTokens ?? 0) * p.in + (r._sum.outputTokens ?? 0) * p.out) / 1_000_000;
-  }, 0);
+  return rows.reduce(
+    (total, r) =>
+      total +
+      usageCostUsd({
+        model: r.model,
+        inputTokens: r._sum.inputTokens ?? 0,
+        outputTokens: r._sum.outputTokens ?? 0,
+        cacheReadTokens: r._sum.cacheReadTokens ?? 0,
+        cacheWriteTokens: r._sum.cacheWriteTokens ?? 0,
+      }),
+    0
+  );
+}
+
+export interface AiUsageRow {
+  tenantId: string;
+  /** Pilo IA de la agencia (cuenta para su limite) */
+  agencyRequests: number;
+  agencyCostUsd: number;
+  /** Pilo Ayuda (la paga la plataforma) */
+  helpRequests: number;
+  helpCostUsd: number;
+  totalCostUsd: number;
+}
+
+/** Uso y costo de IA por agencia en un rango: para el panel de la plataforma. */
+export async function aiUsageReport(from: Date, to: Date): Promise<AiUsageRow[]> {
+  const rows = await prisma.aiUsage.groupBy({
+    by: ['tenantId', 'kind', 'model'],
+    where: { createdAt: { gte: from, lt: to } },
+    _sum: { inputTokens: true, outputTokens: true, cacheReadTokens: true, cacheWriteTokens: true },
+    _count: { _all: true },
+  });
+  const byTenant = new Map<string, AiUsageRow>();
+  for (const r of rows) {
+    const row = byTenant.get(r.tenantId) ?? { tenantId: r.tenantId, agencyRequests: 0, agencyCostUsd: 0, helpRequests: 0, helpCostUsd: 0, totalCostUsd: 0 };
+    const cost = usageCostUsd({
+      model: r.model,
+      inputTokens: r._sum.inputTokens ?? 0,
+      outputTokens: r._sum.outputTokens ?? 0,
+      cacheReadTokens: r._sum.cacheReadTokens ?? 0,
+      cacheWriteTokens: r._sum.cacheWriteTokens ?? 0,
+    });
+    if ((PLATFORM_KINDS as string[]).includes(r.kind)) {
+      row.helpRequests += r._count._all;
+      row.helpCostUsd += cost;
+    } else {
+      row.agencyRequests += r._count._all;
+      row.agencyCostUsd += cost;
+    }
+    row.totalCostUsd += cost;
+    byTenant.set(r.tenantId, row);
+  }
+  return [...byTenant.values()].sort((a, b) => b.totalCostUsd - a.totalCostUsd);
+}
+
+/** Costo por dia (USD) en un rango, separado en agencia / plataforma. */
+export async function aiDailyCost(from: Date, to: Date): Promise<{ day: string; agency: number; help: number }[]> {
+  const rows = await prisma.aiUsage.findMany({
+    where: { createdAt: { gte: from, lt: to } },
+    select: { createdAt: true, kind: true, model: true, inputTokens: true, outputTokens: true, cacheReadTokens: true, cacheWriteTokens: true },
+  });
+  const days = new Map<string, { agency: number; help: number }>();
+  for (const r of rows) {
+    // Dia en hora de Mexico
+    const day = new Date(r.createdAt.getTime() - 6 * 3600_000).toISOString().slice(0, 10);
+    const d = days.get(day) ?? { agency: 0, help: 0 };
+    const cost = usageCostUsd(r);
+    if ((PLATFORM_KINDS as string[]).includes(r.kind)) d.help += cost;
+    else d.agency += cost;
+    days.set(day, d);
+  }
+  return [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, ...v }));
 }
 
 /** Lanza AiError si la agencia no puede usar Pilo IA ahora mismo. */
@@ -120,6 +212,8 @@ export async function askClaude(input: AskInput): Promise<string> {
   const model = input.model ?? AI_MODEL_FAST;
   let inputTokens = 0;
   let outputTokens = 0;
+  let cacheReadTokens = 0;
+  let cacheWriteTokens = 0;
   let ok = false;
   try {
     const response = await anthropic().messages.create({
@@ -135,6 +229,8 @@ export async function askClaude(input: AskInput): Promise<string> {
     if (response.stop_reason === 'max_tokens' && input.jsonSchema) throw new AiError('Pilo no alcanzó a terminar. Intenta de nuevo.', 422);
     inputTokens = response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0);
     outputTokens = response.usage.output_tokens;
+    cacheReadTokens = response.usage.cache_read_input_tokens ?? 0;
+    cacheWriteTokens = response.usage.cache_creation_input_tokens ?? 0;
     if (response.stop_reason === 'refusal') throw new AiError('Pilo prefirió no responder a este chat. Escríbelo tú.', 422);
     const text = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
@@ -166,7 +262,7 @@ export async function askClaude(input: AskInput): Promise<string> {
     // Siempre se registra (si se cobraron tokens): sirve para saber el costo real por agencia
     if (inputTokens || outputTokens || ok) {
       await prisma.aiUsage
-        .create({ data: { tenantId: input.tenantId, userId: input.userId, kind: input.kind, conversationId: input.conversationId ?? null, model, inputTokens, outputTokens, ok } })
+        .create({ data: { tenantId: input.tenantId, userId: input.userId, kind: input.kind, conversationId: input.conversationId ?? null, model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, ok } })
         .catch((e) => console.error('Pilo IA: no se pudo registrar el uso', e));
     }
   }

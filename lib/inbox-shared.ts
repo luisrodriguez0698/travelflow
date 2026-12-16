@@ -274,3 +274,19 @@ export interface MessageHit {
   /** Pedazo del mensaje alrededor de lo que se busco */
   snippet: string;
 }
+
+/**
+ * Por que no se puede programar un mensaje para esa hora (null = si se puede).
+ * Meta solo deja escribir libre 24 h despues del ultimo mensaje del cliente.
+ */
+export function scheduleError(sendAt: Date, lastInboundAt: Date | null, now = Date.now()): string | null {
+  if (Number.isNaN(sendAt.getTime()) || sendAt.getTime() < now + 60_000) return 'Elige una hora al menos un minuto en el futuro.';
+  if (sendAt.getTime() - now > 30 * 24 * 60 * 60 * 1000) return 'Se puede programar hasta 30 días adelante.';
+  const end = lastInboundAt ? lastInboundAt.getTime() + SERVICE_WINDOW_MS : 0;
+  if (end <= now) return 'Ya pasaron 24 h desde el último mensaje del cliente: Meta no deja escribirle hasta que vuelva a escribir.';
+  if (sendAt.getTime() > end) {
+    const hora = new Date(end).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' });
+    return `Meta solo deja escribirle hasta el ${hora} (24 h desde su último mensaje). Elige una hora antes.`;
+  }
+  return null;
+}

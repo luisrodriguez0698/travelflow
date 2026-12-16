@@ -54,6 +54,8 @@ interface Account {
   id: string;
   referenceName: string;
   bankName: string;
+  kind?: string;
+  mine?: boolean;
 }
 
 const KIND_LABEL = { anticipo: 'Anticipo', contado: 'Pago de contado', abono: 'Abono' } as const;
@@ -432,7 +434,14 @@ export function SaleCollections({
             <div className="space-y-4 py-2">
               <div className="space-y-2">
                 <Label>Cuenta donde entró el dinero</Label>
-                <Select value={accountId} onValueChange={setAccountId}>
+                <Select
+                  value={accountId}
+                  onValueChange={(v) => {
+                    setAccountId(v);
+                    // Pasarlo a una caja de efectivo implica que se pago en efectivo
+                    if (accounts.find((a) => a.id === v)?.kind === 'CASH') setMethod('CASH');
+                  }}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -444,7 +453,7 @@ export function SaleCollections({
                     )}
                     {accounts.map((a) => (
                       <SelectItem key={a.id} value={a.id}>
-                        {a.referenceName} · {a.bankName}
+                        {a.kind === 'CASH' ? `💵 ${a.referenceName}${a.mine ? ' (mía)' : ''}` : `${a.referenceName} · ${a.bankName}`}
                         {a.id === editing.account.id ? ' (actual)' : ''}
                       </SelectItem>
                     ))}

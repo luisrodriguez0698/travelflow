@@ -18,6 +18,9 @@ export const planSchema = z.object({
   maxFileMb: optionalLimit,
   maxWaMessages: optionalLimit,
   maxAiRequests: optionalLimit,
+  maxCampaignContacts: optionalLimit,
+  /** Precio de cada paquete extra de contactos de campaña (null = no se venden) */
+  campaignPackPrice: z.number().min(1).max(100_000).nullable().optional(),
   features: z.array(z.string().trim().min(1).max(120)).max(20),
   isActive: z.boolean(),
   isPublic: z.boolean(),
@@ -68,6 +71,8 @@ export const tenantActionSchema = z.discriminatedUnion('action', [
   // Paquetes extra de Pilo IA (cada uno = AI_PACK_SIZE usos al mes; se suman a su mensualidad)
   z.object({ action: z.literal('ai'), extraAiPacks: z.number().int().min(0).max(1_000), extraAiPackPrice: z.number().min(0).max(100_000) }),
   z.object({ action: z.literal('extras'), extraModules: z.array(z.enum(PLAN_ITEMS as [string, ...string[]])).max(50) }),
+  /** Regalar (o cobrar por transferencia) contactos extra de campañas para este mes */
+  z.object({ action: z.literal('campaignCredit'), contacts: z.number().int().min(1).max(1_000_000), amount: z.number().min(0).max(1_000_000).default(0) }),
 ]);
 
 export const paymentSchema = z.object({

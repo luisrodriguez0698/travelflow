@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { formatDistanceToNowStrict, isToday, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { AnimatePresence, animate, motion, useMotionValue } from 'framer-motion';
-import { AlarmClock, Archive, ArchiveRestore, ArrowLeft, Mail, MailOpen, MoreHorizontal, Pin, BarChart3, BellRing, Bot, Loader2, Tag as TagIcon, Columns3, History, Inbox, Maximize2, MessagesSquare, Minimize2, PlugZap, Search, UserRound, UserX, Users } from 'lucide-react';
+import { AlarmClock, Archive, ArchiveRestore, ArrowLeft, Check, Mail, MailOpen, MoreHorizontal, Pin, BarChart3, BellRing, Bot, Loader2, Tag as TagIcon, Columns3, History, Inbox, Maximize2, MessagesSquare, Minimize2, PlugZap, Search, UserRound, UserX, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -19,12 +19,13 @@ import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { LEAD_STAGES, STAGE_ORDER, type LeadStage } from '@/lib/lead-rules';
-import { MAX_PINS, CHANNEL_KEYS, CHANNELS, isChannel, type MessageHit, isReminder, isSnoozed, waitingLabel, waitingMinutes, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
+import { MAX_PINS, MAX_TAGS_PER_CHAT, CHANNEL_KEYS, CHANNELS, isChannel, type MessageHit, isReminder, isSnoozed, waitingLabel, waitingMinutes, windowHoursLeft, type Channel, type InboxCardDTO } from '@/lib/inbox-shared';
 import { ChannelIcon, ContactAvatar } from './channel-icon';
 import { ConversationPanel, StagePill } from './conversation-panel';
 import { TAG_STYLE, TagChips, useInboxTags } from './tags';
 import { InboxMetrics } from './inbox-metrics';
 import { ChatRowMenu, archiveChange, pinChange, type RowChange } from './chat-row-menu';
+import { BulkBar, type BulkAction } from './bulk-bar';
 import { presets } from './snooze-menu';
 import { cacheList, getCachedList, mergeCards, prefetchConversation } from '@/lib/inbox-cache';
 import { draftPreview, useChatDraftsVersion } from '@/lib/chat-drafts';
@@ -263,6 +264,9 @@ export function InboxBoard() {
   // Se pintan por tandas al hacer scroll (cientos de chats sin trabar el celular)
   const [shown, setShown] = useState(PAGE);
   useEffect(() => setShown(PAGE), [channel, tab, history, assigned, tagFilter, q, archivedView, view]);
+  // Seleccion de varios chats (null = no se esta seleccionando)
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  useEffect(() => setSelected(null), [channel, tab, history, assigned, tagFilter, q, archivedView, view]);
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinel.current;
@@ -319,6 +323,75 @@ export function InboxBoard() {
     const undo = change.undo;
     if (change.done) toast.success(change.done, undo ? { action: { label: 'Deshacer', onClick: () => changeRow({ ...card, ...change.card }, undo) } } : undefined);
     if (change.body.stage === 'WON') toast.success('¡Vendido! 🎉', { action: card.leadId ? { label: 'Registrar venta', onClick: () => router.push(`/sales/new?lead=${card.leadId}`) } : undefined });
+  };
+
+  // ── Varios a la vez ──
+  const toggleSelect = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s ?? []);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[role="menu"]') && setSelected(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected]);
+
+  /** Se ve al instante en la lista; si el servidor no acepta, se recarga como estaba. */
+  const runBulk = async (a: BulkAction) => {
+    if (!selected?.size || !data) return;
+    const ids = Array.from(selected);
+    const patch = (c: InboxCardDTO): InboxCardDTO => {
+      switch (a.action) {
+        case 'read':
+          return { ...c, unread: 0 };
+        case 'unread':
+          return { ...c, unread: Math.max(c.unread, 1) };
+        case 'archive':
+          return { ...c, status: 'CLOSED' };
+        case 'unarchive':
+          return { ...c, status: 'OPEN' };
+        case 'assign':
+          // Sin permiso de supervisar solo se toman los que no tienen a nadie
+          if (!data.canAssign && c.assignedUserId) return c;
+          return { ...c, assignedUserId: a.userId, assignedName: a.userId === data.me ? null : a.name };
+        case 'tagAdd':
+          return c.tags.includes(a.tagId) || c.tags.length >= MAX_TAGS_PER_CHAT ? c : { ...c, tags: [...c.tags, a.tagId] };
+        case 'tagRemove':
+          return { ...c, tags: c.tags.filter((t) => t !== a.tagId) };
+        case 'snooze':
+          return { ...c, snoozedUntil: a.until, snoozedBy: data.me };
+      }
+    };
+    const moved = a.action === 'archive' ? ids.length : a.action === 'unarchive' ? -ids.length : 0;
+    setData((d) => (d ? { ...d, archived: Math.max(0, d.archived + moved), cards: d.cards.map((c) => (selected.has(c.id) ? patch(c) : c)) } : d));
+    setSelected(null);
+
+    const { name: _n, label: _l, ...rest } = a as BulkAction & { name?: string; label?: string };
+    const res = await fetch('/api/inbox/conversations/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...rest, ids }) });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      toast.error(body?.error ?? 'No se pudo aplicar');
+      load();
+      return;
+    }
+    const n = body?.updated ?? ids.length;
+    const chats = `${n} ${n === 1 ? 'chat' : 'chats'}`;
+    const done =
+      a.action === 'read' ? `${chats} marcados como leídos`
+      : a.action === 'unread' ? `${chats} marcados como no leídos`
+      : a.action === 'archive' ? `${chats} archivados`
+      : a.action === 'unarchive' ? `${chats} de vuelta en la bandeja`
+      : a.action === 'assign' ? (a.userId ? `${chats} asignados a ${a.userId === data.me ? 'ti' : a.name}` : `${chats} sin asignar`)
+      : a.action === 'tagAdd' ? `«${a.name}» en ${chats}`
+      : a.action === 'tagRemove' ? `«${a.name}» quitada de ${chats}`
+      : a.action === 'snooze' ? `Te recuerdo ${chats} ${a.label}`
+      : chats;
+    toast.success(done, body?.skipped ? { description: `${body.skipped} no se pudieron (sin permiso o con el máximo de etiquetas).` } : undefined);
+    if (body?.skipped) load();
   };
 
   const all = useMemo(() => data?.cards ?? [], [data]);
@@ -457,7 +530,22 @@ export function InboxBoard() {
                 </Button>
               </div>
             )}
-            <ListFilters {...filterProps} />
+            {selected && data ? (
+              <BulkBar
+                count={selected.size}
+                total={listCards.length}
+                allSelected={listCards.length > 0 && listCards.every((c) => selected.has(c.id))}
+                archivedView={archivedView}
+                canAssign={data.canAssign}
+                me={data.me}
+                team={data.team}
+                onToggleAll={() => setSelected(listCards.every((c) => selected.has(c.id)) ? new Set() : new Set(listCards.map((c) => c.id)))}
+                onCancel={() => setSelected(null)}
+                onRun={runBulk}
+              />
+            ) : (
+              <ListFilters {...filterProps} />
+            )}
             <div className="flex-1 overflow-y-auto">
               {!data ? (
                 <ListSkeleton />
@@ -485,7 +573,20 @@ export function InboxBoard() {
                   {searching && listCards.length > 0 && <SectionLabel>Chats</SectionLabel>}
                   <AnimatePresence initial={false}>
                     {listCards.slice(0, shown).map((c) => (
-                      <ChatRow key={c.id} c={c} me={data.me} now={now} active={openId === c.id} onOpen={() => open(c.id)} canAssign={data.canAssign} team={data.team} onChange={(ch) => changeRow(c, ch)} />
+                      <ChatRow
+                        key={c.id}
+                        c={c}
+                        me={data.me}
+                        now={now}
+                        active={openId === c.id}
+                        onOpen={() => open(c.id)}
+                        canAssign={data.canAssign}
+                        team={data.team}
+                        onChange={(ch) => changeRow(c, ch)}
+                        selecting={!!selected}
+                        checked={!!selected?.has(c.id)}
+                        onToggleSelect={() => toggleSelect(c.id)}
+                      />
                     ))}
                   </AnimatePresence>
                   {listCards.length > shown && <div ref={sentinel} className="h-12" aria-hidden />}
@@ -768,6 +869,10 @@ interface RowProps {
   canAssign: boolean;
   team: { id: string; name: string }[];
   onChange: (change: RowChange) => void;
+  /** Eligiendo varios chats */
+  selecting: boolean;
+  checked: boolean;
+  onToggleSelect: () => void;
 }
 
 /** Pantalla tactil (celular/tablet): ahi se desliza; con mouse se usa el ⋯ */
@@ -786,7 +891,7 @@ function useTouch() {
 const SWIPE_BTN = 76; // ancho de cada boton que aparece al deslizar
 const SWIPE_EVENT = 'inbox-row-swipe';
 
-function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowProps) {
+function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange, selecting, checked, onToggleSelect }: RowProps) {
   useChatDraftsVersion();
   const draft = active ? '' : draftPreview(me, `inbox:${c.id}`);
   const hours = windowHoursLeft(c.lastInboundAt);
@@ -869,7 +974,7 @@ function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowP
       <motion.div
         role="button"
         tabIndex={0}
-        drag={touch ? 'x' : false}
+        drag={touch && !selecting ? 'x' : false}
         dragDirectionLock
         dragConstraints={{ left: -SWIPE_RIGHT, right: SWIPE_LEFT }}
         dragElastic={0.12}
@@ -883,12 +988,15 @@ function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowP
         onClick={() => {
           // Si estaba deslizado, el toque solo lo cierra
           if (Math.abs(x.get()) > 4) return close();
+          // Eligiendo varios: el toque marca o desmarca
+          if (selecting) return onToggleSelect();
           onOpen();
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            onOpen();
+            if (selecting) onToggleSelect();
+            else onOpen();
           }
         }}
         // Clic derecho (o mantener presionado en el cel) abre las opciones
@@ -903,8 +1011,38 @@ function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowP
         className="group relative flex w-full cursor-pointer select-none gap-3 bg-background px-3 py-3 text-left outline-none"
       >
         <span className={cn('pointer-events-none absolute inset-0 transition-colors', active ? 'bg-primary/[0.06]' : 'group-hover:bg-muted/50 group-focus-visible:bg-muted/50')} />
-        {active && <motion.span layoutId="inbox-row-active" className="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary" />}
-        <ContactAvatar name={c.contactName} channel={c.channel} size={44} />
+        {active && !selecting && <motion.span layoutId="inbox-row-active" className="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary" />}
+        {checked && <span className="pointer-events-none absolute inset-0 bg-primary/[0.08]" />}
+        {/* El avatar es tambien la casilla: tocarlo empieza a elegir varios (como en Gmail) */}
+        <span
+          role="checkbox"
+          aria-checked={checked}
+          aria-label={checked ? 'Quitar de la selección' : 'Seleccionar chat'}
+          tabIndex={-1}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (Math.abs(x.get()) > 4) return close();
+            onToggleSelect();
+          }}
+          className="relative h-11 w-11 shrink-0"
+        >
+          {selecting ? (
+            <motion.span
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className={cn(
+                'flex h-11 w-11 items-center justify-center rounded-full border-2 transition-colors',
+                checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/30 bg-background'
+              )}
+            >
+              {checked && <Check className="h-5 w-5" />}
+            </motion.span>
+          ) : (
+            <span className="block transition-transform group-hover:scale-[0.97]">
+              <ContactAvatar name={c.contactName} channel={c.channel} size={44} />
+            </span>
+          )}
+        </span>
         <div className="relative min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <p className={cn('min-w-0 flex-1 truncate text-sm', unread ? 'font-bold' : 'font-semibold')}>{c.contactName}</p>
@@ -950,9 +1088,10 @@ function ChatRow({ c, me, now, active, onOpen, canAssign, team, onChange }: RowP
           open={menu}
           onOpenChange={setMenu}
           onChange={onChange}
+          onSelect={selecting ? undefined : onToggleSelect}
           className={cn(
             'absolute right-2 top-1/2 -translate-y-1/2 transition-opacity',
-            menu ? 'opacity-100' : touch ? 'pointer-events-none opacity-0' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+            selecting ? 'hidden' : menu ? 'opacity-100' : touch ? 'pointer-events-none opacity-0' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
           )}
         />
       </motion.div>

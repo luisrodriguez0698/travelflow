@@ -22,6 +22,8 @@ export const NOTIFY_TOPICS = {
   payments: { label: 'Cuotas de clientes por vencer o vencidas', group: 'Dinero' },
   bank: { label: 'Ingresos en bancos', group: 'Dinero' },
   expenses: { label: 'Gastos fijos por pagar', group: 'Dinero' },
+  agenda: { label: 'Recordatorios de tu agenda (reuniones y eventos)', group: 'Bandeja y equipo' },
+  team: { label: 'Vacaciones y permisos (solicitudes y respuestas)', group: 'Bandeja y equipo' },
   events: { label: 'Confirmaciones de invitados a eventos', group: 'Otros' },
   updates: { label: 'Novedades de NIIX', group: 'Otros' },
 } as const;

@@ -92,6 +92,7 @@ export async function POST(request: NextRequest) {
           createdBy: access.userId,
           nextActionAt: optDay(d.nextActionAt) ?? null,
           nextActionNote: d.nextActionNote,
+          whatsappOptIn: d.whatsappOptIn === true,
         },
         select: { id: true, fullName: true },
       });

@@ -4,7 +4,9 @@ import { Prisma, type ChatConversation, type ChatMember, type ChatMessage } from
 import { authOptions } from './auth-options';
 import { prisma } from './prisma';
 import { publishToStaff, publishToTenant, publishToUser } from './realtime';
-import { BOT_NAME, isUnsureReply, supportBotReply } from './support-bot';
+import { BOT_NAME, HUMAN_TOPIC, SUPPORT_TOPICS, isUnsureReply, supportBotReply } from './support-bot';
+import { AiError } from './ai';
+import { askPiloHelp, helpAvailable, type HelpTurn } from './pilo-help';
 import { notifyUsers } from './activity';
 import { tenantHasPlanItem } from './tenant-plan';
 import { platformAdminEmails } from './platform-core';
@@ -365,14 +367,41 @@ async function botReply(conv: Conv, user: ChatUser, body: string, hasFile: boole
     prisma.chatMessage.findFirst({ where: { conversationId: conv.id, fromSupport: true }, orderBy: { createdAt: 'desc' }, select: { body: true } }),
   ]);
   if (!fresh || fresh.handoffAt) return; // mientras tanto ya la tomo una persona
-  const reply = supportBotReply({
-    text: chatPlainText(body),
+  const plain = chatPlainText(body);
+  const botInput = {
+    text: plain,
     hasFile,
     firstName: user.name.split(' ')[0] ?? '',
     first: count <= 1,
     lastWasUnsure: !!lastBot && isUnsureReply(lastBot.body),
     open: supportOpenNow(),
-  });
+  };
+  let reply = supportBotReply(botInput);
+  // Pregunta libre (no un boton de tema, no "asesor", no solo archivo): contesta Pilo Ayuda con IA.
+  // La paga la plataforma; si no hay IA o se acabo su limite del dia, se queda la respuesta de arriba.
+  const isTopicButton = SUPPORT_TOPICS.some((t) => t.label.toLowerCase() === plain.trim().toLowerCase());
+  if (!reply.handoff && plain.trim() && !isTopicButton && helpAvailable()) {
+    try {
+      const recent = await prisma.chatMessage.findMany({
+        where: { conversationId: conv.id },
+        orderBy: { createdAt: 'desc' },
+        take: 9,
+        select: { body: true, fromSupport: true },
+      });
+      // El mas nuevo es la pregunta actual: va aparte
+      const history: HelpTurn[] = recent
+        .slice(1)
+        .reverse()
+        .map((m) => ({ role: m.fromSupport ? ('assistant' as const) : ('user' as const), text: chatPlainText(m.body) }));
+      const answer = await askPiloHelp({ tenantId: conv.tenantId, userId: user.id, question: plain, history });
+      const hello = botInput.first ? `¡Hola${botInput.firstName ? ` ${botInput.firstName}` : ''}! Soy Pilo 👋\n\n` : '';
+      reply = answer.handoff
+        ? { handoff: true, text: `${hello}${answer.text}\n\n${supportBotReply({ ...botInput, first: false, text: HUMAN_TOPIC }).text}` }
+        : { handoff: false, text: `${hello}${answer.text}\n\n¿Te sirvió? Si no, toca **${HUMAN_TOPIC}**.` };
+    } catch (error) {
+      if (!(error instanceof AiError)) console.error('Pilo Ayuda failed', error);
+    }
+  }
   const now = new Date();
   const [message] = await prisma.$transaction([
     prisma.chatMessage.create({

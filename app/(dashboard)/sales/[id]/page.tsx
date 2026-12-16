@@ -90,6 +90,7 @@ import { PageSkeleton } from '@/components/skeletons';
 import { BackButton, useCrumbLabel } from '@/components/nav-trail';
 import { InfoHint } from '@/components/info-hint';
 import { checkRequired } from '@/lib/required-fields';
+import { CreateCashBoxButton } from '@/components/cash-box-button';
 
 interface PaymentPlan {
   id: string;
@@ -107,6 +108,9 @@ interface BankAccount {
   bankName: string;
   referenceName: string;
   currentBalance: number;
+  kind?: string;
+  mine?: boolean;
+  usable?: boolean;
 }
 
 interface BookingItem {
@@ -312,7 +316,7 @@ export default function SaleDetailPage() {
   const loadAccounts = useCallback(() => {
     fetch('/api/bank-accounts?all=true')
       .then((r) => r.json())
-      .then((d) => setBankAccounts(Array.isArray(d) ? d : []))
+      .then((d) => setBankAccounts(Array.isArray(d) ? d.filter((a: BankAccount) => a.usable !== false) : []))
       .catch(() => {});
   }, []);
 
@@ -1636,7 +1640,7 @@ export default function SaleDetailPage() {
                 amount={parseFloat(paymentAmount) || 0}
                 accountName={(() => {
                   const acc = bankAccounts.find((a) => a.id === selectedBankAccountId);
-                  return acc ? `${acc.referenceName} · ${acc.bankName}` : 'Cuenta seleccionada';
+                  return acc ? (acc.kind === 'CASH' ? acc.referenceName : `${acc.referenceName} · ${acc.bankName}`) : 'Cuenta seleccionada';
                 })()}
                 allocations={paymentAllocations.map((a) => ({
                   name: supplierDebts.find((d) => d.supplierId === a.supplierId)?.name || 'Proveedor',
@@ -1660,27 +1664,53 @@ export default function SaleDetailPage() {
             </div>
             <div className="space-y-2">
               <Label>Cuenta Bancaria *</Label>
-              <Select value={selectedBankAccountId} onValueChange={setSelectedBankAccountId}>
+              <Select
+                value={selectedBankAccountId}
+                onValueChange={(v) => {
+                  setSelectedBankAccountId(v);
+                  // Una caja de efectivo implica que el cliente pago en efectivo
+                  if (bankAccounts.find((a) => a.id === v)?.kind === 'CASH') setPaymentMethod('CASH');
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecciona cuenta destino" />
                 </SelectTrigger>
                 <SelectContent>
                   {bankAccounts.map((acc) => (
                     <SelectItem key={acc.id} value={acc.id}>
-                      {acc.referenceName} - {acc.bankName} (${acc.currentBalance.toLocaleString('es-MX')})
+                      {acc.kind === 'CASH' ? `💵 ${acc.referenceName}${acc.mine ? ' (mía)' : ''}` : `${acc.referenceName} - ${acc.bankName}`} (${acc.currentBalance.toLocaleString('es-MX')})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               {bankAccounts.length === 0 && (
                 <p className="text-xs text-amber-600 dark:text-amber-400">
-                  No hay cuentas bancarias disponibles. Primero da de alta una cuenta en Bancos (o pide que te compartan una).
+                  No hay cuentas disponibles. Si te pagaron en efectivo, elige Efectivo abajo y crea tu caja; para banco, pide que den de alta o te compartan una cuenta.
                 </p>
               )}
             </div>
             <div className="space-y-2">
               <Label>Forma de pago *</Label>
-              <PaymentMethodSelect value={paymentMethod} onChange={setPaymentMethod} />
+              <PaymentMethodSelect
+                value={paymentMethod}
+                onChange={(m) => {
+                  setPaymentMethod(m);
+                  // Efectivo: entra a la caja de quien cobra
+                  const mine = bankAccounts.find((a) => a.kind === 'CASH' && a.mine);
+                  if (m === 'CASH' && mine) setSelectedBankAccountId(mine.id);
+                }}
+              />
+              {paymentMethod === 'CASH' && !bankAccounts.some((a) => a.kind === 'CASH' && a.mine) && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-2 text-xs text-muted-foreground">
+                  <span className="flex-1 min-w-[180px]">¿Lo traes tú en efectivo? Crea tu caja para que quede a tu nombre.</span>
+                  <CreateCashBoxButton
+                    onCreated={(newId) => {
+                      loadAccounts();
+                      setSelectedBankAccountId(newId);
+                    }}
+                  />
+                </div>
+              )}
             </div>
             <div className="space-y-2">
               <Label>Fecha en que se recibió *</Label>

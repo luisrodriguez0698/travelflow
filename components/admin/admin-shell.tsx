@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowLeft, LogOut, UserCog, Building2, LayoutDashboard, Link2, Menu, MessagesSquare, Receipt, Package, ScrollText, Settings, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LogOut, UserCog, Building2, LayoutDashboard, Link2, Menu, MessagesSquare, Receipt, Package, ScrollText, Settings, ShieldCheck, Sparkles } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { signOut } from 'next-auth/react';
@@ -17,6 +17,7 @@ const LINKS = [
   { href: '/admin/agencias', label: 'Agencias', icon: Building2 },
   { href: '/admin/chats', label: 'Chats', icon: MessagesSquare },
   { href: '/admin/planes', label: 'Planes', icon: Package },
+  { href: '/admin/ia', label: 'Consumo de IA', icon: Sparkles },
   { href: '/admin/enlaces', label: 'Enlaces', icon: Link2 },
   { href: '/admin/facturas', label: 'Facturas', icon: Receipt },
   { href: '/admin/ajustes', label: 'Ajustes', icon: Settings },

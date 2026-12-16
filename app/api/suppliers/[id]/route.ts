@@ -1,3 +1,4 @@
+import { dayInput } from '@/lib/agenda';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
@@ -45,7 +46,13 @@ async function updateSupplier(
     const { id } = await params;
     const body = await request.json();
 
-    const { name, phone, email, serviceType, logo } = body;
+    const { name, phone, email, serviceType, logo, contactName, contactBirthDate, anniversaryDate } = body;
+    // Para la agenda: contacto, su cumpleaños y aniversario de relacion
+    const agendaData = {
+      ...(contactName !== undefined && { contactName: typeof contactName === 'string' && contactName.trim() ? contactName.trim().slice(0, 120) : null }),
+      ...(contactBirthDate !== undefined && { contactBirthDate: dayInput(contactBirthDate) }),
+      ...(anniversaryDate !== undefined && { anniversaryDate: dayInput(anniversaryDate) }),
+    };
 
     if (!name || !phone) {
       return NextResponse.json(
@@ -61,6 +68,7 @@ async function updateSupplier(
         phone,
         email: email || null,
         serviceType: serviceType || 'OTRO',
+        ...agendaData,
         // Sin el campo en el cuerpo, el logo se conserva
         ...(logo !== undefined && { logo: cleanLogo(logo) }),
       },

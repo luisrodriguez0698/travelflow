@@ -21,6 +21,7 @@ export const LEAD_SOURCES = {
   INSTAGRAM: { label: 'Instagram' },
   REFERRAL: { label: 'Recomendación' },
   OFFICE: { label: 'Oficina' },
+  CAMPAIGN: { label: 'Campaña de WhatsApp' },
   OTHER: { label: 'Otro' },
 } as const;
 export type LeadSource = keyof typeof LEAD_SOURCES;
@@ -77,6 +78,7 @@ export interface LeadListItem {
   lostReason: LostReason | null;
   lostNote: string | null;
   clientId: string | null;
+  whatsappOptIn: boolean;
   quotes: number;
   sales: number;
   /** Monto de la cotizacion/venta mas reciente (para ver cuanto hay en juego) */

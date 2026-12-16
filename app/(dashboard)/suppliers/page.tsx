@@ -49,7 +49,7 @@ import { SortableHead, SortSelect, type SortState } from '@/components/list-cont
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { LogoField } from '@/components/logo-field';
-import { SupplierLogo } from '@/components/supplier-logo';
+import { SupplierLogo } from '@/components/supplier-logo';
 import { checkRequired } from '@/lib/required-fields';
 
 interface Supplier {
@@ -60,6 +60,9 @@ interface Supplier {
   serviceType: string;
   logo: string | null;
   creatorName?: string | null;
+  contactName?: string | null;
+  contactBirthDate?: string | null;
+  anniversaryDate?: string | null;
 }
 
 const SERVICE_TYPES = [
@@ -116,6 +119,9 @@ export default function SuppliersPage() {
     email: '',
     serviceType: 'OTRO',
     logo: '',
+    contactName: '',
+    contactBirthDate: '',
+    anniversaryDate: '',
   });
 
   const [totalPages, setTotalPages] = useState(1);
@@ -178,7 +184,7 @@ export default function SuppliersPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: '', phone: '', email: '', serviceType: 'OTRO', logo: '' });
+    setFormData({ name: '', phone: '', email: '', serviceType: 'OTRO', logo: '', contactName: '', contactBirthDate: '', anniversaryDate: '' });
   };
 
   const openCreateModal = () => {
@@ -194,6 +200,9 @@ export default function SuppliersPage() {
       email: supplier.email || '',
       serviceType: supplier.serviceType,
       logo: supplier.logo || '',
+      contactName: supplier.contactName || '',
+      contactBirthDate: supplier.contactBirthDate ? supplier.contactBirthDate.slice(0, 10) : '',
+      anniversaryDate: supplier.anniversaryDate ? supplier.anniversaryDate.slice(0, 10) : '',
     });
     setIsEditModalOpen(true);
   };
@@ -342,6 +351,40 @@ export default function SuppliersPage() {
           onChange={(logo) => setFormData((prev) => ({ ...prev, logo }))}
           hint="Se muestra en las invitaciones a eventos. PNG con fondo transparente se ve mejor."
         />
+      </div>
+      {/* Para la Agenda: felicitar al contacto y recordar el aniversario */}
+      <div className="space-y-3 rounded-xl border p-3">
+        <p className="text-xs text-muted-foreground">Fechas para tu Agenda (opcional)</p>
+        <div className="grid gap-2">
+          <Label htmlFor="contactName">Nombre del contacto</Label>
+          <Input
+            id="contactName"
+            value={formData.contactName}
+            maxLength={120}
+            onChange={(e) => setFormData((prev) => ({ ...prev, contactName: e.target.value }))}
+            placeholder="Con quién tratas"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="contactBirthDate">🎂 Cumpleaños</Label>
+            <Input
+              id="contactBirthDate"
+              type="date"
+              value={formData.contactBirthDate}
+              onChange={(e) => setFormData((prev) => ({ ...prev, contactBirthDate: e.target.value }))}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="anniversaryDate">🤝 Aniversario</Label>
+            <Input
+              id="anniversaryDate"
+              type="date"
+              value={formData.anniversaryDate}
+              onChange={(e) => setFormData((prev) => ({ ...prev, anniversaryDate: e.target.value }))}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

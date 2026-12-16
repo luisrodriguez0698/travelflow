@@ -69,7 +69,7 @@ export const GENERAL_TOUR: TourDef = {
       title: 'Buscar (Ctrl+K)',
       description: 'Encuentra cualquier cliente, folio, prospecto, destino o proveedor desde cualquier pantalla. También crea ventas o cotizaciones y salta a cualquier módulo. Atajo: <b>Ctrl+K</b> (⌘K en Mac).',
     },
-    { element: 'navbar-calendar', title: 'Calendario', description: 'Salidas de viajes y fechas de pago en vista de calendario.' },
+    { element: 'navbar-calendar', title: 'Agenda', description: 'Reuniones con link, cumpleaños de clientes y equipo, feriados y fechas importantes.' },
     { element: 'navbar-trips', title: 'Viajes en curso', description: 'Quién está viajando hoy y quién sale pronto.' },
     { element: 'navbar-notifications', title: 'Notificaciones', description: 'Avisos de pagos a proveedores y fechas límite.' },
     { element: 'navbar-theme', title: 'Modo claro / oscuro', description: 'Cambia el tema a tu gusto.' },

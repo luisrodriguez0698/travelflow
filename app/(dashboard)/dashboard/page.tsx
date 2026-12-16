@@ -16,6 +16,7 @@ import { headers } from 'next/headers';
 import { MonthCashFlowCard, MonthPace, RecontactCard } from '@/components/dashboard/extras';
 import { DashboardSections, type DashboardSection } from '@/components/dashboard/dashboard-sections';
 import { TodayTasks } from '@/components/dashboard/today-tasks';
+import { AgendaToday } from '@/components/agenda/agenda-today';
 import { OnboardingChecklist } from '@/components/dashboard/onboarding-checklist';
 import { getFirstSale, getOnboarding } from '@/lib/onboarding';
 import { NetProfitCard } from '@/components/dashboard/net-profit';
@@ -330,6 +331,9 @@ export default async function DashboardPage() {
       <div data-tour="dash-today">
         <TodayTasks tasks={today.tasks} more={today.more} />
       </div>
+
+      {/* Cumpleaños y reuniones de hoy (se oculta si no hay nada) */}
+      <AgendaToday />
 
       <div data-tour="dash-metrics">
         <MetricsCards metrics={metrics} />

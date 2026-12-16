@@ -907,3 +907,67 @@ export function InvoiceButton({ tenantId, paymentId, folio, url, compact }: { te
     </>
   );
 }
+
+/** Sumar contactos de campañas a una agencia solo por este mes (regalo o pago por transferencia). */
+export function CampaignCreditButton({ tenantId }: { tenantId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [contacts, setContacts] = useState('1000');
+  const [amount, setAmount] = useState('');
+
+  const save = async () => {
+    const n = Math.round(Number(contacts));
+    if (!Number.isFinite(n) || n < 1) return toast.error('Escribe cuántos contactos');
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/tenants/${tenantId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'campaignCredit', contacts: n, amount: Number(amount) || 0 }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
+      toast.success(`+${n.toLocaleString('es-MX')} contactos este mes`);
+      setOpen(false);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setOpen(true)}>
+        <Gift className="mr-1 h-3.5 w-3.5" /> Contactos extra
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Contactos extra de campañas</DialogTitle>
+            <DialogDescription>Se suman solo a este mes. Si te pagaron por transferencia, anota el monto para tu control.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="space-y-1">
+              <Label>Contactos</Label>
+              <Input type="number" min={1} value={contacts} onChange={(e) => setContacts(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Monto cobrado (opcional)</Label>
+              <Input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0 = regalo" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
+              Cancelar
+            </Button>
+            <Button onClick={save} disabled={busy}>
+              {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Sumar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

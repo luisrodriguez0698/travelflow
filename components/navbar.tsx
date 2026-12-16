@@ -84,14 +84,12 @@ export function Navbar() {
           {/* Compañeros conectados ahora (presencia en tiempo real) */}
           <OnlineStack />
 
-          {/* Calendario: en movil vive dentro del menu de perfil */}
-          {can('ventas') && (
-            <Link href="/calendar" className="hidden sm:inline-flex">
-              <Button data-tour="navbar-calendar" variant="ghost" size="icon" aria-label="Calendario">
-                <CalendarDays className="h-5 w-5" />
-              </Button>
-            </Link>
-          )}
+          {/* Agenda (reuniones, cumpleaños, feriados): en movil vive dentro del menu de perfil */}
+          <Link href="/agenda" className="hidden sm:inline-flex">
+            <Button data-tour="navbar-calendar" variant="ghost" size="icon" aria-label="Agenda" title="Agenda">
+              <CalendarDays className="h-5 w-5" />
+            </Button>
+          </Link>
 
           <span data-tour="navbar-trips"><TripStatusPanel /></span>
 
@@ -160,14 +158,12 @@ export function Navbar() {
                 </DropdownMenuItem>
               )}
               {/* En movil: lo que no cabe en la barra */}
-              {can('ventas') && (
-                <DropdownMenuItem asChild className="cursor-pointer sm:hidden">
-                  <Link href="/calendar">
-                    <CalendarDays className="mr-2 h-4 w-4" />
-                    <span>Calendario</span>
-                  </Link>
-                </DropdownMenuItem>
-              )}
+              <DropdownMenuItem asChild className="cursor-pointer sm:hidden">
+                <Link href="/agenda">
+                  <CalendarDays className="mr-2 h-4 w-4" />
+                  <span>Agenda</span>
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem
                 className="cursor-pointer sm:hidden"
                 onClick={() => setTheme(isDark ? 'light' : 'dark')}

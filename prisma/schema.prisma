@@ -16,6 +16,11 @@ model Tenant {
   id        String   @id @default(cuid())
   name      String
   isDemo    Boolean  @default(false) // agencia de demostracion: solo lectura
+  anniversaryDate DateTime? // aniversario de la agencia (Agenda)
+  workDays  String   @default("1,2,3,4,5") // dias laborables (0=dom..6=sab) para contar vacaciones
+  // Efectivo: avisar si una caja lleva mas de estos dias sin entregarse (corte)
+  cashAlertDays  Int     @default(3)
+  cashAlertedDay String? // ultimo dia (YYYY-MM-DD) que se aviso
   isPlatform Boolean @default(false) // cuenta interna del panel /admin (no es una agencia real)
   // Invitacion 'pase de abordar' animada: diseño exclusivo (lleva logo y fotos de Entre Nubes). Se activa en /admin
   exclusiveInvitation Boolean @default(false)
@@ -69,6 +74,12 @@ model Tenant {
   destinations     Destination[]
   bookings         Booking[]
   suppliers        Supplier[]
+  agendaEvents     AgendaEvent[]
+  absences         Absence[]
+  campaigns        Campaign[]
+  campaignCredits  CampaignCredit[]
+  campaignAutomations CampaignAutomation[]
+  cashHandovers    CashHandover[]
   bankAccounts     BankAccount[]
   bankTransactions BankTransaction[]
   roles            Role[]
@@ -117,6 +128,12 @@ model User {
   name      String?
   phone     String?
   avatar    String?  // URL publica de la foto de perfil (R2: tenants/<id>/avatars/...)
+  // Agenda / Equipo: cumpleaños, aniversario laboral y puesto
+  birthDate DateTime?
+  hireDate  DateTime?
+  jobTitle  String?
+  vacationAdjust Float @default(0) // dias de vacaciones a sumar o restar al saldo (pendientes de antes, regalados)
+  absences  Absence[]
   tenantId  String
   role      String   @default("ADMIN")
   roleId    String?
@@ -190,6 +207,7 @@ model Client {
   // Relations
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bookings Booking[]
+  agendaEvents AgendaEvent[]
   raffleParticipants RaffleParticipant[]
   leads              Lead[]
   // Acepto recibir avisos por WhatsApp (requisito de Meta para recordatorios automaticos)
@@ -543,6 +561,10 @@ model Supplier {
   email       String?
   serviceType String   @default("OTRO") // HOTEL, TRANSPORTE, TOUR, RESTAURANTE, OTRO
   logo        String?  // URL publica (se muestra en invitaciones a eventos)
+  // Agenda: cumpleaños del contacto y aniversario de la empresa proveedora
+  contactName      String?
+  contactBirthDate DateTime?
+  anniversaryDate  DateTime?
   createdBy   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -554,6 +576,7 @@ model Supplier {
   bookingItems     BookingItem[]
   services         ServiceCatalog[]
   eventGuests      EventGuest[]
+  agendaEvents     AgendaEvent[]
 
   @@index([tenantId])
   @@map("suppliers")
@@ -800,6 +823,10 @@ model BankAccount {
   shared          Boolean  @default(false)
   // Se muestra en el link del cliente como cuenta para depositar
   showToClients   Boolean  @default(false)
+  // Caja de efectivo: BANK (cuenta de banco o tarjeta) | CASH (efectivo en manos de alguien o de la oficina)
+  kind            String   @default("BANK")
+  // Responsable de la caja de efectivo (null = caja de la oficina)
+  ownerUserId     String?
   initialBalance  Float    @default(0)
   currentBalance  Float    @default(0)
   isActive        Boolean  @default(true)
@@ -1246,6 +1273,7 @@ model Lead {
   nextActionNote String?
   lostReason     String? // PRICE, DATES, COMPETITOR, NO_REPLY, NOT_NOW, OTHER
   lostNote       String?
+  whatsappOptIn  Boolean   @default(false) // acepta recibir promociones por WhatsApp (campañas)
   clientId       String?
   stageChangedAt DateTime  @default(now())
   wonAt          DateTime?
@@ -1411,6 +1439,7 @@ model InboxConversation {
   contact    InboxContact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
   lead       Lead?             @relation(fields: [leadId], references: [id], onDelete: SetNull)
   messages   InboxMessage[]
+  scheduled  InboxScheduledMessage[]
 
   @@unique([connectionId, contactId])
   @@index([tenantId, lastMessageAt])
@@ -1556,6 +1585,8 @@ model Plan {
   maxFileMb       Int?
   maxWaMessages   Int? // mensajes automaticos de WhatsApp por mes (no se acumulan; null = sin limite)
   maxAiRequests   Int? // usos de Pilo IA por mes (solo si el plan incluye 'ia'; null = sin limite)
+  maxCampaignContacts Int? // contactos de campañas de WhatsApp por mes (no se acumulan; null = sin limite)
+  campaignPackPrice   Float? // precio de cada paquete extra de contactos de campaña (null = no se venden)
   features        String[] // lista para la tarjeta de precios
   isActive        Boolean  @default(true) // se puede elegir al registrarse
   isPublic        Boolean  @default(true) // se muestra en la pagina de NIIX
@@ -1870,15 +1901,20 @@ model AiUsage {
   id             String   @id @default(cuid())
   tenantId       String
   userId         String?
-  kind           String // SUGGEST_REPLY (luego: AUTO_REPLY, QUOTE_PREFILL, SUMMARY)
+  kind           String // SUGGEST_REPLY, SUMMARY (Pilo IA de la agencia) · HELP (ayuda del sistema: la paga la plataforma)
   conversationId String?
   model          String
   inputTokens    Int      @default(0)
   outputTokens   Int      @default(0)
+  // Parte de inputTokens que salio de cache (lectura, mucho mas barata) o se escribio en cache
+  cacheReadTokens  Int    @default(0)
+  cacheWriteTokens Int    @default(0)
   ok             Boolean  @default(true)
   createdAt      DateTime @default(now())
 
   @@index([tenantId, createdAt])
+  @@index([createdAt])
+  @@index([userId, kind, createdAt])
   @@map("ai_usage")
 }
 
@@ -1915,4 +1951,260 @@ model UserSession {
   @@index([userId, revokedAt])
   @@index([lastSeenAt])
   @@map("user_sessions")
+}
+
+// Agenda de la agencia: reuniones, eventos y dias propios (asuetos). Los
+// cumpleaños, aniversarios, feriados oficiales y viajes NO se guardan aqui: se
+// calculan de sus propias tablas al pedir la agenda.
+model AgendaEvent {
+  id            String    @id @default(cuid())
+  tenantId      String
+  title         String
+  kind          String    @default("MEETING") // MEETING, VIRTUAL, BREAKFAST, EVENT, TRAINING, DAY_OFF, OTHER
+  startsAt      DateTime
+  endsAt        DateTime
+  allDay        Boolean   @default(false)
+  location      String?
+  meetingUrl    String?
+  notes         String?
+  // PRIVATE: solo quien lo creo · INVITED: creador + invitados · TEAM: todo el equipo
+  visibility    String    @default("INVITED")
+  createdById   String
+  attendeeIds   String[]  @default([])
+  clientId      String?
+  supplierId    String?
+  // Minutos antes para avisar (null = sin aviso) y cuando se aviso
+  remindMinutes Int?      @default(15)
+  remindedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client   Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, startsAt])
+  @@index([remindedAt, startsAt])
+  @@map("agenda_events")
+}
+
+// Equipo: solicitudes de vacaciones, permisos e incapacidades.
+// El motivo (reason) solo lo ven quien la pide y quien aprueba.
+model Absence {
+  id           String    @id @default(cuid())
+  tenantId     String
+  userId       String
+  kind         String    @default("VACATION") // VACATION | PERSONAL | SICK | HOME_OFFICE | OTHER
+  startDay     String // YYYY-MM-DD
+  endDay       String // YYYY-MM-DD (inclusive)
+  halfDay      Boolean   @default(false) // medio dia (solo si empieza y termina el mismo dia)
+  days         Float // dias habiles que cuenta (sin feriados oficiales ni dias de descanso)
+  reason       String?
+  status       String    @default("PENDING") // PENDING | APPROVED | REJECTED | CANCELLED
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, startDay])
+  @@index([userId, status])
+  @@map("absences")
+}
+
+// Bandeja: mensajes programados ("mandale esto mañana a las 9"). Solo texto y dentro
+// de la ventana de 24 h de Meta; si al llegar la hora ya cerro, queda FAILED y se avisa.
+model InboxScheduledMessage {
+  id             String    @id @default(cuid())
+  tenantId       String
+  conversationId String
+  createdById    String
+  text           String    @db.Text
+  sendAt         DateTime
+  status         String    @default("PENDING") // PENDING | SENDING | SENT | FAILED | CANCELLED
+  error          String?
+  sentAt         DateTime?
+  messageId      String? // InboxMessage que se mando
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  conversation InboxConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([status, sendAt])
+  @@index([conversationId, status])
+  @@map("inbox_scheduled_messages")
+}
+
+// ─── Campañas de WhatsApp (plantillas aprobadas a varios contactos) ─────────
+// Meta le cobra cada mensaje a la tarjeta de la agencia; el plan limita cuantos
+// contactos al mes (Plan.maxCampaignContacts).
+
+// Plantillas del numero, traidas de Meta (Sincronizar). components = JSON tal cual de Meta.
+model WaMetaTemplate {
+  id             String   @id @default(cuid())
+  tenantId       String
+  connectionId   String
+  metaId         String
+  name           String
+  language       String
+  category       String // MARKETING | UTILITY | AUTHENTICATION
+  status         String // APPROVED | PENDING | REJECTED | PAUSED | DISABLED
+  rejectedReason String?
+  components     Json
+  syncedAt       DateTime @default(now())
+  createdById    String? // si se creo desde NIIX: a quien avisar cuando Meta la apruebe
+  // Sugerencias al usarla en una campaña: { params: CampaignParam[], headerImage?: string }
+  defaults       Json?
+
+  @@unique([connectionId, name, language])
+  @@index([tenantId])
+  @@map("wa_meta_templates")
+}
+
+model Campaign {
+  id           String    @id @default(cuid())
+  tenantId     String
+  name         String
+  connectionId String
+  templateId   String // WaMetaTemplate
+  // Variables: [{ source: 'firstName' | 'fullName' | 'destination' | 'agency' | 'text', text?: string }]
+  params       Json
+  headerImage  String? // URL publica si la plantilla lleva imagen arriba
+  audience     Json // filtros con que se armo la lista (para mostrarlos)
+  status       String    @default("DRAFT") // DRAFT | SCHEDULED | SENDING | PAUSED | DONE | CANCELLED
+  pauseReason  String?
+  scheduledAt  DateTime?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  // Ventas de quienes la recibieron (30 dias despues del envio); se recalculan solas
+  salesCount   Int       @default(0)
+  salesAmount  Float     @default(0)
+  salesAt      DateTime?
+  createdById  String
+  automationId String? // salio sola de una campaña automatica (cumpleaños, regreso, temporada)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipients CampaignRecipient[]
+
+  @@index([tenantId, createdAt])
+  @@index([status, scheduledAt])
+  @@index([automationId])
+  @@map("campaigns")
+}
+
+model CampaignRecipient {
+  id         String    @id @default(cuid())
+  campaignId String
+  tenantId   String
+  phone      String // numero de WhatsApp (52 + 10 digitos)
+  name       String
+  clientId   String?
+  leadId     String?
+  vars       Json? // valores ya resueltos de las variables
+  status     String    @default("PENDING") // PENDING | SENT | DELIVERED | READ | FAILED
+  externalId String? // wamid de Meta (para entregado / leido)
+  error      String?
+  sentAt     DateTime?
+  repliedAt  DateTime?
+  optedOutAt DateTime?
+  soldAt     DateTime? // compro dentro de los 30 dias despues de recibirla
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, phone])
+  @@index([campaignId, status])
+  @@index([tenantId, externalId])
+  @@index([tenantId, phone, sentAt])
+  @@map("campaign_recipients")
+}
+
+// Quien pidio no recibir promociones (BAJA o el boton). Aplica a toda la agencia por numero.
+model WaOptOut {
+  id        String   @id @default(cuid())
+  tenantId  String
+  phone     String // ultimos 10 digitos
+  source    String   @default("KEYWORD") // KEYWORD | BUTTON | MANUAL
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, phone])
+  @@map("wa_opt_outs")
+}
+
+// Contactos extra de campañas para un mes (paquete pagado con Stripe o regalado por la plataforma)
+model CampaignCredit {
+  id              String   @id @default(cuid())
+  tenantId        String
+  month           String // YYYY-MM (hora de Mexico): solo vale ese mes
+  contacts        Int
+  amount          Float    @default(0)
+  currency        String   @default("MXN")
+  source          String // STRIPE | ADMIN
+  stripeSessionId String?  @unique
+  createdById     String?
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, month])
+  @@map("campaign_credits")
+}
+
+// Campañas que salen solas cada dia: cumpleaños, X dias despues del regreso, preventa de temporada.
+// Cada envio crea una Campaign normal (mismo seguimiento, ventas, bajas y limites).
+model CampaignAutomation {
+  id           String    @id @default(cuid())
+  tenantId     String
+  kind         String // BIRTHDAY | POST_TRIP | SEASON
+  name         String
+  enabled      Boolean   @default(false)
+  connectionId String
+  templateId   String // WaMetaTemplate
+  params       Json // CampaignParam[]
+  headerImage  String?
+  // POST_TRIP: { daysAfter }; SEASON: { seasonId, sendDay: 'YYYY-MM-DD', yearly, includeLeads }
+  config       Json
+  sendHour     Int       @default(10) // hora de Mexico (9 a 19)
+  createdById  String
+  lastRunDay   String? // YYYY-MM-DD (hora de Mexico) del ultimo dia que corrio
+  lastRunAt    DateTime?
+  lastResult   String? // lo que paso la ultima vez (para mostrarlo)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([enabled])
+  @@map("campaign_automations")
+}
+
+// Entrega de efectivo (corte de caja): de la caja de alguien al banco o a la caja de la oficina.
+// Queda "en camino" hasta que quien administra el dinero confirma que lo recibio; entonces se hace el traspaso.
+model CashHandover {
+  id            String    @id @default(cuid())
+  tenantId      String
+  fromAccountId String // caja de efectivo
+  toAccountId   String // banco o caja de la oficina
+  amount        Float
+  note          String? // folio de la ficha de deposito, quien lo recibio...
+  receiptPath   String? // foto de la ficha de deposito (almacenamiento privado)
+  status        String    @default("PENDING") // PENDING | CONFIRMED | REJECTED | CANCELLED
+  createdById   String
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  transactionId String? // traspaso en Bancos al confirmarse
+  createdAt     DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([fromAccountId, status])
+  @@map("cash_handovers")
 }

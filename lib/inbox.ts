@@ -7,7 +7,7 @@ import { publishToTenant } from './realtime';
 import { getFileUrl, hasPrivateBucket, PRIVATE_CHAT_DIR, putFile } from './s3';
 import { addTenantStorage } from './storage-usage';
 import { logLeadActivity } from './leads';
-import { OPEN_STAGES } from './lead-rules';
+import { OPEN_STAGES, type LeadSource } from './lead-rules';
 import { notifyUsers } from './activity';
 import { pushInboxMessage } from './inbox-push';
 import { tenantHasPlanItem } from './tenant-plan';
@@ -263,12 +263,18 @@ async function connectionFor(channel: Channel, externalId: string | undefined) {
   if (!externalId) return null;
   return prisma.channelConnection.findFirst({ where: { channel, externalId, status: { not: 'DISCONNECTED' } } });
 }
-type Connection = NonNullable<Awaited<ReturnType<typeof connectionFor>>>;
+export type Connection = NonNullable<Awaited<ReturnType<typeof connectionFor>>>;
 
 export async function handlePayload(payload: MetaPayload): Promise<void> {
   if (payload.object === 'whatsapp_business_account') {
     for (const entry of payload.entry ?? []) {
       for (const change of entry.changes ?? []) {
+        // Meta aprobo o rechazo una plantilla (campañas)
+        if (change.field === 'message_template_status_update' && change.value) {
+          const value = change.value as unknown as { event?: string; message_template_id?: number | string; reason?: string | null };
+          await import('./campaigns').then((c) => c.templateStatusUpdate(value)).catch((e) => console.error('Template status', e));
+          continue;
+        }
         if (change.field !== 'messages' || !change.value) continue;
         const v = change.value;
         const conn = await connectionFor('WHATSAPP', v.metadata?.phone_number_id);
@@ -280,7 +286,10 @@ export async function handlePayload(payload: MetaPayload): Promise<void> {
             continue;
           }
           const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null;
-          await ingestInbound(conn, { contactId: m.from, name, phone: m.from, ...normalizeWa(m), at: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date() });
+          const normalized = normalizeWa(m);
+          await ingestInbound(conn, { contactId: m.from, name, phone: m.from, ...normalized, at: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date() });
+          // Campañas: cuenta como respuesta y, si pide BAJA, deja de recibir promociones
+          await import('./campaigns').then((c) => c.campaignInbound(conn, m.from, normalized.body ?? null)).catch((e) => console.error('Campaign inbound', e));
         }
         for (const s of v.statuses ?? []) await applyStatus(conn.tenantId, s.id, s.status, s.errors?.[0]);
       }
@@ -405,6 +414,10 @@ const STATUS_RANK: Record<string, number> = { PENDING: 0, SENT: 1, DELIVERED: 2,
 
 async function applyStatus(tenantId: string, externalId: string, raw: string, err?: { title?: string; message?: string; error_data?: { details?: string } }) {
   const status = raw.toUpperCase();
+  // Campañas: entregado / leido / fallido de cada destinatario
+  await import('./campaigns')
+    .then((c) => c.campaignStatus(tenantId, externalId, raw, err?.error_data?.details || err?.message || err?.title))
+    .catch((e) => console.error('Campaign status', e));
   const msg = await prisma.inboxMessage.findUnique({ where: { tenantId_externalId: { tenantId, externalId } }, select: { id: true, status: true, conversationId: true } });
   if (!msg) return;
   if (status === 'FAILED') {
@@ -428,7 +441,7 @@ interface Inbound extends Normalized {
 const last10 = (v: string | null | undefined) => digitsOnly(v).slice(-10);
 
 /** Prospecto abierto con ese telefono, o uno nuevo (ligado al cliente si ya existe). */
-async function leadFor(conn: Connection, input: { name: string | null; phone: string | null }, assignedTo: string | null) {
+async function leadFor(conn: Connection, input: { name: string | null; phone: string | null }, assignedTo: string | null, from?: { source: LeadSource; label: string }) {
   const channel = conn.channel as Channel;
   const tail = last10(input.phone);
   if (tail.length === 10) {
@@ -451,14 +464,14 @@ async function leadFor(conn: Connection, input: { name: string | null; phone: st
       tenantId: conn.tenantId,
       fullName: (input.name?.trim() || (input.phone ? `+${digitsOnly(input.phone)}` : `Contacto de ${CHANNELS[channel].label}`)).slice(0, 120),
       phone: input.phone ? `+${digitsOnly(input.phone)}` : null,
-      source: CHANNELS[channel].leadSource,
+      source: from?.source ?? CHANNELS[channel].leadSource,
       stage: 'NEW',
       assignedTo,
       clientId,
     },
     select: { id: true },
   });
-  await logLeadActivity(prisma, { tenantId: conn.tenantId, leadId: lead.id, type: 'CREATED', body: `Escribió por ${CHANNELS[channel].label}` });
+  await logLeadActivity(prisma, { tenantId: conn.tenantId, leadId: lead.id, type: 'CREATED', body: from?.label ?? `Escribió por ${CHANNELS[channel].label}` });
   return lead.id;
 }
 
@@ -768,17 +781,19 @@ export async function sendTypingToCustomer(conv: FullConversation): Promise<void
 export async function sendTemplateTo(
   conn: Connection,
   to: string,
-  template: { name: string; language: string; params: string[]; preview: string },
+  template: { name: string; language: string; params: string[]; preview: string; extras?: meta.TemplateExtras },
   contactName: string | null,
+  /** Campañas: el chat nuevo nace archivado (no llena la Bandeja); vuelve solo si el cliente responde */
+  opts: { quiet?: boolean } = {},
 ): Promise<string> {
   const token = tokenOf(conn);
   if (!token) throw new InboxError('El canal está desconectado');
-  const externalId = await meta.waSendTemplate(conn.externalId, token, to, template.name, template.language, template.params);
+  const externalId = await meta.waSendTemplate(conn.externalId, token, to, template.name, template.language, template.params, template.extras);
   try {
     const contact = await contactFor(conn, to, contactName, to);
     const conv = await prisma.inboxConversation.upsert({
       where: { connectionId_contactId: { connectionId: conn.id, contactId: contact.id } },
-      create: { tenantId: conn.tenantId, connectionId: conn.id, contactId: contact.id, assignedUserId: conn.ownerUserId },
+      create: { tenantId: conn.tenantId, connectionId: conn.id, contactId: contact.id, assignedUserId: conn.ownerUserId, ...(opts.quiet ? { status: 'CLOSED' } : {}) },
       update: {},
     });
     await prisma.inboxMessage.create({
@@ -794,4 +809,54 @@ export async function sendTemplateTo(
     console.error('Inbox template record failed', error);
   }
   return externalId;
+}
+
+/**
+ * Alguien respondio a una campaña: su chat queda ligado a un prospecto (el que ya
+ * tenia abierto o uno nuevo con origen "Campaña") y con asesor (el que ya tenia,
+ * el del turno si el reparto esta activo o, si no, quien lanzo la campaña), y a
+ * ese asesor le llega el aviso.
+ */
+export async function claimCampaignReply(
+  conn: Connection,
+  from: string,
+  input: { campaignName: string; fallbackUserId: string; text: string | null }
+): Promise<{ conversationId: string; leadId: string; assignedUserId: string | null } | null> {
+  const key = last10(from);
+  const conv = await prisma.inboxConversation.findFirst({
+    where: { connectionId: conn.id, contact: { OR: [{ externalId: from }, { phone: { endsWith: key } }] } },
+    orderBy: { lastMessageAt: 'desc' },
+    include: { contact: { select: { name: true, phone: true } }, lead: { select: { id: true, assignedTo: true, stage: true } } },
+  });
+  if (!conv) return null;
+  const settings = await getInboxSettings(conn.tenantId);
+  const openLead = conv.lead && (OPEN_STAGES as string[]).includes(conv.lead.stage) ? conv.lead : null;
+  const assignee =
+    conv.assignedUserId ??
+    conn.ownerUserId ??
+    openLead?.assignedTo ??
+    (settings.autoAssign === 'ROUND_ROBIN' ? await takeTurn(conn.tenantId, settings.assignPool) : null) ??
+    input.fallbackUserId;
+  const leadId =
+    openLead?.id ??
+    (await leadFor(conn, { name: conv.contact.name, phone: conv.contact.phone ?? from }, assignee, { source: 'CAMPAIGN', label: `Respondió a la campaña «${input.campaignName}»` }));
+  await prisma.inboxConversation.update({ where: { id: conv.id }, data: { assignedUserId: assignee, leadId } });
+  await prisma.lead.updateMany({ where: { id: leadId, assignedTo: null }, data: { assignedTo: assignee } });
+  if (openLead) {
+    await logLeadActivity(prisma, { tenantId: conn.tenantId, leadId, type: 'NOTE', body: `Respondió a la campaña «${input.campaignName}»` });
+  }
+  if (assignee) {
+    const who = conv.contact.name || `+${digitsOnly(conv.contact.phone ?? from)}`;
+    await notifyUsers({
+      tenantId: conn.tenantId,
+      actorName: who,
+      userIds: [assignee],
+      type: 'INBOX',
+      title: `${who} respondió a la campaña`,
+      body: `${input.campaignName}${input.text ? ` · “${input.text.slice(0, 120)}”` : ''}`,
+      url: `/bandeja?c=${conv.id}`,
+    }).catch((e) => console.error('Campaign reply notify failed', e));
+  }
+  publishToTenant(conn.tenantId, 'inbox:update', { conversationId: conv.id });
+  return { conversationId: conv.id, leadId, assignedUserId: assignee };
 }

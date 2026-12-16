@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { canUseAccount } from '@/lib/cash-shared';
 import { cleanPaymentMethod } from '@/lib/payment-methods';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { withIdempotency } from '@/lib/idempotency';
@@ -88,6 +89,9 @@ async function registerPayment(
 
     if (!bankAccount) {
       return NextResponse.json({ error: 'Cuenta bancaria no encontrada' }, { status: 404 });
+    }
+    if (!canUseAccount(bankAccount, { userId: access.userId, manager: access.can('bancos', 'edit') })) {
+      return NextResponse.json({ error: 'Esa caja de efectivo es de otra persona: usa la tuya' }, { status: 403 });
     }
 
     // Parte del abono que se paga en ese momento a proveedores (se valida antes de tocar nada)

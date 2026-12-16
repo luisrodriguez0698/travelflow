@@ -73,11 +73,11 @@ import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 import { useCan } from '@/hooks/use-can';
 import { Switch } from '@/components/ui/switch';
-import { UsersRound, CreditCard as CreditCardIcon, Copy as CopyIcon, ArrowLeftRight as MoveIcon } from 'lucide-react';
+import { UsersRound, Banknote, CreditCard as CreditCardIcon, Copy as CopyIcon, ArrowLeftRight as MoveIcon } from 'lucide-react';
 import { toast as sonnerToast } from '@/lib/toast';
 import { PageSkeleton, RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
-import { EXPENSE_CATEGORIES, categoryInfo, type ExpenseCategory } from '@/lib/bank-categories';
+import { EXPENSE_CATEGORIES, categoryInfo, type ExpenseCategory } from '@/lib/bank-categories';
 import { checkRequired } from '@/lib/required-fields';
 
 // Egresos que vienen de otro apartado (no llevan categoria propia)
@@ -117,6 +117,9 @@ interface BankAccount {
   showToClients?: boolean;
   /** El usuario puede editarla/archivarla (es suya o ve todo) */
   canManage?: boolean;
+  /** CASH = caja de efectivo (de una persona o de la oficina) */
+  kind?: string;
+  ownerUserId?: string | null;
 }
 
 interface BankTransaction {
@@ -1316,13 +1319,21 @@ export default function BanksPage() {
           <h1 className="text-3xl font-bold">Bancos</h1>
           <p className="text-muted-foreground mt-1">Gestiona tus cuentas bancarias y movimientos</p>
         </div>
-        {can('bancos', 'create') && (<Button data-tour="page-action"
-          onClick={openCreateAccount}
-          variant="gradient"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Nueva Cuenta
-        </Button>)}
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/efectivo">
+              <Banknote className="w-4 h-4 mr-2" />
+              Efectivo del equipo
+            </Link>
+          </Button>
+          {can('bancos', 'create') && (<Button data-tour="page-action"
+            onClick={openCreateAccount}
+            variant="gradient"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Nueva Cuenta
+          </Button>)}
+        </div>
       </div>
 
       {/* Total Balance Card */}
@@ -1353,8 +1364,12 @@ export default function BanksPage() {
                   <p className="text-sm text-muted-foreground">{account.bankName}</p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  {getAccountTypeBadge(account.accountType)}
-                  {account.shared && (
+                  {account.kind === 'CASH' ? (
+                    <Badge variant="outline" className="gap-1 text-[11px] border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+                      <Banknote className="w-3 h-3" />{account.ownerUserId ? 'Caja personal' : 'Caja oficina'}
+                    </Badge>
+                  ) : getAccountTypeBadge(account.accountType)}
+                  {account.shared && account.kind !== 'CASH' && (
                     <Badge variant="outline" className="gap-1 text-[11px] border-primary/30 text-primary">
                       <UsersRound className="w-3 h-3" />Compartida
                     </Badge>

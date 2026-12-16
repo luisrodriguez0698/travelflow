@@ -3,6 +3,7 @@ import { logAudit } from './audit';
 import type { Access } from './access';
 import { INITIAL_PAYMENT_REFS } from './initial-payment';
 import { cleanPaymentMethod } from './payment-methods';
+import { canUseAccount } from './cash-shared';
 import { decrypt } from './encryption';
 import { bookingSupplierDebts, validateAllocations, type Allocation, type SupplierDebt } from './supplier-allocation';
 
@@ -204,6 +205,9 @@ export async function correctCollection(params: {
   const targetId = typeof params.bankAccountId === 'string' && params.bankAccountId ? params.bankAccountId : income.bankAccountId;
   const target = await prisma.bankAccount.findFirst({ where: { id: targetId, ...access.bankScope, isActive: true } });
   if (!target) return { ok: false, error: 'Cuenta bancaria no válida', status: 400 };
+  if (targetId !== income.bankAccountId && !canUseAccount(target, { userId: access.userId, manager: access.can('bancos', 'edit') })) {
+    return { ok: false, error: 'Esa caja de efectivo es de otra persona', status: 403 };
+  }
 
   // Lo que se le debe a cada proveedor, sumando de vuelta lo que salio de este cobro
   const debts: SupplierDebt[] = (await bookingSupplierDebts(bookingId, access.tenantId)).map((d) => {

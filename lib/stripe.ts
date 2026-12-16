@@ -3,6 +3,8 @@ import type { Plan, Subscription } from '@prisma/client';
 import { prisma } from './prisma';
 import { effectivePrice, formatMoney } from './plans';
 import { notifyPlatformAdmins, notifyTenantAdmins } from './billing-notify';
+import { CAMPAIGN_PACK_SIZE, monthKeyMx } from './campaigns-shared';
+import { grantCampaignCredit } from './campaigns';
 
 // Cobro con tarjeta. La pantalla de pago es la de Stripe (Checkout): los datos de
 // la tarjeta nunca pasan por nuestro servidor. Variables:
@@ -357,7 +359,14 @@ function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
 export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   const stripe = requireStripe();
   switch (event.type) {
+    case 'checkout.session.async_payment_succeeded':
+      if (event.data.object.metadata?.kind === 'campaign_pack') await grantPackFromSession(event.data.object);
+      return;
     case 'checkout.session.completed': {
+      if (event.data.object.metadata?.kind === 'campaign_pack') {
+        await grantPackFromSession(event.data.object);
+        return;
+      }
       const s = event.data.object;
       const tenantId = s.metadata?.tenantId ?? s.client_reference_id;
       const subId = typeof s.subscription === 'string' ? s.subscription : s.subscription?.id;
@@ -438,4 +447,68 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
     default:
       return;
   }
+}
+
+/** Pantalla de pago (un solo cobro) para contactos extra de campañas de este mes. */
+export async function createCampaignPackCheckout(tenantId: string, userId: string, packs: number, baseUrl: string): Promise<string> {
+  const stripe = requireStripe();
+  const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId }, include: { plan: true } });
+  const price = sub.plan?.campaignPackPrice ?? null;
+  if (!sub.plan || price == null || price <= 0 || sub.plan.maxCampaignContacts == null) throw new Error('Tu plan no tiene paquetes extra de campañas.');
+  const customer = await ensureStripeCustomer(tenantId);
+  const month = monthKeyMx();
+  const contacts = packs * CAMPAIGN_PACK_SIZE;
+  const metadata = { tenantId, kind: 'campaign_pack', packs: String(packs), contacts: String(contacts), month, userId };
+  const session = await stripe.checkout.sessions.create({
+    mode: 'payment',
+    customer,
+    client_reference_id: tenantId,
+    locale: 'es',
+    line_items: [
+      {
+        price_data: {
+          currency: sub.plan.currency.toLowerCase(),
+          product_data: { name: `${CAMPAIGN_PACK_SIZE.toLocaleString('es-MX')} contactos de campañas de WhatsApp`, description: `Solo para ${month}` },
+          unit_amount: toCents(price),
+        },
+        quantity: packs,
+      },
+    ],
+    invoice_creation: { enabled: true, invoice_data: { metadata } },
+    payment_intent_data: { metadata },
+    metadata,
+    success_url: `${baseUrl}/campanas?paquete=ok`,
+    cancel_url: `${baseUrl}/campanas`,
+  });
+  if (!session.url) throw new Error('Stripe no devolvió la pantalla de pago.');
+  return session.url;
+}
+
+/** Pago de un paquete de campañas confirmado: se suman los contactos (una sola vez). */
+async function grantPackFromSession(s: Stripe.Checkout.Session): Promise<void> {
+  const md = s.metadata ?? {};
+  if (s.payment_status !== 'paid' || !md.tenantId || !md.month) return;
+  const contacts = Number(md.contacts);
+  if (!Number.isInteger(contacts) || contacts <= 0) return;
+  const invoiceId = typeof s.invoice === 'string' ? s.invoice : (s.invoice?.id ?? null);
+  let receiptUrl: string | null = null;
+  if (invoiceId) {
+    try {
+      receiptUrl = (await requireStripe().invoices.retrieve(invoiceId)).hosted_invoice_url ?? null;
+    } catch {
+      /* sin recibo: no pasa nada */
+    }
+  }
+  await grantCampaignCredit({
+    tenantId: md.tenantId,
+    month: md.month,
+    contacts,
+    amount: (s.amount_total ?? 0) / 100,
+    currency: (s.currency ?? 'mxn').toUpperCase(),
+    source: 'STRIPE',
+    stripeSessionId: s.id,
+    createdById: md.userId || null,
+    invoiceId,
+    receiptUrl,
+  });
 }

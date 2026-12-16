@@ -52,6 +52,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { QuickRepliesManager, useQuickReplies } from './quick-replies';
+import { ScheduleButton, ScheduledStrip, useScheduled } from './scheduled-messages';
 import { dockConversation, useComposerDraft, useRegisterComposer } from '@/lib/inbox-dock';
 import { cacheConversation, getCachedConversation } from '@/lib/inbox-cache';
 import { getMemoryDraft, loadTextDraft, saveTextDraft, setMemoryDraft, sweepTextDrafts } from '@/lib/chat-drafts';
@@ -176,6 +177,8 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
   const quick = useQuickReplies();
+  // Mensajes programados de este chat (franja arriba de la caja y boton del reloj)
+  const scheduled = useScheduled(id);
   const [manage, setManage] = useState<{ text?: string } | null>(null);
 
   // Pilo IA: sugiere la respuesta (o mejora lo escrito). Nunca envia: el agente revisa y envia.
@@ -1057,6 +1060,7 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                   </button>
                 </div>
               )}
+              {!noteMode && <ScheduledStrip conversationId={id} items={scheduled.items} setItems={scheduled.setItems} me={me} canManageAll={canAssign} />}
               {replyTo && !noteMode && (
                 <div className="mx-3 mt-2 flex items-start gap-2 rounded-lg border-l-4 border-emerald-500 bg-muted/60 px-2 py-1.5 text-xs">
                   <CornerUpLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
@@ -1173,6 +1177,27 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
                   <StickyNote className="h-4 w-4" />
                   {noteMode ? 'Responder al cliente' : 'Nota'}
                 </Button>
+                {!noteMode && (
+                  <ScheduleButton
+                    conversationId={id}
+                    text={text}
+                    lastInboundAt={card.lastInboundAt}
+                    disabled={!canWrite || sending}
+                    blockedReason={
+                      file
+                        ? 'Por ahora solo se programa texto (quita el archivo).'
+                        : piloPrices.length > 0 && pricesOk !== true
+                          ? 'Primero confirma los precios que puso Pilo.'
+                          : null
+                    }
+                    onScheduled={(items) => {
+                      scheduled.setItems(items);
+                      setText('');
+                      setReplyTo(null);
+                      input.current?.focus();
+                    }}
+                  />
+                )}
                 {!noteMode && hours <= 3 && (
                   <span className="ml-1 inline-flex items-center gap-1 text-[11px] font-medium text-amber-600">
                     <Hourglass className="h-3 w-3" /> Quedan {hours} h para responder

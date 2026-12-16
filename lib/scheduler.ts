@@ -9,6 +9,10 @@ import { runRetention } from './retention';
 import { runChatReminders, runChatRetention } from './chat';
 import { processPendingWebhooks } from './inbox';
 import { runWaPaymentReminders } from './wa-reminders';
+import { runAgendaReminders } from './agenda-events';
+import { runScheduledInbox } from './inbox-scheduled';
+import { runCampaigns } from './campaigns';
+import { runCashAlerts } from './cash-boxes';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -18,6 +22,12 @@ const HOUR = 60 * 60 * 1000;
 const globalForScheduler = globalThis as unknown as { travelflowScheduler?: boolean };
 
 async function tick() {
+  try {
+    // Efectivo que alguien trae mas dias de los permitidos (una vez al dia por agencia)
+    await runCashAlerts();
+  } catch (error) {
+    console.error('Scheduler: cash alerts failed', error);
+  }
   try {
     await runFixedExpenseReminders();
   } catch (error) {
@@ -93,6 +103,12 @@ export function startScheduler() {
   // Recordatorios del chat: a la hora que se pidieron (revisa cada minuto)
   setInterval(() => {
     runChatReminders().catch((error) => console.error('Scheduler: chat reminders failed', error));
+    // Agenda: avisos de reuniones y eventos (los minutos antes que eligio cada quien)
+    runAgendaReminders().catch((error) => console.error('Scheduler: agenda reminders failed', error));
+    // Bandeja: mensajes programados que ya les toco salir
+    runScheduledInbox().catch((error) => console.error('Scheduler: scheduled inbox messages failed', error));
+    // Campañas de WhatsApp: la siguiente tanda de cada una (respeta horario y limites de Meta)
+    runCampaigns().catch((error) => console.error('Scheduler: campaigns failed', error));
   }, 60 * 1000).unref?.();
   // Bandeja omnicanal: eventos de Meta que no se pudieron procesar al llegar
   setInterval(() => {

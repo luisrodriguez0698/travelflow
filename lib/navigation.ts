@@ -6,10 +6,12 @@
 // dentro, las pestañas llevan a sus paginas (p. ej. Ventas · Torre de control · Metas).
 
 import {
+  CalendarClock,
   CalendarDays,
   FileText,
   FolderKanban,
   HandCoins,
+  Palmtree,
   History,
   Inbox,
   PlugZap,
@@ -20,6 +22,8 @@ import {
   LayoutTemplate,
   MapPin,
   Megaphone,
+  Send,
+  Zap,
   PartyPopper,
   Plane,
   Radar,
@@ -34,6 +38,7 @@ import {
   UserPlus,
   Users,
   Wallet,
+  Banknote,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -65,7 +70,11 @@ export interface MenuGroup {
 
 export const menuGroups: MenuGroup[] = [
   {
-    items: [{ title: 'Inicio', icon: LayoutDashboard, href: '/dashboard', module: 'dashboard', hint: 'Qué hago hoy, indicadores y metas' }],
+    items: [
+      { title: 'Inicio', icon: LayoutDashboard, href: '/dashboard', module: 'dashboard', hint: 'Qué hago hoy, indicadores y metas' },
+      // Sin modulo: la agenda es de todo el equipo (cada capa respeta sus permisos)
+      { title: 'Agenda', icon: CalendarClock, href: '/agenda', hint: 'Reuniones, cumpleaños, feriados y fechas importantes' },
+    ],
   },
   {
     label: 'Vender',
@@ -81,6 +90,18 @@ export const menuGroups: MenuGroup[] = [
         tabs: [
           { title: 'Chats', href: '/bandeja', icon: Inbox, module: 'prospectos' },
           { title: 'Conexiones', href: '/bandeja/conexiones', icon: PlugZap, module: 'prospectos' },
+        ],
+      },
+      {
+        title: 'Campañas',
+        icon: Send,
+        href: '/campanas',
+        module: 'campanas',
+        hint: 'Promociones por WhatsApp a clientes y prospectos',
+        tabs: [
+          { title: 'Campañas', href: '/campanas', icon: Send, module: 'campanas' },
+          { title: 'Plantillas', href: '/campanas/plantillas', icon: FileText, module: 'campanas' },
+          { title: 'Automáticas', href: '/campanas/automaticas', icon: Zap, module: 'campanas' },
         ],
       },
       {
@@ -113,7 +134,7 @@ export const menuGroups: MenuGroup[] = [
   },
   {
     label: 'Dinero',
-    description: 'Lo que <b>debes a proveedores</b>, tus <b>cuentas</b>, los <b>gastos fijos</b> y las <b>comisiones</b> del equipo.',
+    description: 'Lo que <b>debes a proveedores</b>, tus <b>cuentas</b> y los <b>gastos fijos</b>.',
     items: [
       {
         title: 'Proveedores',
@@ -127,13 +148,13 @@ export const menuGroups: MenuGroup[] = [
         ],
       },
       { title: 'Bancos', icon: Landmark, href: '/banks', module: 'bancos', hint: 'Cuentas, ingresos y egresos' },
+      { title: 'Efectivo', icon: Banknote, href: '/efectivo', module: 'ventas', hint: 'Cajas de efectivo y cortes' },
       { title: 'Gastos fijos', icon: ReceiptText, href: '/expenses', module: 'gastos', hint: 'Renta, luz, internet…' },
-      { title: 'Comisiones', icon: HandCoins, href: '/commissions', module: 'comisiones', hint: 'Comisiones y sueldos' },
     ],
   },
   {
     label: 'Agencia',
-    description: 'Tu <b>catálogo</b> (destinos, hoteles, servicios), <b>rifas y eventos</b>, tu <b>equipo</b> y la <b>configuración</b>.',
+    description: 'Tu <b>catálogo</b> (destinos, hoteles, servicios), <b>rifas y eventos</b>, tu <b>equipo</b> (vacaciones, permisos y comisiones) y la <b>configuración</b>.',
     items: [
       {
         title: 'Catálogo',
@@ -162,9 +183,12 @@ export const menuGroups: MenuGroup[] = [
         icon: UserCog,
         href: '/users',
         module: 'usuarios',
-        hint: 'Usuarios, roles, bitácora y dudas del equipo',
+        hint: 'Usuarios, vacaciones y permisos, comisiones y bitácora',
         tabs: [
           { title: 'Usuarios', href: '/users', icon: UserCog, module: 'usuarios' },
+          // Sin modulo: todos piden sus dias (quien aprueba lo decide la API)
+          { title: 'Vacaciones y permisos', href: '/team/absences', icon: Palmtree },
+          { title: 'Comisiones', href: '/commissions', icon: HandCoins, module: 'comisiones' },
           { title: 'Bitácora', href: '/audit', icon: History, module: 'usuarios' },
           { title: 'Ayuda', href: '/audit/help', icon: LifeBuoy, module: 'usuarios' },
         ],

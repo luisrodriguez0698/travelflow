@@ -1,12 +1,12 @@
 import { prisma } from './prisma';
-import { resolvePermissionList, can, ALL_MODULES, isProtectedRole } from './permissions';
+import { resolvePermissionList, can, ALL_MODULES, isProtectedRole, type PermissionAction } from './permissions';
 import { publishToUser } from './realtime';
 import type { NotifyTopic } from './notify-prefs';
 
 // Avisos de actividad para el equipo ("nueva venta", "abono", "ingreso").
 // Cada evento exige el acceso de su apartado: solo lo recibe quien puede verlo.
 
-export type ActivityType = 'SALE_CREATED' | 'PAYMENT_RECEIVED' | 'BANK_INCOME' | 'GOAL_REACHED' | 'FIXED_EXPENSE' | 'EVENT_RSVP' | 'LEAD' | 'QUOTE' | 'UPDATE';
+export type ActivityType = 'SALE_CREATED' | 'PAYMENT_RECEIVED' | 'BANK_INCOME' | 'GOAL_REACHED' | 'FIXED_EXPENSE' | 'EVENT_RSVP' | 'LEAD' | 'QUOTE' | 'UPDATE' | 'AGENDA' | 'TEAM' | 'INBOX';
 
 /** Que preferencia de avisos aplica a cada tipo (Mi perfil → Qué me avisa). */
 const EVENT_TOPIC: Record<ActivityType, NotifyTopic> = {
@@ -19,6 +19,9 @@ const EVENT_TOPIC: Record<ActivityType, NotifyTopic> = {
   LEAD: 'leads',
   QUOTE: 'quotes',
   UPDATE: 'updates',
+  AGENDA: 'agenda',
+  TEAM: 'team',
+  INBOX: 'leads',
 };
 
 const EVENT_MODULE: Record<ActivityType, string> = {
@@ -31,6 +34,9 @@ const EVENT_MODULE: Record<ActivityType, string> = {
   LEAD: 'prospectos',
   QUOTE: 'cotizaciones',
   UPDATE: 'dashboard', // novedades de NIIX (se envian con notifyUsers a todos)
+  AGENDA: 'dashboard', // recordatorios de la Agenda (se envian con notifyUsers a los invitados)
+  TEAM: 'usuarios', // vacaciones y permisos (se envian con notifyUsers a quien aprueba o a quien pidio)
+  INBOX: 'prospectos', // bandeja: un mensaje programado que no se pudo enviar (va con notifyUsers a quien lo programo)
 };
 
 /**
@@ -72,7 +78,7 @@ export function permissionsOf(u: RecipientUser): string[] {
 const RECIPIENT_SELECT = { id: true, role: true, roleRef: { select: { name: true, permissions: true, ownDataOnly: true, isDefault: true } } } as const;
 
 /** Usuarios activos de la agencia con esa accion en el apartado (p. ej. prospectos:assign). */
-export async function usersWithPermission(tenantId: string, module: string, action: 'view' | 'assign' = 'view'): Promise<string[]> {
+export async function usersWithPermission(tenantId: string, module: string, action: PermissionAction = 'view'): Promise<string[]> {
   const users = await prisma.user.findMany({ where: { tenantId, deletedAt: null, isActive: true }, select: RECIPIENT_SELECT });
   return users.filter((u) => can(permissionsOf(u), module, action)).map((u) => u.id);
 }

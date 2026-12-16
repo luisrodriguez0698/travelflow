@@ -14,6 +14,7 @@ export const ALL_MODULES = [
   'gastos',
   'eventos',
   'comisiones',
+  'campanas',
 ] as const;
 
 export type ModulePermission = (typeof ALL_MODULES)[number];
@@ -34,6 +35,7 @@ export const MODULE_LABELS: Record<ModulePermission, string> = {
   gastos: 'Gastos fijos',
   eventos: 'Eventos',
   comisiones: 'Comisiones',
+  campanas: 'Campañas de WhatsApp',
 };
 
 export const ROUTE_TO_MODULE: Record<string, ModulePermission> = {
@@ -60,6 +62,7 @@ export const ROUTE_TO_MODULE: Record<string, ModulePermission> = {
   '/expenses': 'gastos',
   '/events': 'eventos',
   '/commissions': 'comisiones',
+  '/campanas': 'campanas',
   '/audit': 'usuarios',
 };
 
@@ -162,6 +165,8 @@ export const MODULE_ACTIONS: Record<ModulePermission, PermissionAction[]> = {
   // edit: configurar sueldo/% de cada agente y ajustar la comision de una venta
   // payments: registrar el pago de comisiones y sueldos
   comisiones: ['view', 'edit', 'payments'],
+  // create: armar y lanzar campañas · edit: pausar, reanudar o cancelar · view: ver resultados
+  campanas: ['view', 'create', 'edit'],
 };
 
 /** Que significa "Pagos" en cada apartado (para la pantalla de roles). */

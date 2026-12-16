@@ -11,6 +11,10 @@ const updateUserSchema = z.object({
   phone: z.string().trim().max(30).nullable().optional(),
   roleId: z.string().min(1, 'Rol requerido').optional(),
   isActive: z.boolean().optional(),
+  // Para la agenda: cumpleaños y aniversario laboral (YYYY-MM-DD) y puesto
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').nullable().optional(),
+  hireDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').nullable().optional(),
+  jobTitle: z.string().trim().max(80).nullable().optional(),
 });
 
 export async function PUT(
@@ -26,7 +30,7 @@ export async function PUT(
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.errors[0].message }, { status: 400 });
     }
-    const { name, phone, roleId, isActive } = parsed.data;
+    const { name, phone, roleId, isActive, birthDate, hireDate, jobTitle } = parsed.data;
 
     // Verify user belongs to tenant
     const user = await prisma.user.findFirst({
@@ -62,6 +66,9 @@ export async function PUT(
       roleId?: string;
       role?: string;
       isActive?: boolean;
+      birthDate?: Date | null;
+      hireDate?: Date | null;
+      jobTitle?: string | null;
     } = {};
 
     if (name !== undefined && name !== user.name) {
@@ -86,6 +93,11 @@ export async function PUT(
       data.role = role.name;
     }
 
+    // Fechas a mediodia UTC para que no se recorran de dia por zona horaria
+    if (birthDate !== undefined) data.birthDate = birthDate ? new Date(`${birthDate}T12:00:00Z`) : null;
+    if (hireDate !== undefined) data.hireDate = hireDate ? new Date(`${hireDate}T12:00:00Z`) : null;
+    if (jobTitle !== undefined) data.jobTitle = jobTitle || null;
+
     if (activeChanged) {
       data.isActive = isActive;
     }
@@ -105,6 +117,9 @@ export async function PUT(
       roleId: updated.roleId,
       isActive: updated.isActive,
       roleRef: updated.roleRef,
+      birthDate: updated.birthDate,
+      hireDate: updated.hireDate,
+      jobTitle: updated.jobTitle,
     });
   } catch (error: any) {
     if (error.message === 'Forbidden') {

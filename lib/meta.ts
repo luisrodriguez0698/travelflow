@@ -106,19 +106,34 @@ export async function waReact(phoneNumberId: string, token: string, to: string, 
   });
 }
 
-/** WhatsApp: plantilla aprobada con variables del cuerpo ({{1}}, {{2}}...). */
-export async function waSendTemplate(phoneNumberId: string, token: string, to: string, name: string, language: string, params: string[]): Promise<string> {
+export interface TemplateExtras {
+  /** Plantilla con variables con nombre ({{nombre}}): el nombre de cada una, en orden */
+  paramNames?: string[];
+  /** Plantilla con imagen arriba: URL publica de la imagen */
+  headerImage?: string;
+}
+
+/** WhatsApp: plantilla aprobada con variables del cuerpo ({{1}}, {{2}}... o con nombre) y, si lleva, imagen arriba. */
+export async function waSendTemplate(phoneNumberId: string, token: string, to: string, name: string, language: string, params: string[], extras: TemplateExtras = {}): Promise<string> {
+  const components: unknown[] = [];
+  if (extras.headerImage) components.push({ type: 'header', parameters: [{ type: 'image', image: { link: extras.headerImage } }] });
+  if (params.length) {
+    components.push({
+      type: 'body',
+      parameters: params.map((text, i) => ({
+        type: 'text',
+        text: text.slice(0, 900) || '-',
+        ...(extras.paramNames?.[i] ? { parameter_name: extras.paramNames[i] } : {}),
+      })),
+    });
+  }
   const res = await graph<{ messages?: { id: string }[] }>(`${encodeURIComponent(phoneNumberId)}/messages`, token, {
     method: 'POST',
     body: {
       messaging_product: 'whatsapp',
       to: waRecipient(to),
       type: 'template',
-      template: {
-        name,
-        language: { code: language },
-        components: params.length ? [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text: text.slice(0, 900) || '-' })) }] : [],
-      },
+      template: { name, language: { code: language }, components },
     },
   });
   const id = res.messages?.[0]?.id;
@@ -298,4 +313,88 @@ export async function profileName(userId: string, token: string, channel: string
   } catch {
     return null;
   }
+}
+
+// ─── Campañas ──────────────────────────────────────────────────────────────
+
+export interface MetaTemplate {
+  id: string;
+  name: string;
+  language: string;
+  category: string;
+  status: string;
+  rejected_reason?: string;
+  components: unknown[];
+}
+
+/** Plantillas de la cuenta de WhatsApp Business (todas las paginas). */
+export async function waListTemplates(wabaId: string, token: string): Promise<MetaTemplate[]> {
+  const out: MetaTemplate[] = [];
+  let path = `${encodeURIComponent(wabaId)}/message_templates?fields=id,name,language,category,status,rejected_reason,components&limit=100`;
+  for (let page = 0; page < 10 && path; page++) {
+    const res = await graph<{ data?: MetaTemplate[]; paging?: { next?: string; cursors?: { after?: string } } }>(path, token);
+    out.push(...(res.data ?? []));
+    const after = res.paging?.next ? res.paging.cursors?.after : undefined;
+    path = after ? `${encodeURIComponent(wabaId)}/message_templates?fields=id,name,language,category,status,rejected_reason,components&limit=100&after=${encodeURIComponent(after)}` : '';
+  }
+  return out;
+}
+
+export interface PhoneHealth {
+  /** GREEN | YELLOW | RED | UNKNOWN */
+  quality: string;
+  /** Personas distintas por dia que Meta deja escribirle con plantillas (null = sin limite / no se sabe) */
+  dailyLimit: number | null;
+}
+
+const TIER_LIMIT: Record<string, number | null> = { TIER_50: 50, TIER_250: 250, TIER_1K: 1000, TIER_2K: 2000, TIER_10K: 10_000, TIER_100K: 100_000, TIER_UNLIMITED: null };
+
+/** Calificacion del numero y su limite diario de conversaciones iniciadas por la agencia. */
+export async function waPhoneHealth(phoneNumberId: string, token: string): Promise<PhoneHealth> {
+  const res = await graph<{ quality_rating?: string; messaging_limit_tier?: string }>(`${encodeURIComponent(phoneNumberId)}?fields=quality_rating,messaging_limit_tier`, token);
+  const tier = res.messaging_limit_tier ?? '';
+  return { quality: (res.quality_rating ?? 'UNKNOWN').toUpperCase(), dailyLimit: tier in TIER_LIMIT ? TIER_LIMIT[tier] : 250 };
+}
+
+// ─── Crear plantillas ──────────────────────────────────────────────────────
+
+/**
+ * Sube la imagen de ejemplo de una plantilla (API de subida reanudable de Meta) y
+ * devuelve el "handle" que pide la plantilla. Necesita META_APP_ID.
+ */
+export async function waUploadHandle(token: string, bytes: Uint8Array, mime: string, fileName: string): Promise<string> {
+  const appId = metaAppId();
+  if (!appId) throw new MetaError('Falta configurar META_APP_ID en el servidor para subir imágenes de plantillas.');
+  const qs = new URLSearchParams({ file_name: fileName.slice(0, 80), file_length: String(bytes.byteLength), file_type: mime });
+  const start = await fetch(`${GRAPH}/${graphVersion()}/${encodeURIComponent(appId)}/uploads?${qs}`, {
+    method: 'POST',
+    headers: { Authorization: `OAuth ${token}` },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20_000),
+  });
+  const session = (await start.json().catch(() => null)) as { id?: string } | null;
+  if (!start.ok || !session?.id) throw metaMessage(session, start.status);
+  const up = await fetch(`${GRAPH}/${graphVersion()}/${session.id}`, {
+    method: 'POST',
+    headers: { Authorization: `OAuth ${token}`, file_offset: '0' },
+    body: Buffer.from(bytes),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(60_000),
+  });
+  const done = (await up.json().catch(() => null)) as { h?: string } | null;
+  if (!up.ok || !done?.h) throw metaMessage(done, up.status);
+  return done.h;
+}
+
+/** Manda la plantilla a revision de Meta. */
+export async function waCreateTemplate(
+  wabaId: string,
+  token: string,
+  t: { name: string; language: string; category: string; components: Record<string, unknown>[] }
+): Promise<{ id: string; status: string; category: string }> {
+  const res = await graph<{ id: string; status?: string; category?: string }>(`${encodeURIComponent(wabaId)}/message_templates`, token, {
+    method: 'POST',
+    body: { name: t.name, language: t.language, category: t.category, parameter_format: 'NAMED', components: t.components },
+  });
+  return { id: res.id, status: (res.status ?? 'PENDING').toUpperCase(), category: (res.category ?? t.category).toUpperCase() };
 }
