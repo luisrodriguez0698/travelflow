@@ -35,6 +35,8 @@ import { cn } from '@/lib/utils';
 import { EntityLink } from '@/components/entity-link';
 import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
 import { checkRequired } from '@/lib/required-fields';
+import { PaymentSplits } from '@/components/payment-splits';
+import { primaryShare, resolveSplits, splitsError, type ExtraSplitRow } from '@/lib/payment-splits';
 
 // Pestaña "Proveedores" de la venta: cuanto se le debe a cada proveedor por esta
 // venta, sus pagos y el boton Pagar, sin ir a Deudas.
@@ -70,7 +72,10 @@ interface BankAccount {
   bankName: string;
   referenceName: string;
   currentBalance: number;
+  kind?: string;
 }
+
+const accountLabel = (a: BankAccount) => (a.kind === 'CASH' ? `💵 ${a.referenceName}` : `${a.referenceName} - ${a.bankName}`);
 
 const money = (n: number) => `$${n.toLocaleString('es-MX', { maximumFractionDigits: 2 })}`;
 const fmt = (d: string) => format(new Date(d), "d MMM yyyy", { locale: es });
@@ -110,6 +115,7 @@ export function SaleSuppliers({
   const [amount, setAmount] = useState('');
   const [fx, setFx] = useState<FxValue | null>(null);
   const [accountId, setAccountId] = useState('');
+  const [extras, setExtras] = useState<ExtraSplitRow[]>([]);
   const [date, setDate] = useState<Date>(new Date());
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -145,6 +151,7 @@ export function SaleSuppliers({
     setAmount(String(Math.round(s.pending * 100) / 100));
     setFx(null);
     setAccountId('');
+    setExtras([]);
     setDate(new Date());
     setNotes('');
   };
@@ -152,7 +159,9 @@ export function SaleSuppliers({
   const account = accounts.find((a) => a.id === accountId);
   const parsed = parseFloat(amount) || 0;
   const overDebt = !!paying && parsed > paying.pending + 0.01;
-  const overBalance = !!account && parsed > account.currentBalance;
+  // Pago combinado: la cuenta principal solo paga lo que falta
+  const primaryAmount = extras.length ? primaryShare(parsed, extras) : parsed;
+  const overBalance = !!account && primaryAmount > account.currentBalance;
 
   const pay = async () => {
     if (!checkRequired()) return;
@@ -161,6 +170,11 @@ export function SaleSuppliers({
     if (!accountId) return toast.error('Elige la cuenta de donde sale el dinero');
     if (overDebt) return toast.error(`A ${paying.name} solo se le deben ${money(paying.pending)} por esta venta`);
     if (overBalance) return toast.error(`Saldo insuficiente. La cuenta tiene ${money(account!.currentBalance)}`);
+    const splits = extras.length ? resolveSplits(accountId, parsed, extras) : null;
+    if (splits) {
+      const problem = splitsError(splits, Object.fromEntries(accounts.map((a) => [a.id, a.currentBalance])));
+      if (problem) return toast.error(problem);
+    }
     setSaving(true);
     try {
       const at = new Date(date);
@@ -168,11 +182,15 @@ export function SaleSuppliers({
       const res = await fetch(`/api/suppliers/${paying.supplierId}/debts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingId: saleId, bankAccountId: accountId, amount: parsed, fx: fx && fx.amount > 0 && fx.rate > 0 ? fx : null, notes: notes.trim() || null, date: at.toISOString() }),
+        body: JSON.stringify(
+          splits
+            ? { bookingId: saleId, splits, notes: notes.trim() || null, date: at.toISOString() }
+            : { bookingId: saleId, bankAccountId: accountId, amount: parsed, fx: fx && fx.amount > 0 && fx.rate > 0 ? fx : null, notes: notes.trim() || null, date: at.toISOString() }
+        ),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'No se pudo registrar el pago');
-      toast.success(`Pago a ${paying.name} registrado`);
+      toast.success(splits ? `Pago a ${paying.name} registrado desde ${splits.length} cuentas` : `Pago a ${paying.name} registrado`);
       setPaying(null);
       onChanged();
     } catch (e) {
@@ -322,12 +340,24 @@ export function SaleSuppliers({
                 <SelectContent>
                   {accounts.map((a) => (
                     <SelectItem key={a.id} value={a.id}>
-                      {a.referenceName} - {a.bankName} ({money(a.currentBalance)})
+                      {accountLabel(a)} ({money(a.currentBalance)})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {overBalance && <p className="text-xs text-red-600">Saldo insuficiente. La cuenta tiene {money(account!.currentBalance)}.</p>}
+              {overBalance && (
+                <p className="text-xs text-red-600">
+                  Saldo insuficiente. La cuenta tiene {money(account!.currentBalance)}.{!extras.length && !fx && ' Puedes combinarla con otra cuenta.'}
+                </p>
+              )}
+              <PaymentSplits
+                accounts={accounts.map((a) => ({ id: a.id, label: accountLabel(a), balance: a.currentBalance }))}
+                primaryId={accountId}
+                total={parsed}
+                extras={extras}
+                onChange={setExtras}
+                disabled={fx !== null}
+              />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -340,7 +370,7 @@ export function SaleSuppliers({
                 <DatePicker value={date} onChange={(d) => d && setDate(d)} maxDate={new Date()} />
               </div>
             </div>
-            <FxAmount value={fx} onChange={setFx} onPesos={setAmount} />
+            {extras.length === 0 && <FxAmount value={fx} onChange={setFx} onPesos={setAmount} />}
             <div className="space-y-2">
               <Label>Notas (opcional)</Label>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Referencia de la transferencia, etc." rows={2} />

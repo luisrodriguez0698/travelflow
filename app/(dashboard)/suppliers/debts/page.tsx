@@ -74,8 +74,10 @@ import { useCrumbLabel } from '@/components/nav-trail';
 import { openSalePeek } from '@/components/sale-peek';
 import { EntityLink } from '@/components/entity-link';
 import { InfoHint } from '@/components/info-hint';
-import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
+import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
 import { checkRequired } from '@/lib/required-fields';
+import { PaymentSplits } from '@/components/payment-splits';
+import { primaryShare, resolveSplits, splitsError, type ExtraSplitRow } from '@/lib/payment-splits';
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -135,6 +137,7 @@ interface BankAccount {
   bankName: string;
   referenceName: string;
   currentBalance: number;
+  kind?: string;
 }
 
 // ─── Helpers ─────────────────────────────────────────────
@@ -205,6 +208,7 @@ function SupplierDebtsContent() {
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentFx, setPaymentFx] = useState<FxValue | null>(null);
   const [paymentBankAccountId, setPaymentBankAccountId] = useState('');
+  const [paymentExtras, setPaymentExtras] = useState<ExtraSplitRow[]>([]);
   const [paymentNotes, setPaymentNotes] = useState('');
   const [paymentDate, setPaymentDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -258,7 +262,9 @@ function SupplierDebtsContent() {
       const res = await fetch('/api/bank-accounts?all=true');
       if (res.ok) {
         const data = await res.json();
-        setBankAccounts(Array.isArray(data) ? data : data.data || []);
+        const list = Array.isArray(data) ? data : data.data || [];
+        // Sin las cajas de efectivo de otras personas
+        setBankAccounts(list.filter((a: { usable?: boolean }) => a.usable !== false));
       }
     } catch {
       // silent
@@ -318,6 +324,7 @@ function SupplierDebtsContent() {
     setPaymentAmount('');
     setPaymentFx(null);
     setPaymentBankAccountId('');
+    setPaymentExtras([]);
     setPaymentNotes('');
     setPaymentDate(format(new Date(), 'yyyy-MM-dd'));
     setIsPaymentModalOpen(true);
@@ -333,8 +340,16 @@ function SupplierDebtsContent() {
       return;
     }
 
+    const splits = paymentExtras.length ? resolveSplits(paymentBankAccountId, amount, paymentExtras) : null;
+    if (splits) {
+      const problem = splitsError(splits, Object.fromEntries(bankAccounts.map((b) => [b.id, b.currentBalance])));
+      if (problem) {
+        toast.error(problem);
+        return;
+      }
+    }
     const selectedBank = bankAccounts.find((b) => b.id === paymentBankAccountId);
-    if (selectedBank && amount > selectedBank.currentBalance) {
+    if (!splits && selectedBank && amount > selectedBank.currentBalance) {
       toast.error(`Saldo insuficiente. La cuenta tiene ${formatCurrency(selectedBank.currentBalance)}`);
       return;
     }
@@ -350,18 +365,22 @@ function SupplierDebtsContent() {
       const res = await fetch(`/api/suppliers/${selectedSupplier.supplier.id}/debts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          bookingId: paymentBookingId,
-          bankAccountId: paymentBankAccountId,
-          amount,
-          fx: paymentFx && paymentFx.amount > 0 && paymentFx.rate > 0 ? paymentFx : null,
-          notes: paymentNotes || null,
-          date: paymentDate,
-        }),
+        body: JSON.stringify(
+          splits
+            ? { bookingId: paymentBookingId, splits, notes: paymentNotes || null, date: paymentDate }
+            : {
+                bookingId: paymentBookingId,
+                bankAccountId: paymentBankAccountId,
+                amount,
+                fx: paymentFx && paymentFx.amount > 0 && paymentFx.rate > 0 ? paymentFx : null,
+                notes: paymentNotes || null,
+                date: paymentDate,
+              }
+        ),
       });
 
       if (res.ok) {
-        toast.success('Pago registrado exitosamente');
+        toast.success(splits ? `Pago registrado desde ${splits.length} cuentas` : 'Pago registrado exitosamente');
         setIsPaymentModalOpen(false);
         fetchSupplierDetail(selectedSupplier.supplier.id);
         fetchBankAccounts();
@@ -417,7 +436,9 @@ function SupplierDebtsContent() {
     const currentSale = sales.find((s) => s.id === paymentBookingId);
     const selectedBank = bankAccounts.find((b) => b.id === paymentBankAccountId);
     const parsedAmount = parseFloat(paymentAmount) || 0;
-    const exceedsBalance = !!(selectedBank && parsedAmount > 0 && parsedAmount > selectedBank.currentBalance);
+    // Pago combinado: la cuenta principal solo paga lo que falta
+    const primaryAmount = paymentExtras.length ? primaryShare(parsedAmount, paymentExtras) : parsedAmount;
+    const exceedsBalance = !!(selectedBank && parsedAmount > 0 && primaryAmount > selectedBank.currentBalance);
     const exceedsDebt = !!(currentSale && parsedAmount > 0 && parsedAmount > currentSale.remaining + 0.01);
 
     return (
@@ -797,7 +818,7 @@ function SupplierDebtsContent() {
                   <SelectContent>
                     {bankAccounts.map((acc) => (
                       <SelectItem key={acc.id} value={acc.id}>
-                        {acc.bankName} - {acc.referenceName} ({formatCurrency(acc.currentBalance)})
+                        {acc.kind === 'CASH' ? `💵 ${acc.referenceName}` : `${acc.bankName} - ${acc.referenceName}`} ({formatCurrency(acc.currentBalance)})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -807,6 +828,14 @@ function SupplierDebtsContent() {
                     Saldo disponible: <span className="font-medium">{formatCurrency(selectedBank.currentBalance)}</span>
                   </p>
                 )}
+                <PaymentSplits
+                  accounts={bankAccounts.map((b) => ({ id: b.id, label: b.kind === 'CASH' ? `💵 ${b.referenceName}` : `${b.bankName} - ${b.referenceName}`, balance: b.currentBalance }))}
+                  primaryId={paymentBankAccountId}
+                  total={parsedAmount}
+                  extras={paymentExtras}
+                  onChange={setPaymentExtras}
+                  disabled={paymentFx !== null}
+                />
               </div>
               <div className="grid gap-2">
                 <Label>Monto *</Label>
@@ -836,6 +865,7 @@ function SupplierDebtsContent() {
                   <p className="text-xs text-red-600 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" />
                     Saldo insuficiente. La cuenta tiene {formatCurrency(selectedBank!.currentBalance)}
+                    {!paymentExtras.length && !paymentFx && '. Puedes combinarla con otra cuenta.'}
                   </p>
                 )}
                 {exceedsDebt && !exceedsBalance && (
@@ -845,7 +875,7 @@ function SupplierDebtsContent() {
                   </p>
                 )}
               </div>
-              <FxAmount value={paymentFx} onChange={setPaymentFx} onPesos={setPaymentAmount} />
+              {paymentExtras.length === 0 && <FxAmount value={paymentFx} onChange={setPaymentFx} onPesos={setPaymentAmount} />}
               <div className="grid gap-2">
                 <Label>Fecha</Label>
                 <DatePicker

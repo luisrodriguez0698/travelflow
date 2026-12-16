@@ -3,6 +3,15 @@ import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { getSessionUser } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
+import { CASH_KIND, availableCash, canUseAccount } from '@/lib/cash-shared';
+import { parsePaymentSplits, type PaymentSplit } from '@/lib/payment-splits';
+
+/** Otro movimiento gasto el saldo entre la revision y el cobro. */
+class BalanceRaceError extends Error {
+  constructor(public account: string) {
+    super('balance changed');
+  }
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -157,11 +166,22 @@ export async function POST(
       fx = { fxCurrency: currency, fxAmount: Math.round(fxAmount * 100) / 100, fxRate: rate };
       amount = Math.round(fxAmount * rate * 100) / 100;
     }
+    // Pago repartido entre varias cuentas (solo en pesos)
+    let lines: PaymentSplit[] | null = null;
+    if (body.splits != null) {
+      if (fx) return NextResponse.json({ error: 'Un pago en otra moneda sale de una sola cuenta' }, { status: 400 });
+      const parsed = parsePaymentSplits(body.splits);
+      if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      lines = parsed.splits;
+      amount = parsed.total;
+    }
+
     if (typeof amount !== 'number' || !Number.isFinite(amount)) {
       return NextResponse.json({ error: 'Venta, cuenta bancaria y monto (> 0) son requeridos' }, { status: 400 });
     }
+    if (!lines) lines = [{ bankAccountId, amount }];
 
-    if (!bookingId || !bankAccountId || !amount || amount <= 0) {
+    if (!bookingId || lines.some((l) => !l.bankAccountId) || !amount || amount <= 0) {
       return NextResponse.json(
         { error: 'Venta, cuenta bancaria y monto (> 0) son requeridos' },
         { status: 400 }
@@ -212,75 +232,117 @@ export async function POST(
       );
     }
 
-    const bankAccount = await prisma.bankAccount.findFirst({
-      where: { id: bankAccountId, ...access.bankScope, isActive: true },
-    });
+    // Cada cuenta: que exista, que la pueda usar y que le alcance para su parte
+    const who = { userId: access.userId, manager: access.can('bancos', 'edit') };
+    const names: Record<string, string> = {};
+    for (const line of lines) {
+      const bankAccount = await prisma.bankAccount.findFirst({
+        where: { id: line.bankAccountId, ...access.bankScope, isActive: true },
+      });
+      if (!bankAccount) {
+        return NextResponse.json({ error: 'Cuenta bancaria no encontrada' }, { status: 404 });
+      }
+      if (!canUseAccount(bankAccount, who)) {
+        return NextResponse.json({ error: 'Esa caja de efectivo es de otra persona: paga desde la tuya' }, { status: 403 });
+      }
+      names[bankAccount.id] = bankAccount.referenceName;
 
-    if (!bankAccount) {
-      return NextResponse.json({ error: 'Cuenta bancaria no encontrada' }, { status: 404 });
-    }
-
-    if (bankAccount.currentBalance < amount) {
-      return NextResponse.json(
-        { error: 'Saldo insuficiente en la cuenta bancaria' },
-        { status: 400 }
-      );
+      // Caja de efectivo: lo que ya va en camino (entregado al banco) no se puede gastar
+      let usable = bankAccount.currentBalance;
+      if (bankAccount.kind === CASH_KIND) {
+        const pending = await prisma.cashHandover.aggregate({
+          where: { tenantId, fromAccountId: bankAccount.id, status: 'PENDING' },
+          _sum: { amount: true },
+        });
+        usable = availableCash(bankAccount.currentBalance, pending._sum.amount || 0);
+      }
+      if (usable + 0.009 < line.amount) {
+        const left = usable.toLocaleString('es-MX', { minimumFractionDigits: 2 });
+        return NextResponse.json(
+          {
+            error:
+              bankAccount.kind === CASH_KIND
+                ? `En ${bankAccount.referenceName} solo hay $${left} disponibles. Paga esa parte en efectivo y el resto con otra cuenta.`
+                : `Saldo insuficiente en ${bankAccount.referenceName} (tiene $${left})`,
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const sessionUser = await getSessionUser();
     const txDate = date ? new Date(date) : new Date();
     const supplierName = booking.supplier?.name || 'Proveedor';
+    const split = lines.length > 1;
+    const splitNote = split ? `Pago combinado (${lines.length} cuentas, total $${amount.toLocaleString('es-MX', { minimumFractionDigits: 2 })})` : null;
 
-    const supplierPayment = await prisma.$transaction(async (tx) => {
-      const bankTx = await tx.bankTransaction.create({
-        data: {
-          tenantId,
-          bankAccountId,
-          type: 'EXPENSE',
-          amount,
-          description: `Pago a proveedor: ${supplierName}`,
-          reference: [fx ? `${fx.fxCurrency} ${fx.fxAmount} x ${fx.fxRate}` : null, notes || null].filter(Boolean).join(' · ') || null,
-          bookingId,
-          date: txDate,
-        },
-      });
+    // Todo o nada: si una parte falla no se guarda ninguna
+    const payments = await prisma.$transaction(async (tx) => {
+      const created = [];
+      for (const line of lines!) {
+        const bankTx = await tx.bankTransaction.create({
+          data: {
+            tenantId,
+            bankAccountId: line.bankAccountId,
+            type: 'EXPENSE',
+            amount: line.amount,
+            description: `Pago a proveedor: ${supplierName}`,
+            reference: [fx ? `${fx.fxCurrency} ${fx.fxAmount} x ${fx.fxRate}` : null, splitNote, notes || null].filter(Boolean).join(' · ') || null,
+            bookingId,
+            date: txDate,
+            createdBy: sessionUser?.id || null,
+          },
+        });
 
-      const sp = await tx.supplierPayment.create({
-        data: {
-          tenantId,
-          bookingId,
-          supplierId,
-          bankAccountId,
-          bankTransactionId: bankTx.id,
-          amount,
-          notes: notes || null,
-          date: txDate,
-          createdBy: sessionUser?.id || null,
-          ...(fx ?? {}),
-        },
-      });
+        created.push(
+          await tx.supplierPayment.create({
+            data: {
+              tenantId,
+              bookingId,
+              supplierId,
+              bankAccountId: line.bankAccountId,
+              bankTransactionId: bankTx.id,
+              amount: line.amount,
+              notes: [splitNote, notes || null].filter(Boolean).join(' · ') || null,
+              date: txDate,
+              createdBy: sessionUser?.id || null,
+              ...(fx ?? {}),
+            },
+          })
+        );
 
-      await tx.bankAccount.update({
-        where: { id: bankAccountId },
-        data: { currentBalance: { decrement: amount } },
-      });
-
-      return sp;
+        // Se descuenta solo si todavia alcanza: si otro pago gasto el saldo
+        // al mismo tiempo, se cancela todo el pago (ninguna parte queda guardada)
+        const debited = await tx.bankAccount.updateMany({
+          where: { id: line.bankAccountId, currentBalance: { gte: line.amount - 0.009 } },
+          data: { currentBalance: { decrement: line.amount } },
+        });
+        if (!debited.count) throw new BalanceRaceError(names[line.bankAccountId] || 'la cuenta');
+      }
+      return created;
+    }).catch((e) => {
+      if (e instanceof BalanceRaceError) return e;
+      throw e;
     });
-
-    if (sessionUser) {
-      await logAudit({
-        tenantId,
-        userId: sessionUser.id,
-        userName: sessionUser.name,
-        action: 'CREATE',
-        entity: 'supplier_payments',
-        entityId: supplierPayment.id,
-        changes: { supplierId, bookingId, amount, bankAccountId },
-      });
+    if (payments instanceof BalanceRaceError) {
+      return NextResponse.json({ error: `El saldo de ${payments.account} cambió mientras pagabas y ya no alcanza. Revisa y vuelve a intentar.` }, { status: 409 });
     }
 
-    return NextResponse.json(supplierPayment, { status: 201 });
+    if (sessionUser) {
+      for (const p of payments) {
+        await logAudit({
+          tenantId,
+          userId: sessionUser.id,
+          userName: sessionUser.name,
+          action: 'CREATE',
+          entity: 'supplier_payments',
+          entityId: p.id,
+          changes: { supplierId, bookingId, amount: p.amount, bankAccountId: p.bankAccountId, account: names[p.bankAccountId], ...(split ? { total: amount } : {}) },
+        });
+      }
+    }
+
+    return NextResponse.json(split ? { ...payments[0], payments } : payments[0], { status: 201 });
   } catch (error) {
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
