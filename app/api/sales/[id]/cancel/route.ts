@@ -5,6 +5,7 @@ import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { getSessionUser } from '@/lib/get-tenant';
 import { logAudit } from '@/lib/audit';
 import { salePaid, cancellationError, cancellationSummary } from '@/lib/sale-money';
+import { debitAccount, insufficientFundsResponse, spendError } from '@/lib/bank-balance';
 
 export const dynamic = 'force-dynamic';
 
@@ -111,9 +112,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         ? await prisma.bankAccount.findFirst({ where: { id: body.refundAccountId || '', ...access.bankScope, isActive: true, deletedAt: null } })
         : null;
     if (refund > 0 && !refundAccount) return NextResponse.json({ error: 'Elige de qué cuenta sale la devolución' }, { status: 400 });
-    if (refundAccount && refundAccount.currentBalance < refund) {
-      return NextResponse.json({ error: `Saldo insuficiente en ${refundAccount.referenceName}` }, { status: 400 });
-    }
+    const noFunds = refundAccount ? await spendError(refundAccount, refund) : null;
+    if (noFunds) return NextResponse.json({ error: noFunds }, { status: 400 });
     const recoveryAccount =
       supplierRecovered > 0
         ? await prisma.bankAccount.findFirst({ where: { id: body.recoveryAccountId || '', ...access.bankScope, isActive: true, deletedAt: null } })
@@ -148,7 +148,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
             createdBy: user?.id ?? null,
           },
         });
-        await tx.bankAccount.update({ where: { id: refundAccount.id }, data: { currentBalance: { decrement: refund } } });
+        await debitAccount(tx, refundAccount.id, refund, refundAccount.referenceName);
       }
 
       if (recoveryAccount) {
@@ -190,6 +190,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     }
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
+    const fundsError = insufficientFundsResponse(error);
+    if (fundsError) return fundsError;
     console.error('Error cancelling sale:', error);
     return NextResponse.json({ error: 'No se pudo cancelar la venta' }, { status: 500 });
   }

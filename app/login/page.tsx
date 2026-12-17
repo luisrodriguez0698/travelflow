@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Plane, Loader2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { clearPrivateCache } from '@/lib/clear-private-cache';
 import { AuthShell, AuthFields, AuthItem, AuthError } from '@/components/auth/auth-shell';
 
 export default function LoginPage() {
@@ -23,6 +24,8 @@ export default function LoginPage() {
 
   // Llega aqui desde el dashboard cuando su usuario fue desactivado o eliminado
   useEffect(() => {
+    // Todos los cierres de sesion terminan aqui: borra lo que guardo la app
+    void clearPrivateCache();
     const params = new URLSearchParams(window.location.search);
     if (params.get('disabled')) {
       setError('Tu usuario está desactivado. Contacta al administrador de tu agencia.');

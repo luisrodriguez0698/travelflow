@@ -54,12 +54,41 @@ const withPWA = require('@ducanh2912/next-pwa').default({
         handler: 'NetworkOnly',
         method: 'GET',
       },
+      {
+        // Datos de la API: nunca en la cache del navegador. Son privados de la
+        // agencia y en un equipo compartido quedarian al alcance del siguiente.
+        // (Las pantallas guardan en memoria lo que necesitan para ir rapido.)
+        urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/'),
+        handler: 'NetworkOnly',
+        method: 'GET',
+      },
     ],
   },
 });
 
+// Encabezados de seguridad para todas las respuestas
+const SECURITY_HEADERS = [
+  // Nadie puede mostrar NIIX dentro de un iframe en otra pagina (clickjacking:
+  // engañar al usuario para que haga clics sin saberlo)
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://checkout.stripe.com" },
+  // El navegador no "adivina" el tipo de archivo (un archivo disfrazado no se ejecuta)
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  // A otros sitios solo se les dice el dominio, nunca la ruta (que puede llevar ids)
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  // Camara (escaner de pases) y microfono (notas de voz) solo para NIIX
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(), browsing-topics=()' },
+  // Siempre HTTPS (solo en produccion; sin includeSubDomains para no afectar
+  // otros subdominios de los dominios propios de las agencias)
+  ...(process.env.NODE_ENV === 'production' ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }] : []),
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+  },
   distDir: process.env.NEXT_DIST_DIR || '.next',
   output: process.env.NEXT_OUTPUT_MODE,
   experimental: {

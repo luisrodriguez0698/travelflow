@@ -7,6 +7,7 @@ import { INITIAL_PAYMENT_REFS } from '@/lib/initial-payment';
 import { notifyActivity, formatMoney } from '@/lib/activity';
 import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
+import { debitAccount, insufficientFundsResponse, spendError } from '@/lib/bank-balance';
 import { voidCollection } from '@/lib/sale-collections';
 
 export const dynamic = 'force-dynamic';
@@ -150,15 +151,12 @@ export async function POST(
     }
 
     if (type === 'EXPENSE') {
-      if (account.currentBalance < amount) {
-        return NextResponse.json(
-          { error: 'Saldo insuficiente en la cuenta' },
-          { status: 400 }
-        );
-      }
+      // En una caja de efectivo no se gasta lo que va en camino al banco
+      const noFunds = await spendError(account, amount);
+      if (noFunds) return NextResponse.json({ error: noFunds }, { status: 400 });
 
-      const [transaction] = await prisma.$transaction([
-        prisma.bankTransaction.create({
+      const transaction = await prisma.$transaction(async (tx) => {
+        const created = await tx.bankTransaction.create({
           data: {
             tenantId,
             bankAccountId: id,
@@ -171,12 +169,11 @@ export async function POST(
             createdBy: access.userId,
             date: body.date ? new Date(body.date) : new Date(),
           },
-        }),
-        prisma.bankAccount.update({
-          where: { id },
-          data: { currentBalance: { decrement: amount } },
-        }),
-      ]);
+        });
+        // Solo si todavia alcanza (otro pago pudo gastar el saldo al mismo tiempo)
+        await debitAccount(tx, id, amount, account.referenceName);
+        return created;
+      });
 
       const su = await getSessionUser();
       if (su) await logAudit({ tenantId, userId: su.id, userName: su.name, action: 'CREATE', entity: 'bank_transactions', entityId: transaction.id, changes: { type: 'EXPENSE', amount, description, category } });
@@ -235,12 +232,9 @@ export async function POST(
         );
       }
 
-      if (account.currentBalance < amount) {
-        return NextResponse.json(
-          { error: 'Saldo insuficiente en la cuenta origen' },
-          { status: 400 }
-        );
-      }
+      // En una caja de efectivo no se gasta lo que va en camino al banco
+      const noFunds = await spendError(account, amount);
+      if (noFunds) return NextResponse.json({ error: noFunds }, { status: 400 });
 
       const destAccount = await prisma.bankAccount.findFirst({
         where: { id: destinationAccountId, ...access.bankScope },
@@ -252,9 +246,9 @@ export async function POST(
 
       const txDate = body.date ? new Date(body.date) : new Date();
 
-      const [outTransaction] = await prisma.$transaction([
+      const outTransaction = await prisma.$transaction(async (tx) => {
         // Outgoing transaction (source account)
-        prisma.bankTransaction.create({
+        const out = await tx.bankTransaction.create({
           data: {
             tenantId,
             bankAccountId: id,
@@ -264,10 +258,11 @@ export async function POST(
             reference: reference || null,
             destinationAccountId,
             date: txDate,
+            createdBy: access.userId,
           },
-        }),
+        });
         // Incoming transaction (destination account)
-        prisma.bankTransaction.create({
+        await tx.bankTransaction.create({
           data: {
             tenantId,
             bankAccountId: destinationAccountId,
@@ -276,19 +271,18 @@ export async function POST(
             description: `Transferencia desde ${account.referenceName}`,
             reference: reference || null,
             date: txDate,
+            createdBy: access.userId,
           },
-        }),
-        // Decrease source balance
-        prisma.bankAccount.update({
-          where: { id },
-          data: { currentBalance: { decrement: amount } },
-        }),
+        });
+        // Decrease source balance (solo si todavia alcanza)
+        await debitAccount(tx, id, amount, account.referenceName);
         // Increase destination balance
-        prisma.bankAccount.update({
+        await tx.bankAccount.update({
           where: { id: destinationAccountId },
           data: { currentBalance: { increment: amount } },
-        }),
-      ]);
+        });
+        return out;
+      });
 
       const su = await getSessionUser();
       if (su) await logAudit({ tenantId, userId: su.id, userName: su.name, action: 'CREATE', entity: 'bank_transactions', entityId: outTransaction.id, changes: { type: 'TRANSFER', amount, description, destinationAccountId } });
@@ -300,6 +294,8 @@ export async function POST(
   } catch (error) {
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
+    const fundsError = insufficientFundsResponse(error);
+    if (fundsError) return fundsError;
     console.error('Error creating transaction:', error);
     return NextResponse.json({ error: 'Error creating transaction' }, { status: 500 });
   }

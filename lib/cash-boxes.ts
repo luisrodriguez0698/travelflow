@@ -7,10 +7,16 @@ import { encrypt } from './encryption';
 import { notifyUsers, usersWithPermission, formatMoney } from './activity';
 import { publishToTenant } from './realtime';
 import { logAudit } from './audit';
+import { InsufficientFundsError, debitAccount } from './bank-balance';
 import { getFileUrl, putFile, hasPrivateBucket, PRIVATE_CHAT_DIR } from './s3';
-import { dayKeyMx, hourMx } from './automations-shared';
+import { dayKeyMx, hourMx, shiftDay } from './automations-shared';
 import {
   CASH_KIND,
+  movementKind,
+  mxDayStart,
+  reportRangeError,
+  summarizeCashPeriod,
+  type CashReport,
   availableCash,
   cashBoxName,
   cashHeldSince,
@@ -397,10 +403,14 @@ export async function decideHandover(access: Access, id: string, decision: 'conf
         paymentMethod: 'CASH',
       },
     });
-    await tx.bankAccount.update({ where: { id: h.fromAccountId }, data: { currentBalance: { decrement: h.amount } } });
+    // Solo si todavia alcanza (algo pudo gastar el efectivo al mismo tiempo)
+    await debitAccount(tx, h.fromAccountId, h.amount, from.referenceName);
     await tx.bankAccount.update({ where: { id: h.toAccountId }, data: { currentBalance: { increment: h.amount } } });
     await tx.cashHandover.update({ where: { id }, data: { transactionId: out.id } });
     return { h, transactionId: out.id as string | null };
+  }).catch((e) => {
+    if (e instanceof InsufficientFundsError) throw new CashError(`${e.message}: rechaza la entrega o corrige el monto`, 409);
+    throw e;
   });
 
   const { h } = result;
@@ -433,6 +443,82 @@ export async function cancelHandover(access: Access, id: string) {
   if (!r.count) throw new CashError('Esta entrega ya no se puede cancelar', 409);
   changed(access.tenantId);
   return { id, status: 'CANCELLED' as HandoverStatus };
+}
+
+/** Corte de caja de una caja en un periodo (dias de Mexico, ambos incluidos). */
+export async function cashReport(access: Access, boxId: string, from: string, to: string): Promise<CashReport> {
+  const rangeError = reportRangeError(from, to);
+  if (rangeError) throw new CashError(rangeError);
+  const box = await prisma.bankAccount.findFirst({
+    where: { id: boxId, tenantId: access.tenantId, kind: CASH_KIND },
+    select: { id: true, referenceName: true, ownerUserId: true, currentBalance: true },
+  });
+  if (!box) throw new CashError('Caja no encontrada', 404);
+  // Sin permiso de administrar: solo el corte de su propia caja
+  if (!isCashManager(access) && box.ownerUserId !== access.userId) throw new CashError('Solo puedes ver el corte de tu caja', 403);
+
+  const start = mxDayStart(from);
+  const end = mxDayStart(shiftDay(to, 1));
+  const [movements, tenant, pendingRows] = await Promise.all([
+    prisma.bankTransaction.findMany({
+      where: { bankAccountId: box.id, status: 'ACTIVE', date: { gte: start } },
+      orderBy: { date: 'asc' },
+      take: 5000,
+      select: {
+        id: true,
+        type: true,
+        amount: true,
+        date: true,
+        description: true,
+        reference: true,
+        paymentMethod: true,
+        createdBy: true,
+        bookingId: true,
+        booking: { select: { client: { select: { fullName: true } } } },
+        supplierPayment: { select: { id: true } },
+      },
+    }),
+    prisma.tenant.findUnique({ where: { id: access.tenantId }, select: { name: true, phone: true, email: true } }),
+    prisma.cashHandover.findMany({
+      where: { tenantId: access.tenantId, fromAccountId: box.id, status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      select: { amount: true, toAccountId: true, createdAt: true },
+    }),
+  ]);
+
+  const summary = summarizeCashPeriod(movements, box.currentBalance, end);
+  const [names, dests] = await Promise.all([
+    userNames([box.ownerUserId, ...summary.rows.map((r) => r.createdBy)]),
+    prisma.bankAccount.findMany({ where: { tenantId: access.tenantId, id: { in: pendingRows.map((p) => p.toAccountId) } }, select: { id: true, referenceName: true } }),
+  ]);
+  const destName = Object.fromEntries(dests.map((d) => [d.id, d.referenceName]));
+
+  return {
+    box: { id: box.id, name: box.referenceName, ownerName: box.ownerUserId ? names[box.ownerUserId] || null : null },
+    agency: { name: tenant?.name || 'Agencia', phone: tenant?.phone || null, email: tenant?.email || null },
+    from,
+    to,
+    generatedAt: new Date().toISOString(),
+    opening: summary.opening,
+    totalIn: summary.totalIn,
+    totalOut: summary.totalOut,
+    closing: summary.closing,
+    pending: pendingRows.map((p) => ({ amount: p.amount, toName: destName[p.toAccountId] || 'Cuenta', createdAt: p.createdAt.toISOString() })),
+    rows: summary.rows.map((r) => ({
+      id: r.id,
+      date: r.date.toISOString(),
+      kind: movementKind({ type: r.type, bookingId: r.bookingId, supplierPayment: !!r.supplierPayment }),
+      description: r.description,
+      reference: r.reference,
+      client: r.booking?.client?.fullName ?? null,
+      folio: r.bookingId ? r.bookingId.slice(-8).toUpperCase() : null,
+      method: r.paymentMethod,
+      by: r.createdBy ? names[r.createdBy] || null : null,
+      amountIn: r.amountIn,
+      amountOut: r.amountOut,
+      balance: r.balance,
+    })),
+  };
 }
 
 export async function setCashAlertDays(access: Access, days: number) {

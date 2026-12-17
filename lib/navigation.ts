@@ -102,6 +102,7 @@ export const menuGroups: MenuGroup[] = [
           { title: 'Campañas', href: '/campanas', icon: Send, module: 'campanas' },
           { title: 'Plantillas', href: '/campanas/plantillas', icon: FileText, module: 'campanas' },
           { title: 'Automáticas', href: '/campanas/automaticas', icon: Zap, module: 'campanas' },
+          { title: 'Resultados', href: '/campanas/resultados', icon: TrendingUp, module: 'campanas' },
         ],
       },
       {

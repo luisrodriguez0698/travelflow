@@ -155,3 +155,96 @@ export interface CashOverview {
 
 /** Apartados que registran cobros: con cualquiera de ellos se puede tener caja de efectivo. */
 export const CASH_MODULES = ['bancos', 'ventas', 'cotizaciones', 'proveedores', 'rifas'];
+
+// ─── Corte de caja (reporte por periodo) ───────────────────────────────────
+
+export const MAX_REPORT_DAYS = 366;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Inicio de un dia de Mexico (UTC-6) en UTC. */
+export function mxDayStart(day: string) {
+  return new Date(`${day}T06:00:00.000Z`);
+}
+
+/** Valida el periodo (YYYY-MM-DD, de <= a, maximo un año). */
+export function reportRangeError(from: unknown, to: unknown): string | null {
+  if (typeof from !== 'string' || typeof to !== 'string' || !DAY_RE.test(from) || !DAY_RE.test(to)) return 'Elige las fechas del corte';
+  if (from > to) return 'La fecha inicial debe ser antes de la final';
+  const days = (mxDayStart(to).getTime() - mxDayStart(from).getTime()) / 86_400_000;
+  if (days > MAX_REPORT_DAYS) return 'El corte puede ser de máximo un año';
+  return null;
+}
+
+export type CashMovementKind = 'COBRO' | 'INGRESO' | 'ENTREGA' | 'PAGO_PROVEEDOR' | 'EGRESO';
+
+export const CASH_MOVEMENT_LABEL: Record<CashMovementKind, string> = {
+  COBRO: 'Cobro',
+  INGRESO: 'Ingreso',
+  ENTREGA: 'Entrega / traspaso',
+  PAGO_PROVEEDOR: 'Pago a proveedor',
+  EGRESO: 'Egreso',
+};
+
+export function movementKind(m: { type: string; bookingId?: string | null; supplierPayment?: boolean }): CashMovementKind {
+  if (m.type === 'INCOME') return m.bookingId ? 'COBRO' : 'INGRESO';
+  if (m.type === 'TRANSFER') return 'ENTREGA';
+  return m.supplierPayment ? 'PAGO_PROVEEDOR' : 'EGRESO';
+}
+
+/**
+ * Saldo inicial, movimientos del periodo con saldo acumulado y totales.
+ * movements: todos los movimientos activos desde el inicio del periodo hasta hoy.
+ */
+export function summarizeCashPeriod<T extends { type: string; amount: number; date: Date | string }>(
+  movements: T[],
+  currentBalance: number,
+  periodEnd: Date
+) {
+  const sign = (m: { type: string }) => (m.type === 'INCOME' ? 1 : -1);
+  const sorted = [...movements].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  // Lo que hay hoy menos todo lo que se movio desde el inicio = lo que habia al empezar
+  const opening = round2(currentBalance - sorted.reduce((s, m) => s + sign(m) * m.amount, 0));
+  let running = opening;
+  let totalIn = 0;
+  let totalOut = 0;
+  const rows: (T & { amountIn: number; amountOut: number; balance: number })[] = [];
+  for (const m of sorted) {
+    if (new Date(m.date).getTime() >= periodEnd.getTime()) break;
+    const isIn = sign(m) > 0;
+    running = round2(running + sign(m) * m.amount);
+    if (isIn) totalIn += m.amount;
+    else totalOut += m.amount;
+    rows.push({ ...m, amountIn: isIn ? m.amount : 0, amountOut: isIn ? 0 : m.amount, balance: running });
+  }
+  return { opening, rows, totalIn: round2(totalIn), totalOut: round2(totalOut), closing: running };
+}
+
+export interface CashReportRow {
+  id: string;
+  date: string;
+  kind: CashMovementKind;
+  description: string;
+  reference: string | null;
+  client: string | null;
+  folio: string | null;
+  method: string | null;
+  by: string | null;
+  amountIn: number;
+  amountOut: number;
+  balance: number;
+}
+
+export interface CashReport {
+  box: { id: string; name: string; ownerName: string | null };
+  agency: { name: string; phone: string | null; email: string | null };
+  from: string;
+  to: string;
+  generatedAt: string;
+  opening: number;
+  totalIn: number;
+  totalOut: number;
+  closing: number;
+  /** Entregas sin confirmar al momento del reporte */
+  pending: { amount: number; toName: string; createdAt: string }[];
+  rows: CashReportRow[];
+}

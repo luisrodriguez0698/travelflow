@@ -9,7 +9,19 @@ import { setChatBubbleState, useInboxComposerOpen } from '@/lib/inbox-dock';
 import { MessageCircle, Minus, Pin, X } from 'lucide-react';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
-import { ChatApp, OPEN_CHAT_EVENT, openChat, type ChatSelection } from './chat-app';
+import dynamic from 'next/dynamic';
+import { OPEN_CHAT_EVENT, openChat, type ChatSelection } from './chat-open';
+
+// El chat completo se descarga hasta que se usa (y se precarga en segundo plano, asi abre al instante)
+const loadChatApp = () => import('./chat-app');
+const ChatApp = dynamic(() => loadChatApp().then((m) => m.ChatApp), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full min-h-[200px] items-center justify-center">
+      <span className="h-6 w-6 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-primary" />
+    </div>
+  ),
+});
 import { MobileChatShell, useIsMobile } from './mobile-chat-shell';
 import { playChatSound } from '@/lib/chat-sound';
 import { chatPreviewText, type ChatMessageDTO } from '@/lib/chat-shared';
@@ -43,6 +55,17 @@ export function ChatWidget() {
     }
   }, []);
   const mobile = useIsMobile();
+
+  // Precarga el chat cuando el navegador esta libre (no frena la primera carga de la pagina)
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(() => void loadChatApp(), { timeout: 8000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(() => void loadChatApp(), 4000);
+    return () => clearTimeout(t);
+  }, []);
   // La burbuja de la Bandeja se acomoda segun esta (baja a la esquina si esta se minimiza)
   useEffect(() => {
     setChatBubbleState({ bubble: !onChatPage && !((docked || inboxOpen) && !open), open: !onChatPage && open });

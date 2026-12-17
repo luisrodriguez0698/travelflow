@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIp } from '@/lib/client-ip';
+import { rateLimit, rateLimitPeek } from '@/lib/rate-limit';
 import { prismaBase } from '@/lib/prisma';
 import { attemptsBlocked, clearAttempts, registerFailedAttempt } from '@/lib/client-portal';
 import { phoneKey } from '@/lib/special-events';
@@ -6,11 +8,20 @@ import { parsePhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
+const EVENT_FAIL_LIMIT = 100; // numeros no encontrados por hora, por evento
+
 /** El invitado escribe su telefono y recibe su pase (token de su link personal). */
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
   const { id } = await params;
-  const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'local';
+  const ip = clientIp(request.headers);
   const key = `event:${id}:${ip}`;
+
+  // Tope de FALLOS por evento sin importar la IP: evita recorrer telefonos
+  // para sacar la lista de invitados. Los aciertos no cuentan.
+  const eventKey = `event-lookup-fail:${id}`;
+  if (!rateLimitPeek(eventKey, EVENT_FAIL_LIMIT).allowed) {
+    return NextResponse.json({ error: 'Hay muchas búsquedas en este momento. Intenta en unos minutos o usa el link que te mandaron.' }, { status: 429 });
+  }
 
   const blockedMinutes = attemptsBlocked(key);
   if (blockedMinutes) {
@@ -27,6 +38,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       : null;
 
   if (!guest) {
+    rateLimit(eventKey, EVENT_FAIL_LIMIT, 60 * 60 * 1000);
     const left = registerFailedAttempt(key);
     return NextResponse.json(
       {

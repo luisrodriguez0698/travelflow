@@ -25,7 +25,7 @@ import { UserAvatar } from './user-avatar';
 import { PlanBadge } from './billing/plan-badge';
 import { useCan } from '@/hooks/use-can';
 import { usePlan } from '@/hooks/use-plan';
-import { openChat } from './chat/chat-app';
+import { openChat } from './chat/chat-open';
 import { chatSoundEnabled, setChatSoundEnabled } from '@/lib/chat-sound';
 import { cn } from '@/lib/utils';
 import { APP_VERSION_LABEL } from '@/lib/app-version';

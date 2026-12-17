@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, Banknote, Check, Clock, FileImage, Landmark, Loader2, Paperclip, Send, Settings2, Users, Wallet, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Banknote, Check, Clock, FileImage, FileSpreadsheet, FileText, Landmark, Loader2, Paperclip, Send, Settings2, Users, Wallet, X } from 'lucide-react';
+import { dayKeyMx, shiftDay } from '@/lib/automations-shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,9 +19,10 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { CreateCashBoxButton } from '@/components/cash-box-button';
+import { PayoutSummary } from '@/components/payout-summary';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { HANDOVER_STATUS, MAX_CASH_ALERT_DAYS, type CashBoxDTO, type CashOverview, type HandoverDTO } from '@/lib/cash-shared';
+import { HANDOVER_STATUS, MAX_CASH_ALERT_DAYS, type CashBoxDTO, type CashOverview, type CashReport, type HandoverDTO } from '@/lib/cash-shared';
 
 const money = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 }).format(n);
 const dateTime = (iso: string) => new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -38,6 +40,7 @@ export function CashBoard() {
   const [error, setError] = useState<string | null>(null);
   const [handoverFrom, setHandoverFrom] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<HandoverDTO | null>(null);
+  const [reportBox, setReportBox] = useState<CashBoxDTO | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -124,7 +127,7 @@ export function CashBoard() {
 
       {/* Mi caja */}
       {myBox ? (
-        <MyBoxCard box={myBox} alertDays={data.alertDays} onHandover={() => setHandoverFrom(myBox.id)} />
+        <MyBoxCard box={myBox} alertDays={data.alertDays} onHandover={() => setHandoverFrom(myBox.id)} onReport={() => setReportBox(myBox)} />
       ) : (
         !data.manager && (
           <div className="rounded-2xl border bg-card p-6 text-center space-y-3">
@@ -141,7 +144,9 @@ export function CashBoard() {
       )}
 
       {/* Efectivo del equipo */}
-      {data.manager && <TeamCard data={data} onHandover={setHandoverFrom} onChanged={load} />}
+      {data.manager && <TeamCard data={data} onHandover={setHandoverFrom} onReport={setReportBox} onChanged={load} />}
+
+      <CashReportDialog box={reportBox} onClose={() => setReportBox(null)} />
 
       {/* Historial */}
       <section className="rounded-2xl border bg-card">
@@ -201,14 +206,19 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: 'am
   );
 }
 
-function MyBoxCard({ box, alertDays, onHandover }: { box: CashBoxDTO; alertDays: number; onHandover: () => void }) {
+function MyBoxCard({ box, alertDays, onHandover, onReport }: { box: CashBoxDTO; alertDays: number; onHandover: () => void; onReport: () => void }) {
   return (
     <section className="rounded-2xl border bg-card p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold">
           <Wallet className="h-5 w-5 text-emerald-600" /> {box.name}
         </h2>
-        {box.balance > 0 && <span className="text-xs text-muted-foreground">Traes efectivo {daysLabel(box.days)}</span>}
+        <div className="flex items-center gap-2">
+          {box.balance > 0 && <span className="hidden text-xs text-muted-foreground sm:inline">Traes efectivo {daysLabel(box.days)}</span>}
+          <Button size="sm" variant="ghost" className="h-8" onClick={onReport}>
+            <FileText className="mr-1.5 h-4 w-4" /> Corte de caja
+          </Button>
+        </div>
       </div>
       <div className="grid grid-cols-3 gap-2">
         <Stat label="En tu caja" value={money(box.balance)} />
@@ -234,7 +244,17 @@ function MyBoxCard({ box, alertDays, onHandover }: { box: CashBoxDTO; alertDays:
   );
 }
 
-function TeamCard({ data, onHandover, onChanged }: { data: CashOverview; onHandover: (id: string) => void; onChanged: () => void }) {
+function TeamCard({
+  data,
+  onHandover,
+  onReport,
+  onChanged,
+}: {
+  data: CashOverview;
+  onHandover: (id: string) => void;
+  onReport: (box: CashBoxDTO) => void;
+  onChanged: () => void;
+}) {
   const [creating, setCreating] = useState(false);
   const [days, setDays] = useState(String(data.alertDays));
   const [savingDays, setSavingDays] = useState(false);
@@ -305,6 +325,9 @@ function TeamCard({ data, onHandover, onChanged }: { data: CashOverview; onHando
                 </span>
               )}
               <span className="text-sm font-semibold tabular-nums">{money(b.balance)}</span>
+              <Button size="sm" variant="ghost" onClick={() => onReport(b)} title="Corte de caja (Excel o PDF)" aria-label="Corte de caja">
+                <FileText className="h-4 w-4" />
+              </Button>
               {b.available > 0 && (
                 <Button size="sm" variant="ghost" onClick={() => onHandover(b.id)} title="Registrar que te entregó el efectivo o que se depositó">
                   <Send className="h-4 w-4" />
@@ -390,6 +413,156 @@ function HandoverRow({
   );
 }
 
+type Preset = 'today' | 'week' | 'month' | 'lastMonth' | 'custom';
+const PRESETS: { key: Preset; label: string }[] = [
+  { key: 'today', label: 'Hoy' },
+  { key: 'week', label: 'Esta semana' },
+  { key: 'month', label: 'Este mes' },
+  { key: 'lastMonth', label: 'Mes pasado' },
+  { key: 'custom', label: 'Otras fechas' },
+];
+
+function presetRange(p: Exclude<Preset, 'custom'>): { from: string; to: string } {
+  const today = dayKeyMx();
+  if (p === 'today') return { from: today, to: today };
+  if (p === 'week') {
+    const dow = new Date(`${today}T12:00:00Z`).getUTCDay(); // 0 = domingo
+    return { from: shiftDay(today, -((dow + 6) % 7)), to: today };
+  }
+  const monthStart = `${today.slice(0, 8)}01`;
+  if (p === 'month') return { from: monthStart, to: today };
+  const lastEnd = shiftDay(monthStart, -1);
+  return { from: `${lastEnd.slice(0, 8)}01`, to: lastEnd };
+}
+
+/** Corte de caja: resumen del periodo y descarga en Excel o PDF. */
+function CashReportDialog({ box, onClose }: { box: CashBoxDTO | null; onClose: () => void }) {
+  const [preset, setPreset] = useState<Preset>('month');
+  const [range, setRange] = useState(() => presetRange('month'));
+  const [report, setReport] = useState<CashReport | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<'csv' | 'pdf' | null>(null);
+
+  useEffect(() => {
+    if (!box) return;
+    setPreset('month');
+    setRange(presetRange('month'));
+  }, [box]);
+
+  useEffect(() => {
+    if (!box) return;
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    const q = new URLSearchParams({ boxId: box.id, from: range.from, to: range.to });
+    fetch(`/api/cash/report?${q}`, { cache: 'no-store' })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (!alive) return;
+        if (!res.ok) {
+          setReport(null);
+          setError(body.error || 'No se pudo generar el corte');
+        } else setReport(body as CashReport);
+      })
+      .catch(() => alive && setError('No se pudo generar el corte'))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [box, range.from, range.to]);
+
+  const download = async (kind: 'csv' | 'pdf') => {
+    if (!report) return;
+    setDownloading(kind);
+    try {
+      const exp = await import('@/lib/cash-report-export');
+      if (kind === 'csv') exp.downloadCashCsv(report);
+      else await exp.downloadCashPdf(report);
+    } catch {
+      toast.error('No se pudo descargar');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  return (
+    <Dialog open={!!box} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Corte de caja</DialogTitle>
+          <DialogDescription>{box ? (box.ownerName ? `${box.name} · ${box.ownerName}` : box.name) : ''}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {PRESETS.map((p) => (
+              <Button
+                key={p.key}
+                type="button"
+                size="sm"
+                variant={preset === p.key ? 'default' : 'outline'}
+                className="h-8"
+                onClick={() => {
+                  setPreset(p.key);
+                  if (p.key !== 'custom') setRange(presetRange(p.key));
+                }}
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
+          {preset === 'custom' && (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label className="text-xs">Desde</Label>
+                <Input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Hasta</Label>
+                <Input type="date" value={range.to} min={range.from} max={dayKeyMx()} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} />
+              </div>
+            </div>
+          )}
+
+          {error ? (
+            <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>
+          ) : !report || loading ? (
+            <div className="grid grid-cols-2 gap-2">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-16 animate-pulse rounded-xl bg-muted/60" />
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <Stat label="Saldo inicial" value={money(report.opening)} />
+                <Stat label="Saldo final" value={money(report.closing)} />
+                <Stat label="Entradas" value={money(report.totalIn)} tone="emerald" />
+                <Stat label="Salidas" value={money(report.totalOut)} tone="amber" />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {report.rows.length} movimiento{report.rows.length === 1 ? '' : 's'} en el periodo
+                {report.pending.length > 0 && ` · ${report.pending.length} entrega${report.pending.length === 1 ? '' : 's'} en camino`}
+              </p>
+            </>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" disabled={!report || loading || !!downloading} onClick={() => download('csv')}>
+              {downloading === 'csv' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-1.5 h-4 w-4" />}
+              Excel
+            </Button>
+            <Button disabled={!report || loading || !!downloading} onClick={() => download('pdf')}>
+              {downloading === 'pdf' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
+              PDF
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function RejectForm({ busy, onSubmit }: { busy: boolean; onSubmit: (note: string) => void }) {
   const [note, setNote] = useState('');
   return (
@@ -410,6 +583,8 @@ function HandoverDialog({ open, fromId, data, onClose, onDone }: { open: boolean
   const [note, setNote] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  // Paso 2: resumen antes de entregar
+  const [confirming, setConfirming] = useState(false);
 
   const box = data.boxes.find((b) => b.id === from);
   const destinations = data.destinations.filter((d) => d.id !== from);
@@ -422,6 +597,7 @@ function HandoverDialog({ open, fromId, data, onClose, onDone }: { open: boolean
     setTo((cur) => (cur && cur !== start && data.destinations.some((d) => d.id === cur) ? cur : data.destinations.find((d) => d.id !== start)?.id ?? ''));
     setNote('');
     setFile(null);
+    setConfirming(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, fromId]);
 
@@ -430,6 +606,10 @@ function HandoverDialog({ open, fromId, data, onClose, onDone }: { open: boolean
     if (!from || !to) return toast.error('Elige de dónde sale y a dónde va el efectivo');
     if (!(n > 0)) return toast.error('Escribe el monto');
     if (box && n > box.available + 0.009) return toast.error(`Solo puedes entregar ${money(box.available)}`);
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
     const form = new FormData();
     form.set('fromAccountId', from);
     form.set('toAccountId', to);
@@ -458,6 +638,25 @@ function HandoverDialog({ open, fromId, data, onClose, onDone }: { open: boolean
           <p className="rounded-lg bg-amber-500/10 p-3 text-sm">
             No hay a dónde entregarlo: pide que den de alta la cuenta del banco o la caja de la oficina en Bancos.
           </p>
+        ) : confirming ? (
+          <div className="space-y-3">
+            <PayoutSummary
+              toKind="account"
+              toLabel={data.manager ? 'Se pasa a' : 'Se entrega a (queda en camino hasta que lo confirmen)'}
+              toName={data.destinations.find((d) => d.id === to)?.name ?? 'Cuenta'}
+              lines={[{ account: box?.ownerName ? `Caja de ${box.ownerName}` : box?.name ?? 'Caja', amount: Number(amount) || 0, balance: box?.available, cash: true }]}
+              extra={[note.trim() ? `Nota: ${note.trim()}` : '', file ? `Ficha adjunta: ${file.name}` : 'Sin foto de la ficha']}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" onClick={() => setConfirming(false)} disabled={saving}>
+                Volver
+              </Button>
+              <Button onClick={submit} disabled={saving}>
+                {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}
+                Confirmar
+              </Button>
+            </div>
+          </div>
         ) : (
           <div className="space-y-3">
             {sources.length > 1 && (
@@ -521,8 +720,8 @@ function HandoverDialog({ open, fromId, data, onClose, onDone }: { open: boolean
               </label>
             </div>
             <Button className="w-full" onClick={submit} disabled={saving}>
-              {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
-              {data.manager ? 'Registrar entrega' : 'Enviar a confirmar'}
+              <Send className="mr-1.5 h-4 w-4" />
+              Continuar
             </Button>
           </div>
         )}

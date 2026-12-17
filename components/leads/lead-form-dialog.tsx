@@ -10,7 +10,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+// En celular se abre como panel desde abajo (no se corta ni esconde el boton)
+import {
+  ResponsiveDialog as Dialog,
+  ResponsiveDialogContent as DialogContent,
+  ResponsiveDialogDescription as DialogDescription,
+  ResponsiveDialogFooter as DialogFooter,
+  ResponsiveDialogHeader as DialogHeader,
+  ResponsiveDialogTitle as DialogTitle,
+} from '@/components/ui/responsive-dialog';
 import { LEAD_SOURCES, type LeadListItem, type LeadSource } from '@/lib/lead-rules';
 import { addDaysKey, dateToKey, dayKey, keyToDate, type LeadAgent } from './shared';
 import { checkRequired } from '@/lib/required-fields';

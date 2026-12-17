@@ -33,11 +33,17 @@ import { PeriodSelect, SortableHead, SortSelect, useListSort } from '@/component
 import { SaleLinkMenu } from '@/components/sale-link-menu';
 import { RowActions } from '@/components/row-actions';
 import { MultiSelectFilter } from '@/components/multi-select-filter';
-import { SaleCollectionsDialog } from '@/components/sale-collections-dialog';
 import { DateRange } from 'react-day-picker';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import { BookingItemsForm, BookingItemData } from '@/components/booking-items-form';
+import type { BookingItemData } from '@/components/booking-items-form';
+import dynamic from 'next/dynamic';
+
+// Solo se usan al editar una venta o ver sus cobros: se descargan cuando se abren
+const BookingItemsForm = dynamic(() => import('@/components/booking-items-form').then((m) => m.BookingItemsForm), {
+  loading: () => <div className="h-40 w-full animate-pulse rounded-xl bg-muted/50" />,
+});
+const SaleCollectionsDialog = dynamic(() => import('@/components/sale-collections-dialog').then((m) => m.SaleCollectionsDialog));
 import { CreatorHistoryButton } from '@/components/record-history';
 import { format, startOfMonth, endOfMonth, subMonths, startOfYear } from 'date-fns';
 import { es } from 'date-fns/locale';

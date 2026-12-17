@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { DEFAULT_ROLES } from '@/lib/permissions';
 import { z } from 'zod';
 import { rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/client-ip';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { getPlatformSettings, stripeActive } from '@/lib/platform-core';
 import { notifyPlatformAdmins } from '@/lib/billing-notify';
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
     const { email, password, agencyName, phone, address, planId, interval = 'MONTHLY', offerToken } = parsed.data;
 
     // Rate limit: 5 registros por IP por hora
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+    const ip = clientIp(request.headers);
     const rl = rateLimit(`signup:${ip}`, 5, 60 * 60 * 1000);
     if (!rl.allowed) {
       return NextResponse.json(

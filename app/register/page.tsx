@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Plane, Loader2, Gift, Clock, Eye, EyeOff } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
+import { clearPrivateCache } from '@/lib/clear-private-cache';
 import { AuthShell, AuthFields, AuthItem, AuthError } from '@/components/auth/auth-shell';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { PlanPicker } from '@/components/auth/plan-picker';
@@ -59,6 +60,11 @@ export default function RegisterPage() {
   const [offer, setOffer] = useState<OfferInfo | null>(null);
   const [offerError, setOfferError] = useState('');
   const [now, setNow] = useState(() => Date.now());
+
+  // Salir de la demo termina aqui: borra lo que guardo la app
+  useEffect(() => {
+    void clearPrivateCache();
+  }, []);
 
   useEffect(() => {
     // Viene de la pagina de precios: /register?plan=<id>&periodo=anual

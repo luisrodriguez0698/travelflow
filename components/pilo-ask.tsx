@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, MessageCircle, Send, Sparkles } from 'lucide-react';
-import { openChat } from '@/components/chat/chat-app';
+import { openChat } from '@/components/chat/chat-open';
 import { cn } from '@/lib/utils';
 
 // "Pregúntale a Pilo" dentro del "¿Qué ves aquí?": dudas de como usar el sistema.

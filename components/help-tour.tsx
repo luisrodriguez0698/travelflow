@@ -23,7 +23,7 @@ import { groupLabelFor, menuGroups } from '@/lib/navigation';
 import { openCommandPalette } from './command-palette';
 import { showPageHelp } from './page-intro';
 import { openHelpFeedback, trackHelp } from '@/lib/help-track';
-import { openChat } from './chat/chat-app';
+import { openChat } from './chat/chat-open';
 import { toast } from '@/lib/toast';
 import { pageHelpFor } from '@/lib/page-help';
 import { Fragment } from 'react';

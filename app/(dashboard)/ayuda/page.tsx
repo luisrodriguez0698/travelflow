@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { PlaneMascot } from '@/components/plane-mascot';
 import { FAQ_GROUPS, type Faq } from '@/lib/help-faq';
 import { allPageHelp } from '@/lib/page-help';
-import { openChat } from '@/components/chat/chat-app';
+import { openChat } from '@/components/chat/chat-open';
 import { cn } from '@/lib/utils';
 
 // Centro de ayuda: preguntas frecuentes y que hace cada pantalla, con buscador.

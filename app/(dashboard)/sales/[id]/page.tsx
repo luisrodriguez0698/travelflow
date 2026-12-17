@@ -62,12 +62,20 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { toast as notify } from '@/lib/toast';
-import { generateReceiptPdf } from '@/lib/generate-receipt-pdf';
+import dynamic from 'next/dynamic';
+
+// Lo pesado que no se ve al abrir la venta se descarga cuando se usa:
+// el PDF del recibo (al tocar el boton), el pasaporte animado, cobros, historial y cancelar
+const generateReceiptPdf: typeof import('@/lib/generate-receipt-pdf').generateReceiptPdf = (...args) =>
+  import('@/lib/generate-receipt-pdf').then((m) => m.generateReceiptPdf(...args));
+const LazyBlock = () => <div className="h-40 w-full animate-pulse rounded-xl bg-muted/50" />;
+const SalePassport = dynamic(() => import('@/components/sale-passport').then((m) => m.SalePassport), { loading: LazyBlock });
+const SaleCollections = dynamic(() => import('@/components/sale-collections').then((m) => m.SaleCollections), { loading: LazyBlock });
+const RecordHistoryPanel = dynamic(() => import('@/components/record-history').then((m) => m.RecordHistoryPanel), { loading: LazyBlock });
+const SaleCancelDialog = dynamic(() => import('@/components/sale-cancel-dialog').then((m) => m.SaleCancelDialog));
 import { coverPlan, planStanding, previewAbono, type CoveredRow, type ReceivedPayment } from '@/lib/payment-allocation';
 import { InitialPaymentBanner, type InitialPaymentInfo } from '@/components/initial-payment-banner';
 import { MoneySummary } from '@/components/money-summary';
-import { SaleCollections } from '@/components/sale-collections';
-import { SalePassport } from '@/components/sale-passport';
 import { SaleProgressBar } from '@/components/sale-progress-bar';
 import { celebratePayment } from '@/components/payment-celebration';
 import { ClientLinkButton } from '@/components/client-link-dialog';
@@ -77,13 +85,11 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { PaymentMethodSelect } from '@/components/payment-method-select';
 import { DEFAULT_PAYMENT_METHOD, paymentMethodLabel } from '@/lib/payment-methods';
 import { frequencyLabel } from '@/lib/payment-plan';
-import { RecordHistoryPanel } from '@/components/record-history';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SaleSuppliers, useSaleSuppliers } from '@/components/sale-suppliers';
 import { whatsappUrl } from '@/lib/message-templates';
 import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
-import { SaleCancelDialog } from '@/components/sale-cancel-dialog';
 import { QuoteAcceptanceCard, type QuoteAcceptanceInfo } from '@/components/quote-acceptance-card';
 import { ItemPriceBlock, ItemPriceCells, ItemPriceHeads } from '@/components/item-price';
 import { PageSkeleton } from '@/components/skeletons';

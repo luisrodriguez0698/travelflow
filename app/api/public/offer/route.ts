@@ -3,12 +3,13 @@ import { findValidOffer } from '@/lib/offers';
 import { publicPlanSelect } from '@/lib/public-plans';
 import { prisma } from '@/lib/prisma';
 import { rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/client-ip';
 
 export const dynamic = 'force-dynamic';
 
 // Datos publicos de un enlace con descuento (para la pantalla de registro)
 export async function GET(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+  const ip = clientIp(request.headers);
   if (!rateLimit(`offer:${ip}`, 30, 60_000).allowed) return NextResponse.json({ error: 'Demasiadas solicitudes' }, { status: 429 });
 
   const result = await findValidOffer(new URL(request.url).searchParams.get('token'));

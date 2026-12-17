@@ -3,6 +3,7 @@ import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { payFixedExpenseSchema, refreshEstimate } from '@/lib/fixed-expenses';
 import { advanceDueDate, dayToDate, EXPENSE_CATEGORIES, type ExpenseCategory } from '@/lib/fixed-expense-rules';
+import { debitAccount, insufficientFundsResponse, spendError } from '@/lib/bank-balance';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,12 +26,11 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (bankAccountId) {
       bank = await prisma.bankAccount.findFirst({
         where: { id: bankAccountId, ...access.bankScope, isActive: true },
-        select: { id: true, currentBalance: true, referenceName: true },
+        select: { id: true, currentBalance: true, referenceName: true, kind: true },
       });
       if (!bank) return NextResponse.json({ error: 'Cuenta bancaria no válida' }, { status: 400 });
-      if (bank.currentBalance < amount) {
-        return NextResponse.json({ error: `Saldo insuficiente en ${bank.referenceName}` }, { status: 400 });
-      }
+      const noFunds = await spendError(bank, amount);
+      if (noFunds) return NextResponse.json({ error: noFunds }, { status: 400 });
     }
 
     const date = paidAt ? dayToDate(paidAt) : new Date();
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
           },
         });
         bankTransactionId = bankTx.id;
-        await tx.bankAccount.update({ where: { id: bank.id }, data: { currentBalance: { decrement: amount } } });
+        await debitAccount(tx, bank.id, amount, bank.referenceName);
       }
       const created = await tx.fixedExpensePayment.create({
         data: {
@@ -80,6 +80,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   } catch (error) {
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
+    const fundsError = insufficientFundsResponse(error);
+    if (fundsError) return fundsError;
     console.error('Error paying fixed expense:', error);
     return NextResponse.json({ error: 'No se pudo registrar el pago' }, { status: 500 });
   }

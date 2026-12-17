@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prismaBase } from '@/lib/prisma';
 import { rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/client-ip';
 import { acceptQuote } from '@/lib/quote-tracking';
 
 export const dynamic = 'force-dynamic';
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 /** Publico: el cliente presiono "Quiero apartar" en su cotizacion (/c/<token>). */
 export async function POST(request: NextRequest, { params }: { params: { token: string } }) {
   try {
-    const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'local';
+    const ip = clientIp(request.headers);
     const rl = rateLimit(`quote-accept:${ip}`, 10, 10 * 60 * 1000);
     if (!rl.allowed) return NextResponse.json({ error: 'Demasiados intentos, intenta más tarde' }, { status: 429 });
 

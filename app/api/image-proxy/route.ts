@@ -1,20 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { SAFE_IMAGE_TYPES, allowedFileHosts } from '@/lib/file-hosts';
 
 export const dynamic = 'force-dynamic';
 
-// Only proxy known image hosts to avoid turning this into an open SSRF relay
-function getAllowedHosts(): string[] {
-  const hosts = ['gsxw2i31kz.ufs.sh'];
-  for (const envVar of [process.env.R2_PUBLIC_URL, process.env.AWS_ENDPOINT_URL]) {
-    if (!envVar) continue;
-    try {
-      hosts.push(new URL(envVar).host);
-    } catch {
-      // ignore malformed env value
-    }
-  }
-  return hosts;
-}
+const MAX_BYTES = 15 * 1024 * 1024;
 
 export async function GET(request: NextRequest) {
   const src = request.nextUrl.searchParams.get('url');
@@ -29,19 +18,34 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid url' }, { status: 400 });
   }
 
-  if (!getAllowedHosts().includes(target.host)) {
+  // Solo servidores conocidos: evita usarlo de puente hacia otros (SSRF)
+  if (target.protocol !== 'https:' || !allowedFileHosts().includes(target.host)) {
     return NextResponse.json({ error: 'Host not allowed' }, { status: 403 });
   }
 
-  const res = await fetch(target.toString());
-  if (!res.ok || !res.body) {
+  // redirect: 'error' → una redireccion no puede llevarlo a otro servidor
+  const res = await fetch(target.toString(), { redirect: 'error' }).catch(() => null);
+  if (!res || !res.ok || !res.body) {
     return NextResponse.json({ error: 'Failed to fetch image' }, { status: 502 });
+  }
+
+  // Solo imagenes normales: un SVG o HTML servido desde nuestro dominio
+  // podria ejecutar codigo con la sesion de quien lo abre (XSS)
+  const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!SAFE_IMAGE_TYPES.has(type)) {
+    return NextResponse.json({ error: 'Unsupported file type' }, { status: 415 });
+  }
+  const length = Number(res.headers.get('content-length') || 0);
+  if (length > MAX_BYTES) {
+    return NextResponse.json({ error: 'File too large' }, { status: 413 });
   }
 
   return new NextResponse(res.body, {
     headers: {
-      'Content-Type': res.headers.get('content-type') || 'application/octet-stream',
-      'Cache-Control': 'public, max-age=86400',
+      'Content-Type': type,
+      'Cache-Control': 'private, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
     },
   });
 }

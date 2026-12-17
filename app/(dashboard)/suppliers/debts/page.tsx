@@ -77,6 +77,7 @@ import { InfoHint } from '@/components/info-hint';
 import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
 import { checkRequired } from '@/lib/required-fields';
 import { PaymentSplits } from '@/components/payment-splits';
+import { PayoutSummary } from '@/components/payout-summary';
 import { primaryShare, resolveSplits, splitsError, type ExtraSplitRow } from '@/lib/payment-splits';
 
 // ─── Types ───────────────────────────────────────────────
@@ -209,6 +210,8 @@ function SupplierDebtsContent() {
   const [paymentFx, setPaymentFx] = useState<FxValue | null>(null);
   const [paymentBankAccountId, setPaymentBankAccountId] = useState('');
   const [paymentExtras, setPaymentExtras] = useState<ExtraSplitRow[]>([]);
+  // Paso 2: resumen antes de sacar el dinero
+  const [paymentConfirming, setPaymentConfirming] = useState(false);
   const [paymentNotes, setPaymentNotes] = useState('');
   const [paymentDate, setPaymentDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -325,6 +328,7 @@ function SupplierDebtsContent() {
     setPaymentFx(null);
     setPaymentBankAccountId('');
     setPaymentExtras([]);
+    setPaymentConfirming(false);
     setPaymentNotes('');
     setPaymentDate(format(new Date(), 'yyyy-MM-dd'));
     setIsPaymentModalOpen(true);
@@ -357,6 +361,11 @@ function SupplierDebtsContent() {
     const sale = selectedSupplier.sales.find((s) => s.id === paymentBookingId);
     if (sale && amount > sale.remaining + 0.01) {
       toast.error(`El monto excede la deuda pendiente (${formatCurrency(sale.remaining)})`);
+      return;
+    }
+
+    if (!paymentConfirming) {
+      setPaymentConfirming(true);
       return;
     }
 
@@ -808,6 +817,28 @@ function SupplierDebtsContent() {
                 )}
               </DialogDescription>
             </DialogHeader>
+            {paymentConfirming && selectedSupplier ? (
+              <div className="py-4">
+                <PayoutSummary
+                  toLabel="Pago a proveedor"
+                  toName={selectedSupplier.supplier.name}
+                  lines={(paymentExtras.length
+                    ? resolveSplits(paymentBankAccountId, parsedAmount, paymentExtras)
+                    : [{ bankAccountId: paymentBankAccountId, amount: parsedAmount }]
+                  ).map((l) => {
+                    const b = bankAccounts.find((x) => x.id === l.bankAccountId);
+                    return { account: b ? (b.kind === 'CASH' ? b.referenceName : `${b.bankName} - ${b.referenceName}`) : 'Cuenta', amount: l.amount, balance: b?.currentBalance, cash: b?.kind === 'CASH' };
+                  })}
+                  extra={[
+                    currentSale ? `Venta ${currentSale.id.slice(-8).toUpperCase()} · ${currentSale.client?.fullName || 'Cliente'}` : '',
+                    paymentDate ? `Fecha: ${format(parseISO(paymentDate), "d 'de' MMMM yyyy", { locale: es })}` : '',
+                    currentSale && parsedAmount < currentSale.remaining - 0.01
+                      ? `Después de este pago se le deberán ${formatCurrency(Math.round((currentSale.remaining - parsedAmount) * 100) / 100)}.`
+                      : 'Con este pago queda liquidada esta venta.',
+                  ]}
+                />
+              </div>
+            ) : (
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
                 <Label>Cuenta Bancaria *</Label>
@@ -892,9 +923,10 @@ function SupplierDebtsContent() {
                 />
               </div>
             </div>
+            )}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsPaymentModalOpen(false)}>
-                Cancelar
+              <Button variant="outline" disabled={isSubmitting} onClick={() => (paymentConfirming ? setPaymentConfirming(false) : setIsPaymentModalOpen(false))}>
+                {paymentConfirming ? 'Volver' : 'Cancelar'}
               </Button>
               <Button
                 onClick={handleRegisterPayment}
@@ -904,7 +936,7 @@ function SupplierDebtsContent() {
                 {isSubmitting ? (
                   <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Registrando...</>
                 ) : (
-                  'Registrar Pago'
+                  paymentConfirming ? 'Confirmar pago' : 'Continuar'
                 )}
               </Button>
             </DialogFooter>

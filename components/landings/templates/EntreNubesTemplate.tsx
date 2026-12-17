@@ -955,7 +955,8 @@ export function EntreNubesTemplate({ tenant }: { tenant: TenantLandingData }) {
       {/* ── JSON-LD para Google ───────────────────────────────────────────── */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        // '<' escapado: un nombre o direccion con </script> no puede inyectar codigo
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
 
       {/* ── Navbar ───────────────────────────────────────────────────────── */}

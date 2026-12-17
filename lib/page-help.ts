@@ -93,6 +93,16 @@ const HELP: Record<string, PageHelp> = {
       'En cada campaña ves las <b>ventas</b> de quienes la recibieron (30 días después). Si se te acaban los contactos del mes, compra un <b>paquete extra</b> desde el recuadro de contactos.',
     ],
   },
+  '/campanas/resultados': {
+    title: 'Resultados de campañas',
+    intro: 'Cuánto vendiste gracias a tus campañas de WhatsApp y qué funciona mejor.',
+    points: [
+      '<b>Ventas</b>: compras del cliente o prospecto hasta 30 días después de recibir el mensaje.',
+      '<b>Retorno</b>: lo vendido entre el costo estimado de los mensajes (lo que cobra Meta). Ejemplo: 25× = por cada $1 vendiste $25.',
+      '<b>Plantillas</b>: compara cuál hace que más gente responda y compre; la mejor se marca con 🏆 (con al menos 50 envíos).',
+      'Filtra por periodo y por campañas manuales o automáticas. Toca una campaña para ver quién respondió y quién compró.',
+    ],
+  },
   '/campanas/automaticas': {
     title: 'Campañas automáticas',
     intro: 'Campañas que salen solas cada día con una plantilla aprobada: cumpleaños, después del viaje y preventas de temporada.',

@@ -12,12 +12,14 @@ interface Entry {
 const store = new Map<string, Entry>();
 
 // Clean up expired entries every minute
-setInterval(() => {
+const cleanup = setInterval(() => {
   const now = Date.now();
   for (const [key, entry] of store.entries()) {
     if (now > entry.resetAt) store.delete(key);
   }
 }, 60_000);
+// No mantiene vivo el proceso (pruebas, scripts)
+cleanup.unref?.();
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -52,4 +54,17 @@ export function rateLimit(
 
   entry.count++;
   return { allowed: true, retryAfterSeconds: 0 };
+}
+
+/**
+ * Revisa el limite SIN contar este intento. Para contar solo los fallos:
+ * consultar con rateLimitPeek y llamar rateLimit cuando el intento falle.
+ */
+export function rateLimitPeek(key: string, limit: number): RateLimitResult {
+  const now = Date.now();
+  const entry = store.get(key);
+  if (!entry || now > entry.resetAt || entry.count < limit) {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+  return { allowed: false, retryAfterSeconds: Math.ceil((entry.resetAt - now) / 1000) };
 }

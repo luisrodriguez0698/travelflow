@@ -5,7 +5,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { motion } from 'framer-motion';
 import { AlertTriangle, ArrowRight, CalendarClock, Check, FileCheck2, FileText, Gift, HardDrive, Lock, MessageCircle, Receipt, Sparkles, Users } from 'lucide-react';
-import { openChat } from '@/components/chat/chat-app';
+import { openChat } from '@/components/chat/chat-open';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { discountText } from '@/lib/offer-math';

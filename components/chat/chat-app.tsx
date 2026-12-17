@@ -52,7 +52,8 @@ import {
 // Chat: Soporte NIIX (todas las agencias) + "Toda la agencia" y directos (plan con chat).
 // compact = dentro de la burbuja (lista o conversacion); si no, pagina completa (lista | conversacion).
 
-export type ChatSelection = { kind: 'SUPPORT' } | { kind: 'TEAM' } | { kind: 'DIRECT'; userId: string };
+import { OPEN_CHAT_EVENT, type ChatSelection } from './chat-open';
+export { OPEN_CHAT_EVENT, openChat, type ChatSelection } from './chat-open';
 
 interface Person {
   id: string;
@@ -68,9 +69,6 @@ interface ListData {
   people: Person[];
 }
 
-export const OPEN_CHAT_EVENT = 'tf:open-chat';
-/** Abre la burbuja del chat (opcional: en una conversacion). */
-export const openChat = (target?: ChatSelection) => window.dispatchEvent(new CustomEvent<ChatSelection | undefined>(OPEN_CHAT_EVENT, { detail: target }));
 
 // ─── Conversaciones en memoria: abrir una ya vista (o precargada) es instantaneo ───
 interface ThreadData {

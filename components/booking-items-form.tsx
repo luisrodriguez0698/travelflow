@@ -183,6 +183,8 @@ function TimePicker({
         type="number"
         min={0}
         max={23}
+        inputMode="numeric"
+        onWheel={(e) => e.currentTarget.blur()}
         value={hh}
         placeholder="HH"
         onChange={(e) => { setHh(e.target.value); commit(e.target.value, mm); }}
@@ -194,6 +196,8 @@ function TimePicker({
         type="number"
         min={0}
         max={59}
+        inputMode="numeric"
+        onWheel={(e) => e.currentTarget.blur()}
         value={mm}
         placeholder="MM"
         onChange={(e) => { setMm(e.target.value); commit(hh, e.target.value); }}

@@ -2,7 +2,12 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { MoneyFlow } from '@/components/banks/money-flow';
+import dynamic from 'next/dynamic';
+// Flujo animado (gsap): se descarga aparte, las cuentas aparecen primero
+const MoneyFlow = dynamic(() => import('@/components/banks/money-flow').then((m) => m.MoneyFlow), {
+  ssr: false,
+  loading: () => <div className="h-64 w-full animate-pulse rounded-xl bg-muted/50" />,
+});
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -72,6 +77,7 @@ import { es } from 'date-fns/locale';
 import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 import { useCan } from '@/hooks/use-can';
+import { PayoutSummary } from '@/components/payout-summary';
 import { Switch } from '@/components/ui/switch';
 import { UsersRound, Banknote, CreditCard as CreditCardIcon, Copy as CopyIcon, ArrowLeftRight as MoveIcon } from 'lucide-react';
 import { toast as sonnerToast } from '@/lib/toast';
@@ -502,6 +508,11 @@ export default function BanksPage() {
 
     if (txModalType === 'TRANSFER' && !txDestAccountId) {
       toast({ title: 'Error', description: 'Selecciona cuenta destino', variant: 'destructive' });
+      return;
+    }
+
+    if (txModalType !== 'INCOME' && amount > selectedAccount.currentBalance + 0.009) {
+      toast({ title: 'Saldo insuficiente', description: `${selectedAccount.referenceName} tiene ${formatCurrency(selectedAccount.currentBalance)}`, variant: 'destructive' });
       return;
     }
 
@@ -954,7 +965,11 @@ export default function BanksPage() {
                   value={txAmount}
                   onChange={(e) => { setTxAmount(e.target.value); setConfirmTx(false); }}
                   placeholder="0.00"
+                  className={txModalType !== 'INCOME' && (parseFloat(txAmount) || 0) > selectedAccount.currentBalance + 0.009 ? 'border-red-500 focus-visible:ring-red-500' : undefined}
                 />
+                {txModalType !== 'INCOME' && (parseFloat(txAmount) || 0) > selectedAccount.currentBalance + 0.009 && (
+                  <p className="text-xs text-red-600">Saldo insuficiente: {selectedAccount.referenceName} tiene {formatCurrency(selectedAccount.currentBalance)}.</p>
+                )}
               </div>
 
               {txModalType === 'EXPENSE' && (
@@ -1023,7 +1038,23 @@ export default function BanksPage() {
                 </div>
               )}
 
-              {confirmTx && (
+              {confirmTx && txModalType !== 'INCOME' && (
+                <PayoutSummary
+                  toKind={txModalType === 'TRANSFER' ? 'account' : 'supplier'}
+                  toLabel={txModalType === 'TRANSFER' ? 'Pasa a la cuenta' : `Egreso · ${EXPENSE_CATEGORIES[txCategory].label}`}
+                  toName={
+                    txModalType === 'TRANSFER'
+                      ? (() => {
+                          const d = accounts.find((a) => a.id === txDestAccountId);
+                          return d ? `${d.referenceName} · ${d.bankName}` : 'Cuenta destino';
+                        })()
+                      : txDescription
+                  }
+                  lines={[{ account: `${selectedAccount.referenceName} · ${selectedAccount.bankName}`, amount: parseFloat(txAmount) || 0, balance: selectedAccount.currentBalance, cash: selectedAccount.kind === 'CASH' }]}
+                  extra={[txReference ? `Referencia: ${txReference}` : '']}
+                />
+              )}
+              {confirmTx && txModalType === 'INCOME' && (
                 <div className="bg-yellow-50 dark:bg-yellow-950/30 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
                   <p className="text-sm text-yellow-700 dark:text-yellow-300 font-medium">
                     ¿Confirmar {txModalType === 'INCOME' ? 'ingreso' : txModalType === 'EXPENSE' ? 'egreso' : 'transferencia'} de {formatCurrency(parseFloat(txAmount) || 0)}?
@@ -1033,12 +1064,12 @@ export default function BanksPage() {
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={() => setTxModalType(null)} disabled={saving}>
-                Cancelar
+              <Button variant="outline" onClick={() => (confirmTx ? setConfirmTx(false) : setTxModalType(null))} disabled={saving}>
+                {confirmTx ? 'Volver' : 'Cancelar'}
               </Button>
               <Button onClick={handleCreateTransaction} disabled={saving}>
                 {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                {confirmTx ? 'Confirmar' : 'Registrar'}
+                {confirmTx ? 'Confirmar' : 'Continuar'}
               </Button>
             </DialogFooter>
           </DialogContent>

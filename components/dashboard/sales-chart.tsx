@@ -1,91 +1,22 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  LabelList,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-  type TooltipProps,
-} from 'recharts';
+import dynamic from 'next/dynamic';
 import { BarChart3, Table2 } from 'lucide-react';
 import { InfoHint } from '@/components/info-hint';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { RANGES, SERIES, compactMoney, margin, money, type MonthlySalesPoint } from './sales-chart-shared';
 
-export interface MonthlySalesPoint {
-  /** "2026-10" */
-  month: string;
-  /** "oct" (eje) */
-  label: string;
-  /** "octubre 2026" (tooltip / tabla) */
-  fullLabel: string;
-  sales: number;
-  profit: number;
-  count: number;
-  /** Vendido en el mismo mes del año anterior */
-  lastYear?: number;
-}
+export type { MonthlySalesPoint };
 
-// Colores: slots 1 y 2 de la paleta categorica, validados en claro y oscuro (globals.css)
-const SERIES = [
-  { key: 'sales', name: 'Vendido', color: 'var(--chart-series-1)' },
-  { key: 'profit', name: 'Ganancia', color: 'var(--chart-series-2)' },
-] as const;
+// La libreria de graficas (la mas pesada de Inicio) se descarga aparte: la tarjeta,
+// los totales y la tabla aparecen al instante
+const SalesChartPlot = dynamic(() => import('./sales-chart-plot').then((m) => m.SalesChartPlot), {
+  ssr: false,
+  loading: () => <div className="h-full w-full animate-pulse rounded-lg bg-muted/50" />,
+});
 
-const RANGES = [6, 12] as const;
-
-const money = (n: number) =>
-  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(n);
-
-const compactMoney = (n: number) =>
-  '$' + new Intl.NumberFormat('es-MX', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
-
-const margin = (p: MonthlySalesPoint) => (p.sales > 0 ? (p.profit / p.sales) * 100 : 0);
-
-function ChartTooltip({ active, payload }: TooltipProps<number, string>) {
-  if (!active || !payload?.length) return null;
-  const point = payload[0].payload as MonthlySalesPoint;
-  return (
-    <div className="rounded-lg border bg-popover px-3 py-2.5 text-popover-foreground shadow-lg text-xs min-w-[180px]">
-      <p className="font-semibold text-sm mb-1.5 capitalize">{point.fullLabel}</p>
-      {SERIES.map((s) => (
-        <div key={s.key} className="flex items-center justify-between gap-4 py-0.5">
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} />
-            {s.name}
-          </span>
-          <span className="font-semibold tabular-nums">{money(point[s.key])}</span>
-        </div>
-      ))}
-      {point.lastYear !== undefined && (
-        <div className="flex items-center justify-between gap-4 py-0.5">
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="w-2.5 border-t-2 border-dashed border-muted-foreground" />
-            Año pasado
-          </span>
-          <span className="font-semibold tabular-nums">
-            {money(point.lastYear)}
-            {point.lastYear > 0 && (
-              <span className={cn('ml-1.5 text-[10px]', point.sales >= point.lastYear ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400')}>
-                {point.sales >= point.lastYear ? '▲' : '▼'} {Math.abs(Math.round(((point.sales - point.lastYear) / point.lastYear) * 100))}%
-              </span>
-            )}
-          </span>
-        </div>
-      )}
-      <div className="mt-1.5 pt-1.5 border-t flex justify-between text-muted-foreground">
-        <span>{point.count} venta{point.count !== 1 ? 's' : ''}</span>
-        <span>Margen {margin(point).toFixed(1)}%</span>
-      </div>
-    </div>
-  );
-}
 
 export function SalesChart({ data }: { data: MonthlySalesPoint[] }) {
   const [range, setRange] = useState<(typeof RANGES)[number]>(6);
@@ -100,24 +31,6 @@ export function SalesChart({ data }: { data: MonthlySalesPoint[] }) {
     { sales: 0, profit: 0, count: 0 }
   );
   const hasData = points.some((p) => p.sales !== 0 || p.profit !== 0);
-  const lastIndex = points.length - 1;
-
-  // Etiqueta directa solo en el mes actual (no un numero en cada barra)
-  const renderCurrentLabel = (props: any) => {
-    const { x, y, width, value, index } = props;
-    if (index !== lastIndex || !value) return null;
-    return (
-      <text
-        x={x + width / 2}
-        y={value >= 0 ? y - 6 : y + 14}
-        textAnchor="middle"
-        className="fill-muted-foreground"
-        fontSize={11}
-      >
-        {compactMoney(value)}
-      </text>
-    );
-  };
 
   return (
     <Card className="p-5">
@@ -230,47 +143,7 @@ export function SalesChart({ data }: { data: MonthlySalesPoint[] }) {
           role="img"
           aria-label={`Ventas de los últimos ${range} meses: ${money(totals.sales)} vendidos, ${money(totals.profit)} de ganancia.`}
         >
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={points} barGap={2} barCategoryGap="28%" margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.7} />
-              <XAxis
-                dataKey="label"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
-                tickMargin={8}
-              />
-              <YAxis
-                tickFormatter={compactMoney}
-                tickLine={false}
-                axisLine={false}
-                width={56}
-                tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
-              />
-              <Tooltip
-                content={<ChartTooltip />}
-                cursor={{ fill: 'hsl(var(--muted))', opacity: 0.6, radius: 6 } as any}
-              />
-              {SERIES.map((s) => (
-                <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={28}>
-                  <LabelList dataKey={s.key} content={renderCurrentLabel} />
-                </Bar>
-              ))}
-              {lastYearOn && (
-                <Line
-                  type="monotone"
-                  dataKey="lastYear"
-                  name="Año pasado"
-                  stroke="hsl(var(--muted-foreground))"
-                  strokeWidth={2}
-                  strokeDasharray="5 4"
-                  dot={{ r: 2.5, fill: 'hsl(var(--muted-foreground))', strokeWidth: 0 }}
-                  activeDot={{ r: 4 }}
-                  animationDuration={1200}
-                />
-              )}
-            </ComposedChart>
-          </ResponsiveContainer>
+          <SalesChartPlot points={points} lastYearOn={lastYearOn} />
         </div>
       )}
     </Card>

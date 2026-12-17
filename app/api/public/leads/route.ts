@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/client-ip';
 import { usersWithPermission, notifyUsers } from '@/lib/activity';
 import { dayToDate, leadFolio, logLeadActivity, isOpenStage } from '@/lib/leads';
 import { formatPhone, parsePhone } from '@/lib/phone';
@@ -60,7 +61,7 @@ const fmtDay = (d: string) => {
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'local';
+    const ip = clientIp(request.headers);
     const rl = rateLimit(`public-lead:${ip}`, 5, 10 * 60 * 1000);
     if (!rl.allowed) return NextResponse.json({ error: 'Demasiados intentos, intenta más tarde' }, { status: 429 });
 

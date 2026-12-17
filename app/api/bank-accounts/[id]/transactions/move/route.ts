@@ -3,6 +3,7 @@ import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { getSessionUser } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
+import { debitAccount, insufficientFundsResponse, spendError } from '@/lib/bank-balance';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,24 +42,24 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (tx.type !== 'INCOME' && tx.type !== 'EXPENSE') {
       return NextResponse.json({ error: 'Las transferencias no se mueven: cancélala y vuelve a hacerla' }, { status: 400 });
     }
-    if (tx.type === 'EXPENSE' && target.currentBalance < tx.amount) {
-      return NextResponse.json({ error: `Saldo insuficiente en ${target.referenceName} para este egreso` }, { status: 400 });
-    }
+    const noFunds = tx.type === 'EXPENSE' ? await spendError(target, tx.amount) : null;
+    if (noFunds) return NextResponse.json({ error: noFunds }, { status: 400 });
 
     const income = tx.type === 'INCOME';
-    await prisma.$transaction([
-      prisma.bankTransaction.update({ where: { id: tx.id }, data: { bankAccountId: target.id } }),
-      prisma.bankAccount.update({
-        where: { id: source.id },
-        data: { currentBalance: income ? { decrement: tx.amount } : { increment: tx.amount } },
-      }),
-      prisma.bankAccount.update({
-        where: { id: target.id },
-        data: { currentBalance: income ? { increment: tx.amount } : { decrement: tx.amount } },
-      }),
+    await prisma.$transaction(async (db) => {
+      await db.bankTransaction.update({ where: { id: tx.id }, data: { bankAccountId: target.id } });
+      if (income) {
+        // Un ingreso mal ubicado: se quita de donde estaba (correccion: se permite aunque ya se haya gastado)
+        await db.bankAccount.update({ where: { id: source.id }, data: { currentBalance: { decrement: tx.amount } } });
+        await db.bankAccount.update({ where: { id: target.id }, data: { currentBalance: { increment: tx.amount } } });
+      } else {
+        await db.bankAccount.update({ where: { id: source.id }, data: { currentBalance: { increment: tx.amount } } });
+        // El egreso pasa a la otra cuenta solo si le alcanza
+        await debitAccount(db, target.id, tx.amount, target.referenceName);
+      }
       // Si era un pago a proveedor, su registro tambien queda en la cuenta correcta
-      prisma.supplierPayment.updateMany({ where: { bankTransactionId: tx.id }, data: { bankAccountId: target.id } }),
-    ]);
+      await db.supplierPayment.updateMany({ where: { bankTransactionId: tx.id }, data: { bankAccountId: target.id } });
+    });
 
     const user = await getSessionUser();
     if (user) {
@@ -79,6 +80,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   } catch (error) {
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
+    const fundsError = insufficientFundsResponse(error);
+    if (fundsError) return fundsError;
     console.error('Error moving transaction:', error);
     return NextResponse.json({ error: 'No se pudo mover el movimiento' }, { status: 500 });
   }

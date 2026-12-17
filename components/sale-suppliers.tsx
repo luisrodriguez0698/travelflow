@@ -36,6 +36,7 @@ import { EntityLink } from '@/components/entity-link';
 import { FxAmount, fxText, type FxValue } from '@/components/fx-amount';
 import { checkRequired } from '@/lib/required-fields';
 import { PaymentSplits } from '@/components/payment-splits';
+import { PayoutSummary } from '@/components/payout-summary';
 import { primaryShare, resolveSplits, splitsError, type ExtraSplitRow } from '@/lib/payment-splits';
 
 // Pestaña "Proveedores" de la venta: cuanto se le debe a cada proveedor por esta
@@ -116,6 +117,8 @@ export function SaleSuppliers({
   const [fx, setFx] = useState<FxValue | null>(null);
   const [accountId, setAccountId] = useState('');
   const [extras, setExtras] = useState<ExtraSplitRow[]>([]);
+  // Paso 2: resumen antes de sacar el dinero
+  const [confirming, setConfirming] = useState(false);
   const [date, setDate] = useState<Date>(new Date());
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -152,6 +155,7 @@ export function SaleSuppliers({
     setFx(null);
     setAccountId('');
     setExtras([]);
+    setConfirming(false);
     setDate(new Date());
     setNotes('');
   };
@@ -174,6 +178,10 @@ export function SaleSuppliers({
     if (splits) {
       const problem = splitsError(splits, Object.fromEntries(accounts.map((a) => [a.id, a.currentBalance])));
       if (problem) return toast.error(problem);
+    }
+    if (!confirming) {
+      setConfirming(true);
+      return;
     }
     setSaving(true);
     try {
@@ -330,6 +338,23 @@ export function SaleSuppliers({
             <DialogTitle>Pagar a {paying?.name}</DialogTitle>
             <DialogDescription>Por esta venta se le deben {paying ? money(paying.pending) : ''}.</DialogDescription>
           </DialogHeader>
+          {confirming && paying ? (
+            <div className="py-2">
+              <PayoutSummary
+                toLabel="Pago a proveedor"
+                toName={paying.name}
+                lines={(extras.length ? resolveSplits(accountId, parsed, extras) : [{ bankAccountId: accountId, amount: parsed }]).map((l) => {
+                  const a = accounts.find((x) => x.id === l.bankAccountId);
+                  return { account: a ? accountLabel(a).replace('💵 ', '') : 'Cuenta', amount: l.amount, balance: a?.currentBalance, cash: a?.kind === 'CASH' };
+                })}
+                extra={[
+                  `Fecha: ${format(date, "d 'de' MMMM yyyy", { locale: es })}`,
+                  fx ? `Pagado en ${fxText({ fxCurrency: fx.currency, fxAmount: fx.amount, fxRate: fx.rate })}` : '',
+                  parsed < paying.pending - 0.01 ? `Después de este pago se le deberán ${money(Math.round((paying.pending - parsed) * 100) / 100)}.` : 'Con este pago queda liquidado.',
+                ]}
+              />
+            </div>
+          ) : (
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <Label>Cuenta de donde sale *</Label>
@@ -376,13 +401,14 @@ export function SaleSuppliers({
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Referencia de la transferencia, etc." rows={2} />
             </div>
           </div>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPaying(null)} disabled={saving}>
-              Cancelar
+            <Button variant="outline" onClick={() => (confirming ? setConfirming(false) : setPaying(null))} disabled={saving}>
+              {confirming ? 'Volver' : 'Cancelar'}
             </Button>
             <Button variant="gradient" onClick={pay} disabled={saving || !accountId || parsed <= 0 || overDebt || overBalance}>
               {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Registrar pago
+              {confirming ? 'Confirmar pago' : 'Continuar'}
             </Button>
           </DialogFooter>
         </DialogContent>

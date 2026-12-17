@@ -45,7 +45,9 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
-import { generateQuotationPdf } from '@/lib/generate-quotation-pdf';
+// El PDF (jsPDF) se descarga hasta que se usa
+const generateQuotationPdf: typeof import('@/lib/generate-quotation-pdf').generateQuotationPdf = (...args) =>
+  import('@/lib/generate-quotation-pdf').then((m) => m.generateQuotationPdf(...args));
 import { useCan } from '@/hooks/use-can';
 import { ItemPriceBlock, ItemPriceCells, ItemPriceHeads } from '@/components/item-price';
 import { PageSkeleton } from '@/components/skeletons';

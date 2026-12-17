@@ -45,6 +45,7 @@ const PUBLIC_PATHS = [
   '/api/ical/', // calendario personal (link secreto de cada persona)
   '/api/billing/webhook', // Stripe avisa de pagos (lo protege su firma)
   '/api/meta/webhook', // WhatsApp, Messenger e Instagram (lo protege la firma de Meta)
+  '/api/cron/', // cron externo opcional (lo protege la clave x-cron-secret)
   '/terminos', // textos legales de NIIX
   '/privacidad',
   '/demo', // entra a la agencia de demostracion (solo lectura)
@@ -52,6 +53,17 @@ const PUBLIC_PATHS = [
 
 /** Lo unico que se puede abrir con la cuenta de la agencia bloqueada (pausada, sin pago). */
 const BLOCKED_ALLOWED = ['/cuenta', '/api/billing/', '/admin', '/api/admin/', '/session-refresh', '/api/version', '/profile', '/api/profile', '/api/account/export'];
+
+/**
+ * Archivo estatico (imagen, css, js...) que no pide sesion. Nunca una ruta de
+ * la API: /api/lo-que-sea.png se saltaria el inicio de sesion. La excepcion es
+ * /api/files (logos y fotos de las paginas web); esa ruta revisa por su cuenta
+ * los archivos privados.
+ */
+function isStaticAsset(pathname: string, pattern: RegExp): boolean {
+  if (pathname.startsWith('/api/') && !pathname.startsWith('/api/files/')) return false;
+  return pattern.test(pathname);
+}
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname.startsWith(p));
@@ -86,7 +98,7 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
   // Para dominios de tenant: favicon.ico pasa al route handler (sirve el logo).
   // El resto de estáticos se dejan pasar sin rewrite.
   if (!isAppDomain(hostname)) {
-    if (pathname.startsWith('/_next/') || /\.(?:png|jpg|jpeg|svg|webp|css|js|woff2?)$/.test(pathname)) {
+    if (pathname.startsWith('/_next/') || isStaticAsset(pathname, /\.(?:png|jpg|jpeg|svg|webp|css|js|woff2?)$/)) {
       return NextResponse.next();
     }
     // favicon.ico y todas las rutas → rewrite a /landings/[hostname]/...
@@ -99,7 +111,7 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
   if (
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/favicon') ||
-    /\.(?:ico|png|jpg|jpeg|svg|webp|css|js|woff2?)$/.test(pathname)
+    isStaticAsset(pathname, /\.(?:ico|png|jpg|jpeg|svg|webp|css|js|woff2?)$/)
   ) {
     return NextResponse.next();
   }

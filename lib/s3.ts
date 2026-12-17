@@ -29,15 +29,22 @@ export function getPublicFileUrl(cloudPath: string): string {
 export async function generatePresignedUploadUrl(
   _fileName: string,
   contentType: string,
-  cloudPath: string
+  cloudPath: string,
+  contentLength?: number
 ): Promise<{ uploadUrl: string; cloud_storage_path: string; publicUrl: string }> {
   const command = new PutObjectCommand({
     Bucket: bucketFor(cloudPath),
     Key: cloudPath,
     ContentType: contentType,
+    // Tamaño firmado: el bucket rechaza un archivo distinto (mas grande) al
+    // declarado, asi nadie se salta el limite de su plan
+    ...(contentLength ? { ContentLength: contentLength } : {}),
   });
 
-  const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 3600 });
+  const uploadUrl = await getSignedUrl(s3Client, command, {
+    expiresIn: 3600,
+    ...(contentLength ? { signableHeaders: new Set(['content-length']) } : {}),
+  });
   return {
     uploadUrl,
     cloud_storage_path: cloudPath,

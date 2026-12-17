@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { computeCommissions, dayToDate, payoutSchema, PREVIOUS_PAYOUT_NOTE } from '@/lib/commissions';
+import { debitAccount, insufficientFundsResponse, spendError } from '@/lib/bank-balance';
 
 export const dynamic = 'force-dynamic';
 
@@ -96,14 +97,15 @@ export async function POST(request: NextRequest) {
     const total = round2(commissionAmount + salaryAmount + bonusAmount - deductionAmount);
     if (total <= 0) return NextResponse.json({ error: 'El total a pagar debe ser mayor a $0' }, { status: 400 });
 
-    let bank: { id: string; currentBalance: number; referenceName: string } | null = null;
+    let bank: { id: string; currentBalance: number; referenceName: string; kind: string } | null = null;
     if (bankAccountId) {
       bank = await prisma.bankAccount.findFirst({
         where: { id: bankAccountId, ...access.bankScope, isActive: true },
-        select: { id: true, currentBalance: true, referenceName: true },
+        select: { id: true, currentBalance: true, referenceName: true, kind: true },
       });
       if (!bank) return NextResponse.json({ error: 'Cuenta bancaria no válida' }, { status: 400 });
-      if (bank.currentBalance < total) return NextResponse.json({ error: `Saldo insuficiente en ${bank.referenceName}` }, { status: 400 });
+      const noFunds = await spendError(bank, total);
+      if (noFunds) return NextResponse.json({ error: noFunds }, { status: 400 });
     }
 
     const date = paidAt ? dayToDate(paidAt) : new Date();
@@ -130,7 +132,7 @@ export async function POST(request: NextRequest) {
           },
         });
         bankTransactionId = bankTx.id;
-        await tx.bankAccount.update({ where: { id: bank.id }, data: { currentBalance: { decrement: total } } });
+        await debitAccount(tx, bank.id, total, bank.referenceName);
       }
       return tx.commissionPayout.create({
         data: {
@@ -154,6 +156,8 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
+    const fundsError = insufficientFundsResponse(error);
+    if (fundsError) return fundsError;
     console.error('Error creating payout:', error);
     return NextResponse.json({ error: 'No se pudo registrar el pago' }, { status: 500 });
   }

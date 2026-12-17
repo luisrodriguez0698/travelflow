@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIp } from '@/lib/client-ip';
+import { rateLimit } from '@/lib/rate-limit';
 import {
   attemptsBlocked,
   clearAttempts,
@@ -14,8 +16,18 @@ export const dynamic = 'force-dynamic';
 /** Desbloquea el portal con los 4 ultimos digitos del telefono del cliente. */
 export async function POST(request: NextRequest, { params }: { params: { token: string } }) {
   const { token } = await params;
-  const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'local';
+  const ip = clientIp(request.headers);
   const key = `${token}:${ip}`;
+
+  // Tope por portal, sin importar desde cuantas IPs se intente: el PIN tiene
+  // 10,000 combinaciones y cambiando de IP se podria probar sin parar.
+  // 15 por hora y 40 por dia: el cliente real nunca llega ahi.
+  const hourly = rateLimit(`portal-pin-h:${token}`, 15, 60 * 60 * 1000);
+  const daily = rateLimit(`portal-pin-d:${token}`, 40, 24 * 60 * 60 * 1000);
+  if (!hourly.allowed || !daily.allowed) {
+    const minutes = Math.ceil(Math.max(hourly.retryAfterSeconds, daily.retryAfterSeconds) / 60);
+    return NextResponse.json({ error: `Demasiados intentos. Intenta de nuevo en ${minutes} min o pide ayuda a tu agencia.` }, { status: 429 });
+  }
 
   const blockedMinutes = attemptsBlocked(key);
   if (blockedMinutes) {
