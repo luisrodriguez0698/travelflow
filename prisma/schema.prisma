@@ -2208,3 +2208,27 @@ model CashHandover {
   @@index([fromAccountId, status])
   @@map("cash_handovers")
 }
+
+// Eventos de seguridad de toda la plataforma (inicios de sesion fallidos,
+// bloqueos, cambios de contraseña/2FA, intentos de abrir datos de otra agencia).
+// Solo los ve el dueño de NIIX en /admin/seguridad. Se guardan 90 dias.
+// Sin relacion con Tenant a proposito: un correo inexistente no tiene agencia
+// y los eventos deben sobrevivir aunque se borre la agencia (investigacion).
+model SecurityEvent {
+  id        String   @id @default(cuid())
+  type      String // ver SECURITY_EVENTS en lib/security-shared.ts
+  severity  String   @default("info") // info | warning | critical
+  tenantId  String?
+  userId    String?
+  email     String?
+  ip        String?
+  userAgent String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([tenantId, createdAt])
+  @@index([type, createdAt])
+  @@index([ip, createdAt])
+  @@map("security_events")
+}

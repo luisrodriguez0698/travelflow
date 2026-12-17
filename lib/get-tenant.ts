@@ -3,10 +3,13 @@ import { authOptions } from './auth-options';
 import { ALL_MODULES, can, resolvePermissionList, type PermissionAction } from './permissions';
 import { prisma } from './prisma';
 import { AccessDeniedError } from './access-denied';
+import { tagSentryRequest } from './sentry-tags';
 
 export async function getTenantId(): Promise<string | null> {
   const session = await getServerSession(authOptions);
-  return (session?.user as any)?.tenantId ?? null;
+  const user = session?.user as { id?: string; tenantId?: string } | undefined;
+  tagSentryRequest(user?.tenantId, user?.id);
+  return user?.tenantId ?? null;
 }
 
 export async function requireTenantId(): Promise<string> {
@@ -28,6 +31,7 @@ export async function getSessionUser(): Promise<{
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
   if (!user?.tenantId) return null;
+  tagSentryRequest(user.tenantId, user.id);
 
   return {
     id: user.id,

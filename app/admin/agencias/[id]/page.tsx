@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Globe, Mail, MapPin, Phone } from 'lucide-react';
-import { prisma } from '@/lib/prisma';
+import { prisma, prismaBase } from '@/lib/prisma';
+import { securityLabel, securitySeverity } from '@/lib/security-shared';
 import { platformAdminOr404 } from '@/lib/platform';
 import { accessState, activeDiscount, basePrice, BLOCK_MESSAGES, BILLING_MODE_LABELS, CORE_MODULES, effectivePrice, formatBytes, formatMoney, MB, PAYMENT_METHOD_LABELS, PLAN_FEATURES, planItemLabel, planModules, seatsPrice, storageLimitMb, storagePrice, userLimit, aiPacksPrice, AI_PACK_SIZE, AI_PLAN_ITEM, type BillingMode } from '@/lib/plans';
 import { ALL_MODULES } from '@/lib/permissions';
@@ -45,7 +46,7 @@ export default async function AdminTenantPage(props: { params: Promise<{ id: str
   });
   if (!tenant) notFound();
 
-  const [settings, plans, sales, quotations, lastActivity, logs, source] = await Promise.all([
+  const [settings, plans, sales, quotations, lastActivity, logs, source, securityCounts] = await Promise.all([
     getPlatformSettings(true),
     prisma.plan.findMany({ orderBy: [{ sortOrder: 'asc' }, { priceMonthly: 'asc' }], select: { id: true, name: true, priceMonthly: true, priceYearly: true, currency: true, isActive: true } }),
     prisma.booking.count({ where: { tenantId: tenant.id, type: 'SALE' } }),
@@ -54,6 +55,12 @@ export default async function AdminTenantPage(props: { params: Promise<{ id: str
     prisma.platformAuditLog.findMany({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' }, take: 20 }),
     // De que enlace con descuento llego (si llego por uno)
     prisma.signupOffer.findFirst({ where: { usedByTenantId: tenant.id }, select: { label: true, discountType: true, discountValue: true, discountMonths: true } }),
+    prismaBase.securityEvent.groupBy({
+      by: ['type'],
+      where: { tenantId: tenant.id, createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } },
+      _count: { _all: true },
+      orderBy: { _count: { type: 'desc' } },
+    }),
   ]);
 
   const sub = tenant.subscription;
@@ -398,6 +405,35 @@ export default async function AdminTenantPage(props: { params: Promise<{ id: str
           </dl>
         </SectionCard>
       )}
+
+      <SectionCard
+        title="Seguridad (30 días)"
+        action={
+          <Link href={`/admin/seguridad?range=30d&tenant=${tenant.id}`} className="text-xs text-primary hover:underline">
+            Ver eventos
+          </Link>
+        }
+      >
+        {securityCounts.length === 0 ? (
+          <p className="py-2 text-center text-sm text-muted-foreground">Sin eventos de seguridad.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2 text-sm">
+            {securityCounts.map((c) => (
+              <Link
+                key={c.type}
+                href={`/admin/seguridad?range=30d&tenant=${tenant.id}&type=${c.type}`}
+                className={cn(
+                  'rounded-full border px-2.5 py-1 text-xs hover:border-primary/50',
+                  securitySeverity(c.type) === 'critical' && 'border-red-300 text-red-700 dark:border-red-500/40 dark:text-red-300',
+                  securitySeverity(c.type) === 'warning' && 'border-amber-300 text-amber-800 dark:border-amber-500/40 dark:text-amber-300'
+                )}
+              >
+                {securityLabel(c.type)} · <b className="tabular-nums">{c._count._all}</b>
+              </Link>
+            ))}
+          </div>
+        )}
+      </SectionCard>
 
       <SectionCard title="Cambios hechos desde la plataforma">
         {logs.length === 0 ? (

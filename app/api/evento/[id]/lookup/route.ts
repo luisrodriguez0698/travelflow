@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { clientIp } from '@/lib/client-ip';
 import { rateLimit, rateLimitPeek } from '@/lib/rate-limit';
+import { logSecurityEvent } from '@/lib/security-events';
 import { prismaBase } from '@/lib/prisma';
 import { attemptsBlocked, clearAttempts, registerFailedAttempt } from '@/lib/client-portal';
 import { phoneKey } from '@/lib/special-events';
@@ -20,11 +21,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // para sacar la lista de invitados. Los aciertos no cuentan.
   const eventKey = `event-lookup-fail:${id}`;
   if (!rateLimitPeek(eventKey, EVENT_FAIL_LIMIT).allowed) {
+    void logSecurityEvent({ type: 'EVENT_LOOKUP_BLOCKED', headers: request.headers, details: { event: id, scope: 'evento' }, onceKey: eventKey });
     return NextResponse.json({ error: 'Hay muchas búsquedas en este momento. Intenta en unos minutos o usa el link que te mandaron.' }, { status: 429 });
   }
 
   const blockedMinutes = attemptsBlocked(key);
   if (blockedMinutes) {
+    void logSecurityEvent({ type: 'EVENT_LOOKUP_BLOCKED', headers: request.headers, details: { event: id, scope: 'ip' }, onceKey: key });
     return NextResponse.json({ error: `Demasiados intentos. Intenta de nuevo en ${blockedMinutes} min.` }, { status: 429 });
   }
 

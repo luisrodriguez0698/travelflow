@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { NextResponse } from 'next/server';
+import { headers } from 'next/headers';
 import type { Prisma } from '@prisma/client';
 import { authOptions } from './auth-options';
 import { prisma } from './prisma';
 import { isPlatformAdminEmail } from './platform-core';
+import { logSecurityEvent } from './security-events';
 
 export * from './platform-core';
 
@@ -40,9 +42,32 @@ export async function getPlatformAdmin(): Promise<PlatformAdmin | null> {
   return { email: user.email.toLowerCase(), name: user.name || user.email, has2fa: Boolean(db?.totpEnabledAt), platformOnly: Boolean(db?.tenant.isPlatform) };
 }
 
+/**
+ * Alguien CON sesion de agencia intento abrir el panel de NIIX: no pasa por
+ * accidente (la direccion no aparece en ningun menu), se registra.
+ */
+export async function logAdminDenied(): Promise<void> {
+  try {
+    const session = await getServerSession(authOptions);
+    const user = session?.user as { id?: string; email?: string | null; tenantId?: string } | undefined;
+    if (!user?.email || isPlatformAdminEmail(user.email)) return;
+    void logSecurityEvent({
+      type: 'ADMIN_ACCESS_DENIED',
+      tenantId: user.tenantId,
+      userId: user.id,
+      email: user.email,
+      headers: await headers(),
+      onceKey: `admin-denied:${user.email.toLowerCase()}`,
+    });
+  } catch {
+    // fuera de una peticion (o sin sesion): nada que registrar
+  }
+}
+
 /** Para las APIs de /admin: dueño de la plataforma CON verificacion en dos pasos. */
 export async function requirePlatformAdmin(): Promise<PlatformAdmin> {
   const admin = await getPlatformAdmin();
+  if (!admin) await logAdminDenied();
   if (!admin || !admin.has2fa) throw new PlatformForbiddenError();
   return admin;
 }
@@ -65,6 +90,9 @@ export async function logPlatform(actorEmail: string, action: string, tenantId: 
 /** Para las paginas de /admin: sin acceso, la pagina "no existe". */
 export async function platformAdminOr404(): Promise<PlatformAdmin> {
   const admin = await getPlatformAdmin();
-  if (!admin) notFound();
+  if (!admin) {
+    await logAdminDenied();
+    notFound();
+  }
   return admin;
 }

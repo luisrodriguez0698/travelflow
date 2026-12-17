@@ -13,6 +13,7 @@ import { runAgendaReminders } from './agenda-events';
 import { runScheduledInbox } from './inbox-scheduled';
 import { runCampaigns } from './campaigns';
 import { runCashAlerts } from './cash-boxes';
+import { purgeSecurityEvents, runSecurityAlerts } from './security-events';
 
 // Programador interno: el servidor de Railway corre todo el tiempo, asi que los
 // recordatorios no dependen de configurar un cron externo. Cada tarea es
@@ -93,6 +94,12 @@ async function tick() {
   } catch (error) {
     console.error('Scheduler: storage usage failed', error);
   }
+  try {
+    // Eventos de seguridad de mas de 90 dias
+    await purgeSecurityEvents();
+  } catch (error) {
+    console.error('Scheduler: security events purge failed', error);
+  }
 }
 
 export function startScheduler() {
@@ -111,6 +118,10 @@ export function startScheduler() {
     runCampaigns().catch((error) => console.error('Scheduler: campaigns failed', error));
   }, 60 * 1000).unref?.();
   // Bandeja omnicanal: eventos de Meta que no se pudieron procesar al llegar
+  // Seguridad: picos de intentos fallidos o accesos indebidos → aviso al dueño de NIIX
+  setInterval(() => {
+    runSecurityAlerts().catch((error) => console.error('Scheduler: security alerts failed', error));
+  }, 5 * 60 * 1000).unref?.();
   setInterval(() => {
     processPendingWebhooks().catch((error) => console.error('Scheduler: inbox webhooks failed', error));
   }, 2 * 60 * 1000).unref?.();

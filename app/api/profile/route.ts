@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logSecurityEvent } from '@/lib/security-events';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { getSessionUser, getTenantOwnerId } from '@/lib/get-tenant';
@@ -163,6 +164,7 @@ export async function PATCH(request: NextRequest) {
           sessionVersion: { increment: 1 },
         },
       });
+      void logSecurityEvent({ type: 'PASSWORD_CHANGED', tenantId: user.tenantId, userId: user.id, email: user.email, headers: request.headers });
     }
 
     return NextResponse.json({ success: true });

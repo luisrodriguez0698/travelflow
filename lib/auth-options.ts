@@ -11,6 +11,7 @@ import { accessState, asBadgeStyle, CORE_MODULES, filterPermissionsByPlan, PLAN_
 import { checkSecondFactor } from './totp';
 import { sendBillingEmail } from './emails/billing-email';
 import { getPlatformSettings, isPlatformAdminEmail } from './platform-core';
+import { logSecurityEvent } from './security-events';
 
 // Plan de la agencia: recorta los modulos del rol y dice si la cuenta esta bloqueada
 // Consulta aparte y tolerante: si la tabla de suscripciones aun no existe (falta
@@ -143,15 +144,20 @@ export const authOptions: NextAuthOptions = {
         if (!credentials?.email || !credentials?.password) {
           return null;
         }
+        const reqHeaders = req?.headers as Record<string, string | undefined> | undefined;
+        const loginEmail = credentials.email.toLowerCase();
 
         // Rate limit: 10 intentos por email cada 15 minutos
         const rl = rateLimit(`login:${credentials.email.toLowerCase()}`, 10, 15 * 60 * 1000);
         if (!rl.allowed) {
+          void logSecurityEvent({ type: 'LOGIN_BLOCKED', email: loginEmail, headers: reqHeaders, onceKey: `login:${loginEmail}` });
           throw new Error(`Demasiados intentos. Intenta de nuevo en ${rl.retryAfterSeconds} segundos.`);
         }
         // Y por IP: evita que alguien pruebe muchos correos distintos desde el mismo lugar
-        const ipRl = rateLimit(`login-ip:${clientIp(req?.headers as Record<string, string | undefined> | undefined)}`, 30, 15 * 60 * 1000);
+        const ip = clientIp(reqHeaders);
+        const ipRl = rateLimit(`login-ip:${ip}`, 30, 15 * 60 * 1000);
         if (!ipRl.allowed) {
+          void logSecurityEvent({ type: 'LOGIN_IP_BLOCKED', email: loginEmail, headers: reqHeaders, onceKey: `login-ip:${ip}` });
           throw new Error(`Demasiados intentos desde esta conexión. Intenta de nuevo en ${Math.ceil(ipRl.retryAfterSeconds / 60)} min.`);
         }
 
@@ -169,6 +175,7 @@ export const authOptions: NextAuthOptions = {
 
         // Usuarios eliminados (borrado logico) se tratan como inexistentes
         if (!user || user.deletedAt) {
+          void logSecurityEvent({ type: 'LOGIN_UNKNOWN_EMAIL', email: loginEmail, headers: reqHeaders });
           return null;
         }
 
@@ -178,10 +185,12 @@ export const authOptions: NextAuthOptions = {
         );
 
         if (!isPasswordValid) {
+          void logSecurityEvent({ type: 'LOGIN_FAILED', tenantId: user.tenantId, userId: user.id, email: user.email, headers: reqHeaders });
           return null;
         }
 
         if (!user.isActive) {
+          void logSecurityEvent({ type: 'LOGIN_DISABLED_USER', tenantId: user.tenantId, userId: user.id, email: user.email, headers: reqHeaders });
           throw new Error('Tu usuario está desactivado. Contacta al administrador de tu agencia.');
         }
 
@@ -190,7 +199,10 @@ export const authOptions: NextAuthOptions = {
           const code = (credentials.code ?? '').trim();
           if (!code) throw new Error('TWO_FACTOR_REQUIRED');
           const check = checkSecondFactor(user, code);
-          if (!check.ok) throw new Error('El código de verificación no es correcto.');
+          if (!check.ok) {
+            void logSecurityEvent({ type: 'TWO_FACTOR_FAILED', tenantId: user.tenantId, userId: user.id, email: user.email, headers: reqHeaders });
+            throw new Error('El código de verificación no es correcto.');
+          }
           if (check.remainingRecovery) {
             await prisma.user.update({ where: { id: user.id }, data: { totpRecoveryCodes: check.remainingRecovery } });
           }
@@ -202,6 +214,7 @@ export const authOptions: NextAuthOptions = {
         const headers = (req?.headers ?? {}) as Record<string, string | undefined>;
         // Alguien entro con una cuenta del panel de la plataforma: aviso por correo
         if (isPlatformAdminEmail(user.email)) {
+          void logSecurityEvent({ type: 'PLATFORM_ADMIN_LOGIN', tenantId: user.tenantId, userId: user.id, email: user.email, headers });
           void sendLoginAlert(user.email, headers['user-agent'], headers['x-forwarded-for']?.split(',')[0]?.trim());
         }
 

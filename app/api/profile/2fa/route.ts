@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logSecurityEvent } from '@/lib/security-events';
 import bcrypt from 'bcryptjs';
 import QRCode from 'qrcode';
 import { z } from 'zod';
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
 
     const user = await prisma.user.findUnique({
       where: { id: session.id },
-      select: { id: true, email: true, password: true, totpSecret: true, totpEnabledAt: true, totpRecoveryCodes: true },
+      select: { id: true, tenantId: true, email: true, password: true, totpSecret: true, totpEnabledAt: true, totpRecoveryCodes: true },
     });
     if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
 
@@ -60,6 +61,7 @@ export async function POST(request: NextRequest) {
       }
       const codes = newRecoveryCodes();
       await prisma.user.update({ where: { id: user.id }, data: { totpEnabledAt: new Date(), totpRecoveryCodes: codes.hashed } });
+      void logSecurityEvent({ type: 'TWO_FACTOR_ENABLED', tenantId: user.tenantId, userId: user.id, email: user.email, headers: request.headers });
       return NextResponse.json({ ok: true, recoveryCodes: codes.plain });
     }
 
@@ -69,10 +71,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'La contraseña no es correcta' }, { status: 400 });
     }
     const check = checkSecondFactor(user, body.code);
-    if (!check.ok) return NextResponse.json({ error: 'El código no es correcto' }, { status: 400 });
+    if (!check.ok) {
+      void logSecurityEvent({ type: 'TWO_FACTOR_FAILED', tenantId: user.tenantId, userId: user.id, email: user.email, headers: request.headers, details: { where: 'perfil' } });
+      return NextResponse.json({ error: 'El código no es correcto' }, { status: 400 });
+    }
 
     if (body.action === 'disable') {
       await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabledAt: null, totpRecoveryCodes: [] } });
+      void logSecurityEvent({ type: 'TWO_FACTOR_DISABLED', tenantId: user.tenantId, userId: user.id, email: user.email, headers: request.headers });
       return NextResponse.json({ ok: true });
     }
     const codes = newRecoveryCodes();

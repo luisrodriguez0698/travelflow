@@ -29,6 +29,7 @@ import { InboxDock } from '@/components/inbox/inbox-dock';
 import { prisma } from '@/lib/prisma';
 import { PageTransition } from '@/components/page-transition';
 import { ActivityBar } from '@/components/activity-bar';
+import { SentryIdentify } from '@/components/sentry-identify';
 
 export default async function DashboardLayout({
   children,
@@ -72,6 +73,7 @@ export default async function DashboardLayout({
   return (
     // Una sola conexion de tiempo real (SSE) para todo el sistema
     <RealtimeProvider>
+    <SentryIdentify />
     <SidebarProvider>
       {/* Fondo de pagina: gris muy claro / el tono mas oscuro del tema (las tarjetas resaltan encima) */}
       <div className="min-h-screen bg-[var(--page-bg)] relative">

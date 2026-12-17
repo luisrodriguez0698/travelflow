@@ -107,4 +107,27 @@ const nextConfig = {
   },
 };
 
-module.exports = withPWA(nextConfig);
+// Sentry: reporte de errores. Sin NEXT_PUBLIC_SENTRY_DSN queda apagado.
+// Con SENTRY_AUTH_TOKEN (+ SENTRY_ORG y SENTRY_PROJECT) sube los mapas del codigo
+// para ver el archivo y la linea exacta; despues los borra (no quedan publicos).
+const { withSentryConfig } = require('@sentry/nextjs/config');
+const hasSentryUpload = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT);
+
+module.exports = withSentryConfig(withPWA(nextConfig), {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: true,
+  telemetry: false,
+  widenClientFileUpload: true,
+  sourcemaps: hasSentryUpload ? { delete: true } : { disable: true },
+  // Solo errores: fuera rendimiento, grabacion de pantalla y mensajes de depuracion (menos peso)
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeTracing: true,
+    excludeReplayCanvas: true,
+    excludeReplayShadowDom: true,
+    excludeReplayIframe: true,
+    excludeReplayWorker: true,
+  },
+});

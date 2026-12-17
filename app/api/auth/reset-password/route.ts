@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logSecurityEvent } from '@/lib/security-events';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -59,6 +60,7 @@ export async function POST(request: NextRequest) {
         sessionVersion: { increment: 1 },
       },
     });
+    void logSecurityEvent({ type: 'PASSWORD_RESET', tenantId: user.tenantId, userId: user.id, email: user.email, headers: request.headers });
 
     return NextResponse.json({ success: true });
   } catch (error) {

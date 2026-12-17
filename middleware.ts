@@ -46,6 +46,7 @@ const PUBLIC_PATHS = [
   '/api/billing/webhook', // Stripe avisa de pagos (lo protege su firma)
   '/api/meta/webhook', // WhatsApp, Messenger e Instagram (lo protege la firma de Meta)
   '/api/cron/', // cron externo opcional (lo protege la clave x-cron-secret)
+  '/monitoring', // errores del navegador hacia Sentry (solo reenvia a nuestro proyecto)
   '/terminos', // textos legales de NIIX
   '/privacidad',
   '/demo', // entra a la agencia de demostracion (solo lectura)

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getFileUrl, deleteFile, PRIVATE_CHAT_DIR } from '@/lib/s3';
 import { requireTenantId } from '@/lib/get-tenant';
 import { isAllowedFileUrl } from '@/lib/file-hosts';
+import { logSecurityEvent } from '@/lib/security-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,8 @@ export async function GET(
     if (cloudStoragePath.includes(`/${PRIVATE_CHAT_DIR}/`)) {
       const tenantId = await requireTenantId().catch(() => null);
       if (!tenantId || !cloudStoragePath.startsWith(`tenants/${tenantId}/`)) {
+        // Con sesion pidiendo el archivo privado de otra agencia: no pasa por accidente
+        if (tenantId) void logSecurityEvent({ type: 'CROSS_TENANT_DENIED', tenantId, headers: request.headers, details: { path: cloudStoragePath.slice(0, 160) } });
         return NextResponse.json({ error: 'File not found' }, { status: 404 });
       }
     }
@@ -65,6 +68,7 @@ export async function DELETE(
 
     // Verificar que el archivo pertenece al tenant autenticado
     if (!cloudStoragePath.startsWith(`tenants/${tenantId}/`) || cloudStoragePath.includes('..')) {
+      void logSecurityEvent({ type: 'CROSS_TENANT_DENIED', tenantId, headers: request.headers, details: { path: cloudStoragePath.slice(0, 160), action: 'borrar' } });
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

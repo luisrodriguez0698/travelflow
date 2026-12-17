@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { getPlatformAdmin } from '@/lib/platform';
+import { getPlatformAdmin, logAdminDenied } from '@/lib/platform';
 import { AdminShell } from '@/components/admin/admin-shell';
 import { TwoFactorGate } from '@/components/admin/two-factor-gate';
 
@@ -13,7 +13,10 @@ export const metadata: Metadata = { title: 'NIIX · Plataforma', robots: { index
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await getPlatformAdmin();
-  if (!admin) notFound();
+  if (!admin) {
+    await logAdminDenied();
+    notFound();
+  }
 
   return (
     <AdminShell email={admin.email} platformOnly={admin.platformOnly}>

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logSecurityEvent } from '@/lib/security-events';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
 import { z } from 'zod';
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
     const user = await prisma.user.findUnique({ where: { email } });
 
     // Always return success to avoid exposing whether an email exists
+    void logSecurityEvent({ type: 'PASSWORD_RESET_REQUESTED', tenantId: user?.tenantId, userId: user?.id, email, headers: request.headers, onceKey: `reset:${email}` });
     if (!user || user.deletedAt || !user.isActive) {
       return NextResponse.json({ success: true });
     }
