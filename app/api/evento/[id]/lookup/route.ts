@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 const EVENT_FAIL_LIMIT = 100; // numeros no encontrados por hora, por evento
 
 /** El invitado escribe su telefono y recibe su pase (token de su link personal). */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const ip = clientIp(request.headers);
   const key = `event:${id}:${ip}`;

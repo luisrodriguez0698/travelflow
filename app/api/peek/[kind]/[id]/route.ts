@@ -11,7 +11,11 @@ export const dynamic = 'force-dynamic';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export async function GET(_request: NextRequest, { params }: { params: { kind: string; id: string } }) {
+export async function GET(
+  _request: NextRequest,
+  props: { params: Promise<{ kind: string; id: string }> }
+) {
+  const params = await props.params;
   try {
     const { kind, id } = params;
 

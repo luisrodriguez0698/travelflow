@@ -18,7 +18,8 @@ const schema = z.object({
  * Datos de Equipo de una persona. Cada quien edita su cumpleaños y su puesto;
  * la fecha de ingreso y el ajuste de vacaciones (cambian el saldo) solo quien aprueba.
  */
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const me = await teamUser();
     if (!me) return NextResponse.json({ error: 'Tu sesión terminó.' }, { status: 401 });

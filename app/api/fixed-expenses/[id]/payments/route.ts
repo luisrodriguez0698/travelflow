@@ -5,7 +5,7 @@ import { refreshEstimate } from '@/lib/fixed-expenses';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 /** Historial de pagos del gasto fijo. */
 export async function GET(_request: NextRequest, { params }: Params) {

@@ -23,10 +23,10 @@ const schema = z
   .refine((v) => !!v.text?.trim() || !!v.file, 'Escribe un mensaje o adjunta un archivo');
 
 // Responder al cliente (texto o archivo) por su mismo canal
-export async function POST(request: NextRequest, ctx: { params: { id: string } }) {
+export async function POST(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     // Reintento del mismo mensaje (se fue la señal): no se manda dos veces al cliente
-    return await withIdempotency(request, 'inbox-message', async () => (await inboxAccess('edit')).tenantId, () => sendOne(request, ctx), {
+    return await withIdempotency(request, 'inbox-message', async () => (await inboxAccess('edit')).tenantId, async () => sendOne(request, { params: await ctx.params }), {
       idOf: (b) => ((b.message as { id?: string } | undefined)?.id),
       replay: () => NextResponse.json({ replayed: true }),
     });

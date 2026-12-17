@@ -12,7 +12,8 @@ export const maxDuration = 60;
 const schema = z.object({ draft: z.string().max(4000).optional() });
 
 /** Pilo IA sugiere la respuesta (o mejora el borrador). No envia nada: lo revisa el agente. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     if (!rateLimit(`pilo-suggest:${access.userId}`, 12, 60_000).allowed || !rateLimit(`pilo-suggest-t:${access.tenantId}`, 60, 60_000).allowed) {

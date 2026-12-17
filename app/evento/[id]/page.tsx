@@ -15,16 +15,16 @@ function hostAllowed(host: string, customDomain: string | null) {
 }
 
 /** Invitacion en el dominio del sistema: /evento/<id>?pase=<token> */
-export default async function EventByIdPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { pase?: string | string[] };
-}) {
-  const { id } = await params;
+export default async function EventByIdPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ pase?: string | string[] }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const { id } = await props.params;
   const event = await findEventById(id);
-  const host = (headers().get('host') ?? '').split(':')[0].toLowerCase();
+  const host = ((await headers()).get('host') ?? '').split(':')[0].toLowerCase();
   if (!event || !hostAllowed(host, event.tenant.customDomain)) return <EventUnavailable />;
   return <EventInvitationPage event={event} pase={searchParams.pase} />;
 }

@@ -8,7 +8,7 @@ import { prisma } from '@/lib/prisma';
 export const dynamic = 'force-dynamic';
 
 /** Cambia la categoria de un egreso capturado a mano (no toca montos ni saldos). */
-export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const access = await requireAccess('bancos', 'edit');
     const { id: accountId } = await params;

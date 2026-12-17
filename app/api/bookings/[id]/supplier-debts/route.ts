@@ -6,7 +6,7 @@ import { bookingSupplierDebts } from '@/lib/supplier-allocation';
 export const dynamic = 'force-dynamic';
 
 /** Lo que se le debe a cada proveedor de una venta/cotizacion (para repartir un cobro). */
-export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const access = await requireAccess(['ventas', 'cotizaciones']);
     const { id } = await params;

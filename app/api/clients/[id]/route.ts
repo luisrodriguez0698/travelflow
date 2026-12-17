@@ -5,10 +5,8 @@ import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess(['clientes', 'ventas', 'cotizaciones']);
     const tenantId = access.tenantId;
@@ -99,22 +97,20 @@ async function updateClient(
 
 export async function PUT(
   request: NextRequest,
-  context: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  return updateClient(request, context);
+  return updateClient(request, { params: await context.params });
 }
 
 export async function PATCH(
   request: NextRequest,
-  context: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  return updateClient(request, context);
+  return updateClient(request, { params: await context.params });
 }
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess('clientes', 'delete');
     const tenantId = access.tenantId;

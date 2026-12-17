@@ -6,7 +6,7 @@ import { guestPhoneError, newGuestToken, phoneKey, publishEventChange } from '@/
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 const bodySchema = z.object({
   supplierId: z.string().optional().nullable().transform((v) => v || null),

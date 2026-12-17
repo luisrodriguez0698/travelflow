@@ -7,7 +7,7 @@ import { suggestedPayment } from '@/lib/payment-allocation';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 /** Direccion publica del link: dominio propio de la agencia si esta verificado, si no el del sistema. */
 async function portalUrl(request: NextRequest, token: string, tenant: Parameters<typeof tenantPublicBase>[0]) {

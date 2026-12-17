@@ -15,7 +15,8 @@ const schema = z.object({
  * Registrar una nota, llamada o WhatsApp en la linea de tiempo.
  * Una llamada o WhatsApp a un prospecto "Nuevo" lo pasa a "Contactado".
  */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess('prospectos', 'edit');
     const parsed = schema.safeParse(await request.json().catch(() => ({})));

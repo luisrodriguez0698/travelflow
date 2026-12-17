@@ -571,7 +571,7 @@ export function ConversationPanel({ id, me, canAssign, team, onChanged, onBack, 
 
   // Sin señal al enviar: el mensaje queda en la caja y se envia solo al volver la conexion
   const [queued, setQueued] = useState(false);
-  const sendRef = useRef<() => Promise<void>>();
+  const sendRef = useRef<(() => Promise<void>) | undefined>(undefined);
   useEffect(() => setQueued(false), [id]);
   useEffect(() => {
     if (!queued) return;

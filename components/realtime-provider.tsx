@@ -32,7 +32,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   // Id de esta sesion (este equipo): para cerrar solo la que corresponde
   const sidRef = useRef<string | null>(null);
   sidRef.current = (authSession?.user as { sid?: string | null } | undefined)?.sid ?? null;
-  const busRef = useRef<EventTarget>();
+  const busRef = useRef<EventTarget | undefined>(undefined);
   busRef.current ??= new EventTarget();
   const [online, setOnline] = useState<PresenceUser[]>([]);
   const [lastSeen, setLastSeen] = useState<Record<string, string>>({});

@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
 const notFound = (error: unknown) => (error instanceof ChatError ? NextResponse.json({ error: error.message }, { status: error.status }) : null);
 
 /** Mensajes de una duda; al abrirla queda como leida (el cliente ve "Visto"). */
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     await requirePlatformAdmin();
     const conv = await supportConversation(params.id);
@@ -33,7 +34,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 const replySchema = z.object({ body: z.string().trim().min(1).max(CHAT_MAX_LENGTH) });
 
 /** Responder como Soporte NIIX. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const parsed = replySchema.safeParse(await request.json().catch(() => null));
@@ -47,7 +49,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 }
 
 /** Marcar como resuelta (o reabrir). */
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     await requirePlatformAdmin();
     const body = await request.json().catch(() => null);

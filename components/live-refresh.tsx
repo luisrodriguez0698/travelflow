@@ -11,7 +11,7 @@ import { useRealtimeEvent } from './realtime-provider';
  */
 export function LiveRefresh({ entities }: { entities: string[] }) {
   const router = useRouter();
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const schedule = () => {
     clearTimeout(timer.current);

@@ -214,7 +214,7 @@ function Editor({
 }: {
   draft: Draft;
   setDraft: (d: Draft) => void;
-  textRef: React.RefObject<HTMLTextAreaElement>;
+  textRef: React.RefObject<HTMLTextAreaElement | null>;
   onInsertName: () => void;
   onSave: () => void;
   onCancel: () => void;

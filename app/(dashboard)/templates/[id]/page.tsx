@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,8 @@ interface Destination { id: string; name: string; description: string; season?: 
 interface Supplier { id: string; name: string; phone: string; serviceType: string; }
 
 // /templates/new crea; /templates/<id> edita
-export default function TemplateEditorPage({ params }: { params: { id: string } }) {
+export default function TemplateEditorPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const isNew = params.id === 'new';
   const router = useRouter();
   const [loading, setLoading] = useState(true);

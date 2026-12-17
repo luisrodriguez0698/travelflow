@@ -46,14 +46,14 @@ function Unavailable() {
   );
 }
 
-export default async function TripPortalPage({ params }: { params: { token: string } }) {
+export default async function TripPortalPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const booking = await findSharedBooking(token);
-  const host = (headers().get('host') ?? '').split(':')[0].toLowerCase();
+  const host = ((await headers()).get('host') ?? '').split(':')[0].toLowerCase();
   if (!booking || !hostAllowed(host, booking.tenant.customDomain)) return <Unavailable />;
 
   const pin = pinFromPhone(booking.client.phone);
-  const jar = cookies();
+  const jar = await cookies();
   // Todos los viajes del cliente comparten PIN (mismo telefono): si ya lo escribio
   // en cualquiera de ellos en este dispositivo, no se le vuelve a pedir.
   const trips = await listClientTrips(booking.tenantId, booking.clientId);

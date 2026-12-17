@@ -198,8 +198,9 @@ export default async function DashboardPage() {
   const prevLabel = `vs 1–${prevLastDay.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: TIME_ZONE }).replace('.', '')}`;
 
   // Datos para llenar los mensajes de WhatsApp (plantillas de la agencia)
-  const host = headers().get('host') ?? 'localhost';
-  const origin = `${headers().get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')}://${host}`;
+  const reqHeaders = await headers();
+  const host = reqHeaders.get('host') ?? 'localhost';
+  const origin = `${reqHeaders.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')}://${host}`;
   const agencyName = me?.tenant.name ?? '';
   const messageCtx: MessageContext = {
     agencyName,

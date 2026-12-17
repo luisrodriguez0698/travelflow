@@ -24,7 +24,8 @@ async function editable(id: string, access: Access) {
   return conn;
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     const conn = await editable(params.id, access);
@@ -54,7 +55,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
 // Desconectar: se borra el token pero se guardan los chats. Si se vuelve a
 // conectar el mismo numero o pagina, la conexion se reactiva con su historial.
-export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     const conn = await editable(params.id, access);

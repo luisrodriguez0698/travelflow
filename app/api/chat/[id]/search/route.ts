@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 const querySchema = z.string().trim().min(2).max(100);
 
 /** Buscar mensajes dentro de una conversacion que esta persona puede ver. */
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     const conv = await loadConversation(params.id, user);

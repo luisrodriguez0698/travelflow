@@ -6,7 +6,7 @@ import { guestPhoneError, guestSchema, phoneKey, publishEventChange } from '@/li
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string; gid: string } };
+type Params = { params: Promise<{ id: string; gid: string }> };
 
 async function findGuest(tenantId: string, eventId: string, guestId: string) {
   return prisma.eventGuest.findFirst({ where: { id: guestId, eventId, tenantId }, select: { id: true, phoneKey: true } });

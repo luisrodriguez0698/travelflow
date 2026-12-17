@@ -15,7 +15,8 @@ const schema = z.object({
 });
 
 // Renombrar o recolorear: es de quien supervisa (afecta a todo el equipo)
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     if (!canSupervise(access)) throw new InboxError('Solo quien supervisa prospectos puede editar etiquetas.', 403);
@@ -36,7 +37,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 }
 
 // Borrar: se quita tambien de todos los chats que la tenian
-export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     if (!canSupervise(access)) throw new InboxError('Solo quien supervisa prospectos puede borrar etiquetas.', 403);

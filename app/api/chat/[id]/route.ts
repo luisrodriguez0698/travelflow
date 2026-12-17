@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
  * Mensajes de una conversacion (50 por pagina; ?before=<fecha> para los anteriores). Marca como leido.
  * ?peek=1: precarga (la lista adelanta las conversaciones para abrirlas al instante): no marca como leido.
  */
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     const conv = await loadConversation(params.id, user);
@@ -40,7 +41,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 }
 
 /** Marcar como leido (la conversacion esta abierta y llego un mensaje). */
-export async function POST(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     const conv = await loadConversation(params.id, user);

@@ -20,7 +20,8 @@ const norm = (s: string) =>
     .toLowerCase();
 
 /** Copia de los datos personales del cliente (JSON para entregarle). */
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess('clientes');
     const client = await prisma.client.findFirst({
@@ -120,7 +121,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 const schema = z.object({ confirmName: z.string().min(1).max(200) });
 
 /** Borra los datos personales (cancelacion ARCO). Las ventas quedan, sin nombre ni contacto. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess('clientes', 'delete');
     const tenantId = access.tenantId;

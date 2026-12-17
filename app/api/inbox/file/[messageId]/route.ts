@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 
 // Archivo de un mensaje: solo si la persona puede ver esa conversacion.
 // Redirige a un enlace firmado que caduca (el archivo no tiene direccion publica).
-export async function GET(request: NextRequest, { params }: { params: { messageId: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ messageId: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess();
     const msg = await prisma.inboxMessage.findFirst({

@@ -48,7 +48,8 @@ async function loadContext(id: string, scope: object) {
   };
 }
 
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess('ventas', 'edit');
     const ctx = await loadContext(params.id, access.bookingScope);
@@ -79,7 +80,8 @@ const schema = z.object({
 });
 
 /** Cancela la venta: devuelve al cliente, registra lo que regresan los proveedores y deja la venta como cancelada. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess('ventas', 'edit');
     const tenantId = access.tenantId;

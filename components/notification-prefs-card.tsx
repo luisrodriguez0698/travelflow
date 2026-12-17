@@ -18,7 +18,7 @@ export function NotificationPrefsCard() {
   const [prefs, setPrefs] = useState<NotifyPrefs | null>(null);
   const [hasInbox, setHasInbox] = useState(false);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastSaved = useRef<NotifyPrefs | null>(null);
 
   useEffect(() => {

@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 const schema = z.object({ muted: z.boolean(), pushAll: z.boolean().optional() });
 
 /** Avisos de una conversacion (solo para quien lo pide): silenciar, normal o (grupo) todos al celular. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     const parsed = schema.safeParse(await request.json().catch(() => null));

@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 
 // Vistazo rapido de una venta (panel lateral desde Deudas, calendario, etc.).
 // Lo puede abrir quien ve Ventas o Proveedores (Deudas ya muestra estas ventas).
-export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess(['ventas', 'proveedores']);
     const { id } = params;

@@ -5,7 +5,7 @@ import { publishEventChange } from '@/lib/special-events';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 /** El QR trae el link personal (…?pase=TOKEN); tambien se acepta el token solo. */
 function tokenFromCode(code: string) {

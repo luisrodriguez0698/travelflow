@@ -25,14 +25,15 @@ function hostAllowed(host: string, customDomain: string | null) {
 // generateMetadata y la pagina piden lo mismo: una sola consulta por request
 const loadQuoteData = cache(loadQuoteDataRaw);
 
-const currentHost = () => (headers().get('host') ?? '').split(':')[0].toLowerCase();
+const currentHost = async () => ((await headers()).get('host') ?? '').split(':')[0].toLowerCase();
 
 // Vista previa al pegar el link en WhatsApp: "Tu viaje a Cancún" + foto del hotel.
 // Nunca se indexa en buscadores.
-export async function generateMetadata({ params }: { params: { token: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const base: Metadata = { title: 'Tu cotización', robots: { index: false, follow: false, nocache: true } };
   const quote = await findSharedQuote(params.token);
-  if (!quote || quote.type !== 'QUOTATION' || quote.status === 'CANCELLED' || !hostAllowed(currentHost(), quote.tenant.customDomain)) return base;
+  if (!quote || quote.type !== 'QUOTATION' || quote.status === 'CANCELLED' || !hostAllowed(await currentHost(), quote.tenant.customDomain)) return base;
   const data = await loadQuoteData(quote.id);
   if (!data) return base;
   const title = data.destination ? `Tu viaje a ${data.destination} ✈️` : 'Tu cotización de viaje ✈️';
@@ -60,10 +61,11 @@ function Unavailable() {
   );
 }
 
-export default async function QuotePortalPage({ params }: { params: { token: string } }) {
+export default async function QuotePortalPage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const { token } = params;
   const quote = await findSharedQuote(token);
-  if (!quote || !hostAllowed(currentHost(), quote.tenant.customDomain)) return <Unavailable />;
+  if (!quote || !hostAllowed(await currentHost(), quote.tenant.customDomain)) return <Unavailable />;
   // Ya se convirtio en venta: el link lleva al portal de su viaje
   if (quote.type === 'SALE') redirect(`/v/${token}`);
   if (quote.status === 'CANCELLED') return <Unavailable />;
@@ -76,7 +78,7 @@ export default async function QuotePortalPage({ params }: { params: { token: str
   const staffTenant = (session?.user as { tenantId?: string } | undefined)?.tenantId;
   const preview = !!staffTenant && staffTenant === quote.tenantId;
 
-  if (!preview && !isBotUserAgent(headers().get('user-agent'))) {
+  if (!preview && !isBotUserAgent((await headers()).get('user-agent'))) {
     await registerQuoteView(quote.id);
   }
 

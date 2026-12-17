@@ -51,7 +51,8 @@ const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits
 const AGENCY = 'bg-[#257de0] dark:bg-[#338ced]';
 const HELP = 'bg-[#f47230] dark:bg-[#e76624]';
 
-export default async function AdminAiPage({ searchParams }: { searchParams: { mes?: string } }) {
+export default async function AdminAiPage(props: { searchParams: Promise<{ mes?: string }> }) {
+  const searchParams = await props.searchParams;
   await platformAdminOr404();
   const range = monthRange(searchParams.mes);
   const [rows, daily] = await Promise.all([aiUsageReport(range.from, range.to), aiDailyCost(range.from, range.to)]);

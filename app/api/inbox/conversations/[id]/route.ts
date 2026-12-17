@@ -13,7 +13,8 @@ import { MAX_PINS, MAX_TAGS_PER_CHAT } from '@/lib/inbox-shared';
 export const dynamic = 'force-dynamic';
 
 // Conversacion con sus mensajes (los mas recientes; ?before=ISO para ver mas viejos)
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess();
     const conv = await loadConversation(params.id, access);
@@ -76,7 +77,8 @@ const patchSchema = z.object({
 
 const MAX_SNOOZE_MS = 90 * 24 * 60 * 60 * 1000;
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     const conv = await loadConversation(params.id, access);

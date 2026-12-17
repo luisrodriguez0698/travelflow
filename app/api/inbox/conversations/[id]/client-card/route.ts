@@ -35,7 +35,8 @@ const DEST_SELECT = {
  * Ficha del cliente para el chat: viajes, saldo, proximo pago, cotizaciones (y si
  * las abrio) y cumpleaños. Solo lo que la persona puede ver (ventas/cotizaciones).
  */
-export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('view');
     const conv = await loadConversation(params.id, access);

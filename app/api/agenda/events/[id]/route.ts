@@ -7,7 +7,7 @@ import { AgendaInputError, cleanEventInput, notifyInvited } from '@/lib/agenda-e
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_request: NextRequest, { params }: Params) {
   const user = await agendaUser();

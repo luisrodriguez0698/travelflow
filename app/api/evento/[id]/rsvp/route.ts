@@ -15,7 +15,7 @@ const bodySchema = z.object({
 });
 
 /** El invitado confirma o avisa que no podra asistir (con su link personal). */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const rl = rateLimit(`event-rsvp:${clientIp(request.headers)}`, 30, 10 * 60 * 1000);

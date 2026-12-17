@@ -26,7 +26,8 @@ const PITCH: Record<string, string> = {
   prospectos: 'Nunca pierdas a alguien que preguntó por un viaje.',
 };
 
-export default async function UpgradePage({ searchParams }: { searchParams: { modulo?: string; plan?: string } }) {
+export default async function UpgradePage(props: { searchParams: Promise<{ modulo?: string; plan?: string }> }) {
+  const searchParams = await props.searchParams;
   const session = await getServerSession(authOptions);
   const user = session?.user as { tenantId?: string; permissions?: string[]; plan?: SessionPlan | null } | undefined;
   if (!user?.tenantId) redirect('/login');

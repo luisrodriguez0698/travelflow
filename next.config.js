@@ -91,11 +91,9 @@ const nextConfig = {
   },
   distDir: process.env.NEXT_DIST_DIR || '.next',
   output: process.env.NEXT_OUTPUT_MODE,
-  experimental: {
-    outputFileTracingRoot: path.join(__dirname, '../'),
-    // instrumentation.ts: programador de recordatorios (gastos fijos)
-    instrumentationHook: true,
-  },
+  // (Next 15: ya no es experimental; instrumentation.ts, el programador de
+  // recordatorios, se carga solo sin necesidad de activarlo)
+  outputFileTracingRoot: path.join(__dirname, '../'),
   eslint: {
     ignoreDuringBuilds: true,
   },

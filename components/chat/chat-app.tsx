@@ -570,7 +570,7 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const [showJump, setShowJump] = useState(false);
   // Fecha flotante (una sola, como WhatsApp): el dia que estas viendo; se oculta al dejar de mover
   const [floatDay, setFloatDay] = useState<string | null>(null);
-  const floatTimer = useRef<ReturnType<typeof setTimeout>>();
+  const floatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Ultimo texto mostrado: se conserva mientras se desvanece (si no, queda una pastilla vacia)
   const floatLabel = useRef('');
   if (floatDay) floatLabel.current = floatDay;
@@ -579,8 +579,8 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
   const swipe = useRef<{ x: number; y: number; el: HTMLElement; dx: number; lock: 'h' | 'v' | null; fired: boolean } | null>(null);
   const lastCount = useRef(0);
   const lastTypingSent = useRef(0);
-  const typingTimer = useRef<ReturnType<typeof setTimeout>>();
-  const reloadTimer = useRef<ReturnType<typeof setTimeout>>();
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const loadList = useCallback(async () => {

@@ -11,7 +11,11 @@ export const dynamic = 'force-dynamic';
 const schema = z.object({ action: z.enum(['cancel', 'send']) });
 
 // Cancelar o enviar ya un mensaje programado (quien lo programo o quien supervisa)
-export async function POST(request: NextRequest, { params }: { params: { id: string; sid: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string; sid: string }> }
+) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     const conv = await loadConversation(params.id, access);

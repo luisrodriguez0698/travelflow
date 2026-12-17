@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * Marca como pagado el vencimiento actual: (opcional) egreso en la cuenta
  * elegida y el gasto pasa a su siguiente vencimiento.
  */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const access = await requireAccess('gastos', 'payments');
     const { id } = await params;

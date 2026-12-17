@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 const schema = z.object({ on: z.boolean() });
 
 /** La pantalla avisa que esta conversacion esta abierta y visible (asi no llega push de ella). */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     const parsed = schema.safeParse(await request.json().catch(() => null));

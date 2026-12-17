@@ -8,7 +8,7 @@ import { publishToTenant } from '@/lib/realtime';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 const ERRORS: Record<string, [string, number]> = {
   NOT_FOUND: ['Rifa no encontrada', 404],

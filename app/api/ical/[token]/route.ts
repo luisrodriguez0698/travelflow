@@ -16,7 +16,8 @@ const money = (n: number) => `$${n.toLocaleString('es-MX', { maximumFractionDigi
  * regresos, pagos de clientes y fechas limite con proveedores. Respeta sus
  * permisos y "solo lo suyo". Si cambia el link, el anterior deja de servir.
  */
-export async function GET(_req: NextRequest, { params }: { params: { token: string } }) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const token = (params.token || '').replace(/\.ics$/, '');
   if (!/^[A-Za-z0-9_-]{30,80}$/.test(token)) return new NextResponse('Not found', { status: 404 });
   if (!rateLimit(`ical:${token}`, 60, 60 * 60 * 1000).allowed) return new NextResponse('Too many requests', { status: 429 });

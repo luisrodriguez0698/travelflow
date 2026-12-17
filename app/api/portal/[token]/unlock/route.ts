@@ -14,7 +14,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 /** Desbloquea el portal con los 4 ultimos digitos del telefono del cliente. */
-export async function POST(request: NextRequest, { params }: { params: { token: string } }) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const ip = clientIp(request.headers);
   const key = `${token}:${ip}`;

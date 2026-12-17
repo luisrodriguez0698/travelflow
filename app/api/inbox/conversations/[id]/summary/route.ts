@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /** Resumen guardado del chat (no gasta usos). null si aun no hay. */
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('view');
     const conv = await loadConversation(params.id, access);
@@ -21,7 +22,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
 }
 
 /** Pilo hace (o actualiza) el resumen: gasta 1 uso. Lo ve todo el equipo. */
-export async function POST(_request: Request, { params }: { params: { id: string } }) {
+export async function POST(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('view');
     if (!rateLimit(`pilo-summary:${access.userId}`, 8, 60_000).allowed || !rateLimit(`pilo-suggest-t:${access.tenantId}`, 60, 60_000).allowed) {

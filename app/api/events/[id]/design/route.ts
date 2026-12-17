@@ -8,10 +8,11 @@ import { designSchema, parseDesign } from '@/lib/event-design';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 /** Datos para el editor del diseño (evento + diseño guardado). */
-export async function GET(request: NextRequest, { params }: Params) {
+export async function GET(request: NextRequest, props: Params) {
+  const params = await props.params;
   try {
     const access = await requireAccess('eventos');
     const event = await prisma.specialEvent.findFirst({
@@ -53,7 +54,8 @@ export async function GET(request: NextRequest, { params }: Params) {
 const bodySchema = z.object({ design: z.enum(['AVIATION', 'CUSTOM']), customDesign: designSchema.optional() });
 
 /** Guarda el diseño. Elegir el de NIIX no borra el propio (se puede regresar a el). */
-export async function PUT(request: NextRequest, { params }: Params) {
+export async function PUT(request: NextRequest, props: Params) {
+  const params = await props.params;
   try {
     const access = await requireAccess('eventos', 'edit');
     const parsed = bodySchema.safeParse(await request.json().catch(() => null));

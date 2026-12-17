@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 const toggleSchema = z.object({ enabled: z.boolean() });
 
 // Cambiar todo (cuerpo completo) o solo prender / apagar ({ enabled })
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await campaignAccess('edit');
     const body = await request.json().catch(() => null);
@@ -24,7 +25,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await campaignAccess('edit');
     await deleteAutomation(access, params.id);

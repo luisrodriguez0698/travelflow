@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 export const dynamic = 'force-dynamic';
 
 /** Anula un pago a agente: el egreso se cancela (regresa el saldo) y las comisiones vuelven a quedar pendientes. */
-export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const access = await requireAccess('comisiones', 'payments');
     if (access.ownOnly) return NextResponse.json({ error: 'No puedes anular pagos de comisiones' }, { status: 403 });

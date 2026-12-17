@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
  * Cliente del prospecto (para cotizarle o venderle): si ya tiene uno, ese; si no,
  * busca un cliente con el mismo telefono y, si no existe, lo crea.
  */
-export async function POST(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess('prospectos');
     const lead = await prisma.lead.findFirst({

@@ -10,7 +10,8 @@ import { MAX_SCHEDULED_PER_CHAT, checkSendAt, listScheduled, windowEndsAt } from
 export const dynamic = 'force-dynamic';
 
 // Mensajes programados de este chat (los pendientes y los que fallaron hace poco)
-export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess();
     const conv = await loadConversation(params.id, access);
@@ -26,7 +27,8 @@ const schema = z.object({
 });
 
 // Programar un mensaje
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     if (!rateLimit(`inbox-schedule:${access.userId}`, 30, 60 * 60 * 1000).allowed) {

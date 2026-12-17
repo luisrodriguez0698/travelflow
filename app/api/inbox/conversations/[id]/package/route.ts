@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
 const canHotels = (access: { can: (m: string) => boolean }) => access.can('destinos') || access.can('ventas') || access.can('cotizaciones');
 
 // Plantillas, destinos y paquetes de la agencia para mandarlos por el chat (texto ya armado)
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     await loadConversation(params.id, access);
@@ -47,7 +48,8 @@ const schema = z.object({
 });
 
 // Mandar un paquete: la foto (si tiene) con el texto como pie, o solo el texto
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     if (!rateLimit(`inbox-send:${access.userId}`, 40, 60_000).allowed) {

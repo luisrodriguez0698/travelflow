@@ -15,7 +15,8 @@ import { monthKeyMx } from '@/lib/campaigns-shared';
 export const dynamic = 'force-dynamic';
 
 // Acciones del dueño de la plataforma sobre la suscripcion de una agencia
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const parsed = tenantActionSchema.safeParse(await request.json().catch(() => null));
@@ -176,7 +177,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
  * Elimina una agencia por completo (datos, usuarios, archivos, suscripcion).
  * Doble candado: el nombre exacto de la agencia + la contraseña del dueño de la plataforma.
  */
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const parsed = deleteTenantSchema.safeParse(await request.json().catch(() => null));

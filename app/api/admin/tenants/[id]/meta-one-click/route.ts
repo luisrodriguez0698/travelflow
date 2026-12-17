@@ -5,7 +5,8 @@ import { requirePlatformAdmin, platformErrorResponse, logPlatform } from '@/lib/
 export const dynamic = 'force-dynamic';
 
 /** Activa o quita el boton "Conectar con Facebook" (un clic) de la Bandeja para una agencia. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const body = await request.json().catch(() => null);

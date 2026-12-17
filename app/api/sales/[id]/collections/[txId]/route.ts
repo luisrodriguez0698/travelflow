@@ -6,7 +6,7 @@ import { changeCollectionAmount, correctCollection, voidCollection } from '@/lib
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string; txId: string } };
+type Params = { params: Promise<{ id: string; txId: string }> };
 
 /**
  * Corrige o anula un cobro en un solo paso.

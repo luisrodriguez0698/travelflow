@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 const patchSchema = z.object({ disabled: z.boolean() });
 
 // Desactivar / reactivar un enlace
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const parsed = patchSchema.safeParse(await request.json().catch(() => null));
@@ -27,7 +28,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const found = await prisma.signupOffer.findUnique({ where: { id: params.id }, select: { id: true, label: true } });

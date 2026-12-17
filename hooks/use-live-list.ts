@@ -27,7 +27,7 @@ export function useLiveList(entities: string | string[], refetch: () => void) {
   const [highlighted, setHighlighted] = useState<Set<string>>(new Set());
   const refetchRef = useRef(refetch);
   refetchRef.current = refetch;
-  const debounce = useRef<ReturnType<typeof setTimeout>>();
+  const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const firstReady = useRef(true);
 
   const scheduleRefetch = useCallback(() => {

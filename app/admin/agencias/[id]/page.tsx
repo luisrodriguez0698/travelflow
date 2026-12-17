@@ -30,7 +30,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export default async function AdminTenantPage({ params }: { params: { id: string } }) {
+export default async function AdminTenantPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await platformAdminOr404();
   const tenant = await prisma.tenant.findUnique({
     where: { id: params.id },

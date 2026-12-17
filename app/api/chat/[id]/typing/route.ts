@@ -5,7 +5,8 @@ import { chatErrorResponse, chatUser, loadConversation, publishChat } from '@/li
 export const dynamic = 'force-dynamic';
 
 /** "Escribiendo…": solo de paso, no se guarda. */
-export async function POST(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     if (!rateLimit(`chat-typing:${user.id}`, 20, 60_000).allowed) return NextResponse.json({ ok: false });

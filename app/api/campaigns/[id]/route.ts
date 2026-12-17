@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic';
 const FILTERS = ['all', 'replied', 'sold', 'read', 'failed', 'pending', 'optedOut'] as const;
 
 // Detalle: embudo, plantilla y destinatarios (?f=replied|failed|...&page=1)
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await campaignAccess();
     const c = await prisma.campaign.findFirst({ where: { id: params.id, tenantId: access.tenantId } });
@@ -100,7 +101,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 const actionSchema = z.object({ action: z.enum(['pause', 'resume', 'cancel']) });
 
 // Pausar, reanudar o cancelar
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await campaignAccess('edit');
     const { action } = actionSchema.parse(await request.json().catch(() => null));

@@ -7,7 +7,8 @@ import { publishToTenant } from '@/lib/realtime';
 export const dynamic = 'force-dynamic';
 
 /** Activa o quita la Bandeja (piloto) para una agencia, aunque no este abierta para todas. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const body = await request.json().catch(() => null);

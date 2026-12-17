@@ -6,7 +6,8 @@ import { recomputeTenantStorage } from '@/lib/storage-usage';
 export const dynamic = 'force-dynamic';
 
 // Recalcular ahora el espacio que usa la agencia
-export async function POST(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     await requirePlatformAdmin();
     const tenant = await prisma.tenant.findUnique({ where: { id: params.id }, select: { id: true } });

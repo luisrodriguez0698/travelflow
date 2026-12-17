@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
  * vigente; queda en la bitacora de la plataforma y en la de la agencia. La sesion
  * se cambia despues desde el navegador con update({ viewAs }), que vuelve a validar todo.
  */
-export async function POST(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     if (!rateLimit(`view-as:${admin.email}`, 20, 60 * 60 * 1000).allowed) {

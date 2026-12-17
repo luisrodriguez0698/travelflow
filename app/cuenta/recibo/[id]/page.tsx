@@ -17,7 +17,8 @@ export const metadata: Metadata = { title: 'Recibo · NIIX', robots: { index: fa
 
 const fmt = (d: Date) => format(d, "d 'de' MMMM 'de' yyyy", { locale: es });
 
-export default async function ReceiptPage({ params }: { params: { id: string } }) {
+export default async function ReceiptPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   const user = session?.user as { tenantId?: string; permissions?: string[] } | undefined;
   if (!user?.tenantId) redirect('/login');

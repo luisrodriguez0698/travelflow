@@ -5,7 +5,7 @@ import { fixedExpenseSchema, toFixedExpenseData } from '@/lib/fixed-expenses';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 export async function PUT(request: NextRequest, { params }: Params) {
   try {

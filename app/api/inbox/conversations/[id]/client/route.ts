@@ -22,7 +22,8 @@ function clientPhone(raw: string | null | undefined): string | null {
  * el que ya esta ligado, uno con el mismo telefono, o uno nuevo con su nombre y telefono.
  * Queda ligado al contacto y a su prospecto.
  */
-export async function POST(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     if (!access.can('clientes', 'create') && !access.can('cotizaciones', 'create') && !access.can('ventas', 'create')) {

@@ -18,7 +18,10 @@ const FILTERS: { value: string; label: string }[] = [
   { value: 'NONE', label: 'Sin plan' },
 ];
 
-export default async function AdminTenantsPage({ searchParams }: { searchParams: { q?: string; estado?: string; plan?: string } }) {
+export default async function AdminTenantsPage(
+  props: { searchParams: Promise<{ q?: string; estado?: string; plan?: string }> }
+) {
+  const searchParams = await props.searchParams;
   await platformAdminOr404();
   const q = (searchParams.q ?? '').trim().toLowerCase();
   const estado = searchParams.estado ?? '';

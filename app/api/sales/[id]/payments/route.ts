@@ -13,10 +13,10 @@ import { prisma } from '@/lib/prisma';
 export const dynamic = 'force-dynamic';
 
 // Registrar un abono - puede aplicarse a múltiples pagos si hay excedente
-export async function POST(request: NextRequest, ctx: { params: { id: string } }) {
+export async function POST(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     // Un abono reintentado (sin conexion, doble clic) no se registra dos veces
-    return await withIdempotency(request, 'payment', async () => (await requireAccess('ventas', 'payments')).tenantId, () => registerPayment(request, ctx), {
+    return await withIdempotency(request, 'payment', async () => (await requireAccess('ventas', 'payments')).tenantId, async () => registerPayment(request, { params: await ctx.params }), {
       idOf: (b) => (typeof b.collectionId === 'string' ? b.collectionId : undefined),
       replay: (collectionId) => NextResponse.json({ success: true, replayed: true, updatedPayments: [], collectionId, message: 'Abono registrado correctamente' }),
     });
@@ -244,7 +244,7 @@ async function registerPayment(
 // Obtener historial de pagos de una venta
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const access = await requireAccess('ventas');

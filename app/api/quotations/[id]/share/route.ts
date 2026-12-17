@@ -6,7 +6,7 @@ import { tenantPublicBase } from '@/lib/custom-domain';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 async function loadQuote(id: string, scope: object) {
   return prisma.booking.findFirst({
@@ -40,7 +40,8 @@ async function view(request: NextRequest, b: NonNullable<Awaited<ReturnType<type
   };
 }
 
-export async function GET(request: NextRequest, { params }: Params) {
+export async function GET(request: NextRequest, props: Params) {
+  const params = await props.params;
   try {
     const access = await requireAccess('cotizaciones');
     const b = await loadQuote(params.id, access.bookingScope);
@@ -55,7 +56,8 @@ export async function GET(request: NextRequest, { params }: Params) {
 }
 
 /** body.action: 'enable' | 'disable' | 'regenerate' */
-export async function POST(request: NextRequest, { params }: Params) {
+export async function POST(request: NextRequest, props: Params) {
+  const params = await props.params;
   try {
     const access = await requireAccess('cotizaciones', 'edit');
     const body = await request.json().catch(() => ({}));

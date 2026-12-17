@@ -9,7 +9,8 @@ import { formatMoney, PAYMENT_METHOD_LABELS } from '@/lib/plans';
 export const dynamic = 'force-dynamic';
 
 // Registrar un pago manual (transferencia, efectivo...) y mover el proximo cobro
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const parsed = paymentSchema.safeParse(await request.json().catch(() => null));
@@ -73,7 +74,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 }
 
 // Borrar un pago capturado por error (los de Stripe no se borran aqui)
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const paymentId = new URL(request.url).searchParams.get('paymentId');
@@ -90,7 +92,8 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
 }
 
 // Adjuntar (o quitar) la factura de un pago
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const parsed = invoiceSchema.safeParse(await request.json().catch(() => null));

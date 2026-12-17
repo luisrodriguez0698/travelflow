@@ -6,7 +6,7 @@ import { validateParticipant } from '@/lib/raffle-participants';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string; pid: string } };
+type Params = { params: Promise<{ id: string; pid: string }> };
 
 async function findOwnParticipant(raffleId: string, pid: string, access: { tenantId: string; ownOnly: boolean; userId: string }) {
   return prisma.raffleParticipant.findFirst({

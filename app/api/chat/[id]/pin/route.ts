@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 const schema = z.object({ messageId: z.string().max(40), pinned: z.boolean() });
 
 /** Fijar o desfijar un mensaje (equipo y directos; maximo 3 por conversacion). */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     const parsed = schema.safeParse(await request.json().catch(() => null));

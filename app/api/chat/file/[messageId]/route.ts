@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
  * conversacion y lo manda a un enlace temporal (1 hora). Soporte NIIX solo
  * abre archivos de conversaciones de soporte.
  */
-export async function GET(request: NextRequest, { params }: { params: { messageId: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ messageId: string }> }) {
+  const params = await props.params;
   const notFound = NextResponse.json({ error: 'Archivo no encontrado' }, { status: 404 });
   const msg = await messageFile(params.messageId);
   if (!msg?.fileKey) return notFound;

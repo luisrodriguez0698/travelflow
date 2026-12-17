@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 const schema = z.object({ messageId: z.string().max(40), emoji: z.string().max(8) });
 
 /** Poner o quitar una reaccion (👍 ❤️ 😂 😮 🙏 ✅). */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     if (!rateLimit(`chat-react:${user.id}`, 60, 60_000).allowed) return NextResponse.json({ error: 'Más despacio' }, { status: 429 });

@@ -39,10 +39,10 @@ export function ConnectionStatus() {
   const pathname = usePathname();
   const [status, setStatus] = useState<Status>('ok');
   const statusRef = useRef<Status>('ok');
-  const retryTimer = useRef<ReturnType<typeof setTimeout>>();
-  const backTimer = useRef<ReturnType<typeof setTimeout>>();
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const backTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const attempt = useRef(0);
-  const originalFetch = useRef<typeof fetch>();
+  const originalFetch = useRef<typeof fetch | undefined>(undefined);
 
   const update = useCallback((next: Status) => {
     statusRef.current = next;

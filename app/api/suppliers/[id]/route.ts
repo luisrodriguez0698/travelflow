@@ -12,7 +12,7 @@ function cleanLogo(value: unknown): string | null {
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const access = await requireAccess(['proveedores', 'ventas', 'cotizaciones']);
@@ -89,21 +89,21 @@ async function updateSupplier(
 
 export async function PUT(
   request: NextRequest,
-  context: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  return updateSupplier(request, context);
+  return updateSupplier(request, { params: await context.params });
 }
 
 export async function PATCH(
   request: NextRequest,
-  context: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  return updateSupplier(request, context);
+  return updateSupplier(request, { params: await context.params });
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const access = await requireAccess('proveedores', 'delete');

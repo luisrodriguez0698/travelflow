@@ -6,7 +6,7 @@ import { listCollections } from '@/lib/sale-collections';
 export const dynamic = 'force-dynamic';
 
 /** Cobros registrados de la venta (anticipo/contado/abonos) con sus pagos a proveedores. */
-export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const access = await requireAccess('ventas');
     const { id } = await params;

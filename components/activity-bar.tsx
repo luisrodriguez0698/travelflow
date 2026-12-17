@@ -76,7 +76,7 @@ export function ActivityBar() {
   const [navigating, setNavigating] = useState(false);
   const [visible, setVisible] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  const navTimer = useRef<ReturnType<typeof setTimeout>>();
+  const navTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     patchFetch();

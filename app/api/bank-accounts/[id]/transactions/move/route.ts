@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
  * lo pasa a la cuenta correcta y ajusta ambos saldos. No toca la venta, sus
  * abonos ni la deuda del proveedor (solo cambia DONDE entro/salio el dinero).
  */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const access = await requireAccess('bancos', 'edit');
     const { id: accountId } = await params;

@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 // Pestaña "Proveedores" del detalle de venta: lo que se le debe a cada
 // proveedor por ESTA venta y los pagos que ya se le hicieron (desde un cobro o
 // desde Deudas). Pagar y anular usan /api/suppliers/[id]/debts, como en Deudas.
-export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess(['ventas', 'proveedores']);
     const { id } = params;

@@ -22,10 +22,11 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } };
+type Ctx = { params: Promise<{ id: string }> };
 
 /** Detalle: datos, linea de tiempo y cotizaciones/ventas ligadas. */
-export async function GET(request: NextRequest, { params }: Ctx) {
+export async function GET(request: NextRequest, props: Ctx) {
+  const params = await props.params;
   try {
     const access = await requireAccess('prospectos');
     const { id } = params;
@@ -102,7 +103,8 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 const dayLabel = (d: Date | null) => (d ? d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'America/Mexico_City' }) : '');
 
 /** Editar datos, mover de etapa, asignar o fijar el siguiente paso. */
-export async function PATCH(request: NextRequest, { params }: Ctx) {
+export async function PATCH(request: NextRequest, props: Ctx) {
+  const params = await props.params;
   try {
     const access = await requireAccess('prospectos', 'edit');
     const { id } = params;
@@ -195,7 +197,8 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 }
 
 /** Eliminar (sus cotizaciones y ventas se conservan, solo pierden el enlace). */
-export async function DELETE(_req: NextRequest, { params }: Ctx) {
+export async function DELETE(_req: NextRequest, props: Ctx) {
+  const params = await props.params;
   try {
     const access = await requireAccess('prospectos', 'delete');
     const { id } = params;

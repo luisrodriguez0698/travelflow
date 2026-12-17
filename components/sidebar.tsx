@@ -91,7 +91,7 @@ export function Sidebar() {
 
   // ── Menu angosto: nombre y paginas al pasar el mouse ──
   const [fly, setFly] = useState<Fly | null>(null);
-  const flyTimer = useRef<ReturnType<typeof setTimeout>>();
+  const flyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const openFly = (item: MenuItem, el: HTMLElement) => {
     clearTimeout(flyTimer.current);
     const r = el.getBoundingClientRect();

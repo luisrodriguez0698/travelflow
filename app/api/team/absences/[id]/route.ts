@@ -12,7 +12,8 @@ const actionSchema = z.object({
 });
 
 // Ver una solicitud (desde un aviso)
-export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const me = await teamUser();
   if (!me) return NextResponse.json({ error: 'Tu sesión terminó.' }, { status: 401 });
   const row = await loadAbsence(me, params.id);
@@ -22,7 +23,8 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
 }
 
 // Aprobar, rechazar o cancelar
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const me = await teamUser();
     if (!me) return NextResponse.json({ error: 'Tu sesión terminó.' }, { status: 401 });

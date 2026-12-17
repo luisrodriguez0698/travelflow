@@ -6,7 +6,8 @@ import { CASH_MODULES } from '@/lib/cash-shared';
 export const dynamic = 'force-dynamic';
 
 /** { action: 'confirm' | 'reject' | 'cancel', note? } */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await requireAccess(CASH_MODULES);
     const body = (await request.json().catch(() => ({}))) as { action?: string; note?: unknown };

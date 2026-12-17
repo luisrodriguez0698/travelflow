@@ -5,7 +5,8 @@ import { confirmEmail } from '@/lib/email-verify';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Confirmar correo · NIIX', robots: { index: false } };
 
-export default async function VerifyEmailPage({ searchParams }: { searchParams: { token?: string } }) {
+export default async function VerifyEmailPage(props: { searchParams: Promise<{ token?: string }> }) {
+  const searchParams = await props.searchParams;
   const ok = await confirmEmail(typeof searchParams.token === 'string' ? searchParams.token : '');
   return (
     <div className="flex min-h-screen items-center justify-center bg-muted/50 p-4">

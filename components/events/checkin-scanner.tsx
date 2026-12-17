@@ -36,7 +36,7 @@ export function CheckinScanner({ open, onOpenChange, eventId, guests, onCheckedI
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const frameRef = useRef<number>();
+  const frameRef = useRef<number | undefined>(undefined);
   const busyRef = useRef(false);
   const lastCodeRef = useRef<{ code: string; at: number } | null>(null);
   const openRef = useRef(open);

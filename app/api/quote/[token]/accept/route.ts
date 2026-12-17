@@ -7,7 +7,8 @@ import { acceptQuote } from '@/lib/quote-tracking';
 export const dynamic = 'force-dynamic';
 
 /** Publico: el cliente presiono "Quiero apartar" en su cotizacion (/c/<token>). */
-export async function POST(request: NextRequest, { params }: { params: { token: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   try {
     const ip = clientIp(request.headers);
     const rl = rateLimit(`quote-accept:${ip}`, 10, 10 * 60 * 1000);

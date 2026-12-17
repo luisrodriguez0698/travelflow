@@ -5,7 +5,7 @@ import { raffleSchema, drawStarted } from '@/lib/raffles';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_request: NextRequest, { params }: Params) {
   try {

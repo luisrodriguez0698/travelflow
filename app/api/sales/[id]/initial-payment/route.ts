@@ -12,7 +12,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 /**
  * Registra en un banco el anticipo (o pago de contado) de una venta que se

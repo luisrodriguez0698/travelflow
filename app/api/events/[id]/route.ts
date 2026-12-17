@@ -5,7 +5,7 @@ import { eventPublicUrl, eventSchema, guestLink, publishEventChange } from '@/li
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 /** Evento con sus invitados (cada uno con su link personal). */
 export async function GET(request: NextRequest, { params }: Params) {

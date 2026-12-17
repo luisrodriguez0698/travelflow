@@ -16,7 +16,8 @@ const schema = z.object({
     .nullable(),
 });
 
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     if (!rateLimit(`inbox-react:${access.userId}`, 60, 60_000).allowed) {

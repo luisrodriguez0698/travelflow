@@ -57,7 +57,7 @@ function useVisibleBox(active: boolean) {
  * texto, encabezado) movia toda la pantalla. Aqui solo se deja hacer scroll a la
  * lista de mensajes (y sin "jalar" la pagina de atras al llegar al tope).
  */
-function useTouchLock(ref: React.RefObject<HTMLDivElement>) {
+function useTouchLock(ref: React.RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const root = ref.current;
     if (!root) return;

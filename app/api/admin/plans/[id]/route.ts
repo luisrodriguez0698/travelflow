@@ -5,7 +5,8 @@ import { planSchema } from '@/lib/admin-schemas';
 
 export const dynamic = 'force-dynamic';
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const parsed = planSchema.safeParse(await request.json().catch(() => null));
@@ -27,7 +28,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 }
 
 // Un plan con agencias no se borra (se desactiva para que nadie nuevo lo elija)
-export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requirePlatformAdmin();
     const plan = await prisma.plan.findUnique({ where: { id: params.id }, include: { _count: { select: { subscriptions: true } } } });

@@ -6,7 +6,7 @@ import { validateParticipant } from '@/lib/raffle-participants';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 export async function POST(request: NextRequest, { params }: Params) {
   try {

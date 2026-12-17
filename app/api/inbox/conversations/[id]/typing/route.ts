@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
  *  - al equipo: los compañeros ven quien esta respondiendo ese chat (evita contestar doble).
  *  - al cliente (customer: true): lo ve en su WhatsApp / Messenger / Instagram. Las notas internas no.
  */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('edit');
     if (!rateLimit(`inbox-typing:${access.userId}`, 40, 60_000).allowed) return NextResponse.json({ ok: false });

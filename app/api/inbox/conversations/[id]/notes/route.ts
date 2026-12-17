@@ -16,7 +16,8 @@ const schema = z.object({
 });
 
 /** A quienes se puede mencionar en este chat (los que lo pueden ver). */
-export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('view');
     const conv = await loadConversation(params.id, access);
@@ -28,7 +29,8 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
 }
 
 /** Nota interna: solo la ve el equipo y nunca se envia al cliente. Avisa a los mencionados. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const access = await inboxAccess('view');
     if (!rateLimit(`inbox-note:${access.userId}`, 30, 60_000).allowed) {

@@ -24,7 +24,8 @@ import { scheduledDeletion } from '@/lib/retention';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Mi plan · NIIX' };
 
-export default async function AccountPage({ searchParams }: { searchParams: { pago?: string } }) {
+export default async function AccountPage(props: { searchParams: Promise<{ pago?: string }> }) {
+  const searchParams = await props.searchParams;
   const session = await getServerSession(authOptions);
   const user = session?.user as { tenantId?: string; permissions?: string[]; disabled?: boolean; accountBlocked?: string | null } | undefined;
   if (!user?.tenantId) redirect('/login?callbackUrl=/cuenta');

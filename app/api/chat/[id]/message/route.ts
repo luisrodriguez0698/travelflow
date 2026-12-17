@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 const editSchema = z.object({ messageId: z.string().max(40), body: z.string().trim().max(CHAT_MAX_LENGTH) });
 
 /** Editar un mensaje propio (primeros 15 minutos). */
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     if (!rateLimit(`chat-edit:${user.id}`, 30, 60_000).allowed) return NextResponse.json({ error: 'Más despacio' }, { status: 429 });
@@ -27,7 +28,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 }
 
 /** Eliminar un mensaje propio (primeros 15 minutos): ?messageId=<id> */
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await chatUser();
     const messageId = z.string().min(1).max(40).safeParse(new URL(request.url).searchParams.get('messageId'));
