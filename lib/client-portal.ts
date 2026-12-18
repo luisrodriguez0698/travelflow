@@ -214,7 +214,7 @@ export async function loadPortalData(bookingId: string) {
 async function receivedPayments(b: { id: string; tenantId: string; paymentType: string; totalPrice: number; downPayment: number; saleDate: Date }) {
   const initialRefs = Object.values(INITIAL_PAYMENT_REFS) as string[];
   const incomes = await prismaBase.bankTransaction.findMany({
-    where: { bookingId: b.id, tenantId: b.tenantId, type: 'INCOME', status: 'ACTIVE' },
+    where: { bookingId: b.id, tenantId: b.tenantId, type: 'INCOME', status: 'ACTIVE', saleChargeId: null },
     orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
     select: { date: true, amount: true, reference: true },
   });

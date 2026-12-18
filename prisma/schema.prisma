@@ -21,6 +21,9 @@ model Tenant {
   // Efectivo: avisar si una caja lleva mas de estos dias sin entregarse (corte)
   cashAlertDays  Int     @default(3)
   cashAlertedDay String? // ultimo dia (YYYY-MM-DD) que se aviso
+  // Politica de cancelacion: [{ days, percent }] ("si faltan al menos N dias, se retiene X% del total").
+  // Solo SUGIERE la penalizacion; quien cancela decide. null = la de ejemplo.
+  cancellationPolicy Json?
   isPlatform Boolean @default(false) // cuenta interna del panel /admin (no es una agencia real)
   // Invitacion 'pase de abordar' animada: diseño exclusivo (lleva logo y fotos de Entre Nubes). Se activa en /admin
   exclusiveInvitation Boolean @default(false)
@@ -80,6 +83,7 @@ model Tenant {
   campaignCredits  CampaignCredit[]
   campaignAutomations CampaignAutomation[]
   cashHandovers    CashHandover[]
+  saleCharges      SaleCharge[]
   bankAccounts     BankAccount[]
   bankTransactions BankTransaction[]
   roles            Role[]
@@ -426,6 +430,7 @@ model Booking {
   items            BookingItem[]
   commissionOverride SaleCommissionOverride?
   commissionItems    CommissionPayoutItem[]
+  charges            SaleCharge[]
   lead               Lead?                   @relation(fields: [leadId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
@@ -859,6 +864,8 @@ model BankTransaction {
   destinationAccountId String?  // Para transferencias: cuenta destino
   // Pago a proveedor hecho desde un cobro: id del ingreso (anticipo/abono) de donde salio
   sourceTransactionId  String?
+  // Cobro de un cargo extra de la venta (cambio de fecha, penalizacion...): su id
+  saleChargeId         String?
   // Cobros: quien lo registro y como pago el cliente (TRANSFER, CASH, DEPOSIT, CARD, OTHER)
   createdBy            String?
   paymentMethod        String?
@@ -2231,4 +2238,32 @@ model SecurityEvent {
   @@index([type, createdAt])
   @@index([ip, createdAt])
   @@map("security_events")
+}
+
+// Cargos extra de una venta: cambio de fecha, cambio de nombre, mejora,
+// penalizacion por cancelacion u otro. Van APARTE del total y del plan de pagos
+// (no los alteran) y se cobran por separado: cada cobro es un ingreso del banco
+// con saleChargeId. Al anular ese ingreso en Bancos, el cargo vuelve a pendiente.
+model SaleCharge {
+  id           String   @id @default(cuid())
+  tenantId     String
+  bookingId    String
+  kind         String // DATE_CHANGE | NAME_CHANGE | UPGRADE | CANCELLATION_FEE | OTHER
+  description  String
+  amount       Float // lo que se le cobra al cliente
+  paidAmount   Float    @default(0)
+  supplierCost Float    @default(0) // lo que cobra el proveedor por el cambio (para la utilidad)
+  supplierId   String?
+  status       String   @default("PENDING") // PENDING | PAID | WAIVED
+  details      Json? // cambio de fecha: fechas anteriores y nuevas
+  createdBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([tenantId, status])
+  @@map("sale_charges")
 }

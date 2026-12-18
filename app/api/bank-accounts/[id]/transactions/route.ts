@@ -9,6 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
 import { debitAccount, insufficientFundsResponse, spendError } from '@/lib/bank-balance';
 import { voidCollection } from '@/lib/sale-collections';
+import { voidChargePayment } from '@/lib/sale-charges';
 
 export const dynamic = 'force-dynamic';
 
@@ -334,6 +335,14 @@ export async function PATCH(
 
     if (transaction.status === 'CANCELLED') {
       return NextResponse.json({ error: 'Esta transacción ya está cancelada' }, { status: 400 });
+    }
+
+    // Cobro de un cargo extra (cambio de fecha, penalizacion…): el cargo vuelve a quedar pendiente
+    if (transaction.type === 'INCOME' && transaction.saleChargeId) {
+      const actor = await getSessionUser();
+      const voided = await voidChargePayment({ tenantId, transactionId: transaction.id, user: actor ? { id: actor.id, name: actor.name } : null });
+      if (!voided) return NextResponse.json({ error: 'Esta transacción ya está cancelada' }, { status: 400 });
+      return NextResponse.json({ success: true, message: 'Cobro anulado: el cargo vuelve a quedar pendiente' });
     }
 
     // Cobro de una venta (anticipo, contado o abono): se anula exactamente igual que

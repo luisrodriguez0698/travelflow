@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/get-tenant';
 import { allocationPermissionError, bookingSupplierDebts, paySuppliersFromIncome, validateAllocations } from '@/lib/supplier-allocation';
 import {
+  InitialPaymentExistsError,
   findInitialPayment,
   initialPaymentAmount,
   registerInitialPayment,
@@ -33,6 +34,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'Esta venta no tiene anticipo' }, { status: 400 });
     }
     if (await findInitialPayment(id)) {
+      // (revision rapida; el candado de registerInitialPayment cubre dos clics simultaneos)
       return NextResponse.json({ error: 'El anticipo ya está registrado en un banco' }, { status: 400 });
     }
 
@@ -69,6 +71,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     });
     return NextResponse.json(transaction, { status: 201 });
   } catch (error) {
+    if (error instanceof InitialPaymentExistsError) return NextResponse.json({ error: 'El anticipo ya está registrado en un banco' }, { status: 409 });
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
     console.error('Error registering initial payment:', error);

@@ -5,6 +5,9 @@ import { parsePaymentAmounts, planChangeError, planStartFromFirstDue, reapplyPai
 import { resolveAgent } from '@/lib/booking-agent';
 import { findInitialPayment, initialPaymentAmount, INITIAL_PAYMENT_REFS } from '@/lib/initial-payment';
 import { prisma } from '@/lib/prisma';
+import { getSessionUser } from '@/lib/get-tenant';
+import { publishToTenant } from '@/lib/realtime';
+import { SaleRemovalError, deleteSaleWithMoney } from '@/lib/sale-removal';
 
 export const dynamic = 'force-dynamic';
 
@@ -456,33 +459,22 @@ export async function DELETE(
 ) {
   try {
     const access = await requireAccess('ventas', 'delete');
-    const tenantId = access.tenantId;
     const { id } = await params;
-
-    // Verify ownership
-    const existing = await prisma.booking.findFirst({
-      where: { id, ...access.bookingScope, type: 'SALE' },
-    });
-
-    if (!existing) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    // ?confirmMoney=1: quien elimina vio el resumen del dinero que se anula
+    const confirmMoney = request.nextUrl.searchParams.get('confirmMoney') === '1';
+    const user = await getSessionUser();
+    const result = await deleteSaleWithMoney({ access, bookingId: id, confirmMoney, user: user ? { id: user.id, name: user.name } : null });
+    // Saldos de cuentas y cajas cambiaron: los tableros abiertos se actualizan solos
+    if (result.reversed > 0) {
+      publishToTenant(access.tenantId, 'data-changed', { entity: 'bank-accounts' });
+      publishToTenant(access.tenantId, 'data-changed', { entity: 'cash' });
     }
-
-    // Delete payment plans first (cascade should handle this but being explicit)
-    await prisma.paymentPlan.deleteMany({
-      where: { bookingId: id },
-    });
-
-    await prisma.booking.delete({
-      where: { id },
-    });
-
-
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, reversed: result.reversed });
   } catch (error) {
+    if (error instanceof SaleRemovalError) return NextResponse.json({ error: error.message }, { status: error.status });
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
     console.error('Error deleting sale:', error);
-    return NextResponse.json({ error: 'Error deleting sale' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudo eliminar la venta' }, { status: 500 });
   }
 }

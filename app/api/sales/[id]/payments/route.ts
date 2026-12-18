@@ -309,7 +309,7 @@ export async function GET(
       }),
       // Cobros reales (para explicar que abono cubrio cada cuota)
       prisma.bankTransaction.findMany({
-        where: { bookingId: booking.id, tenantId, type: 'INCOME', status: 'ACTIVE' },
+        where: { bookingId: booking.id, tenantId, type: 'INCOME', status: 'ACTIVE', saleChargeId: null },
         orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
         select: { date: true, amount: true, reference: true },
       }),

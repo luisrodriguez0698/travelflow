@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Ban, Loader2 } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarClock, Loader2 } from 'lucide-react';
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import type { CancellationSuggestion } from '@/lib/sale-changes';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
 import { cancellationError, cancellationSummary } from '@/lib/sale-money';
@@ -30,7 +32,14 @@ interface Context {
   paid: number;
   suppliers: { supplierId: string; name: string; paid: number }[];
   commissionPaid: boolean;
+  total: number;
+  daysLeft: number | null;
+  /** Renglones de la politica de la agencia (null = sin politica) */
+  policy: string[] | null;
+  suggestion: CancellationSuggestion | null;
 }
+
+const daysLabel = (d: number) => (d < 0 ? `El viaje fue hace ${-d} día${d === -1 ? '' : 's'}` : d === 0 ? 'El viaje es hoy' : `Faltan ${d} día${d === 1 ? '' : 's'} para el viaje`);
 
 const money = (n: number) => `$${n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (v: string) => {
@@ -75,6 +84,8 @@ export function SaleCancelDialog({
   const [refundAccountId, setRefundAccountId] = useState('');
   const [recoveries, setRecoveries] = useState<Record<string, string>>({});
   const [recoveryAccountId, setRecoveryAccountId] = useState('');
+  const [owe, setOwe] = useState(false);
+  const [owed, setOwed] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -83,6 +94,8 @@ export function SaleCancelDialog({
     setReason('');
     setRefund('');
     setRecoveries({});
+    setOwe(false);
+    setOwed('');
     fetch(`/api/sales/${saleId}/cancel`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d: Context) => setCtx(d))
@@ -97,6 +110,16 @@ export function SaleCancelDialog({
   const perSupplierErr = ctx?.suppliers.find((s) => num(recoveries[s.supplierId] || '') > s.paid + 0.01);
   const summary = cancellationSummary(input);
   const refundAccount = accounts.find((a) => a.id === refundAccountId);
+  // Solo puede quedar debiendo penalizacion si no se le devuelve nada
+  const oweN = owe && refundN === 0 ? num(owed) : 0;
+  const oweErr = owe && refundN === 0 && ctx && (oweN <= 0 || oweN > ctx.total + 0.01) ? 'Escribe cuánto queda debiendo (máximo el total de la venta)' : null;
+  const applyPolicy = () => {
+    const sug = ctx?.suggestion;
+    if (!sug) return;
+    setRefund(sug.refund > 0 ? String(sug.refund) : '');
+    setOwe(sug.owed > 0);
+    setOwed(sug.owed > 0 ? String(sug.owed) : '');
+  };
   const missing =
     reason.trim().length < 3 ||
     (refundN > 0 && !refundAccountId) ||
@@ -115,11 +138,12 @@ export function SaleCancelDialog({
           refundAccountId: refundN > 0 ? refundAccountId : null,
           recoveries: Object.entries(recoveries).map(([supplierId, v]) => ({ supplierId, amount: num(v) })),
           recoveryAccountId: recoveredN > 0 ? recoveryAccountId : null,
+          chargeOwed: oweN > 0 ? oweN : undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return toast.error(data.error || 'No se pudo cancelar la venta');
-      toast.success('Venta cancelada');
+      toast.success(oweN > 0 ? 'Venta cancelada; la penalización quedó como cargo pendiente' : 'Venta cancelada');
       onOpenChange(false);
       onCancelled();
     } finally {
@@ -150,6 +174,35 @@ export function SaleCancelDialog({
               <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} placeholder="Ej. El cliente ya no puede viajar" />
             </div>
 
+            {(ctx.daysLeft !== null || ctx.policy) && (
+              <section className="space-y-2 rounded-lg bg-blue-500/5 p-3 text-sm ring-1 ring-blue-500/20">
+                {ctx.daysLeft !== null && (
+                  <p className="flex items-center gap-2 font-medium">
+                    <CalendarClock className="h-4 w-4 text-blue-600" /> {daysLabel(ctx.daysLeft)}
+                  </p>
+                )}
+                {ctx.suggestion ? (
+                  <>
+                    <p className="text-muted-foreground">
+                      Tu política retiene <b className="text-foreground">{ctx.suggestion.percent} %</b> del total ({money(ctx.suggestion.penalty)}):{' '}
+                      {ctx.suggestion.owed > 0 ? (
+                        <>no se devuelve nada y el cliente aún debe <b className="text-foreground">{money(ctx.suggestion.owed)}</b>.</>
+                      ) : (
+                        <>se le devolverían <b className="text-foreground">{money(ctx.suggestion.refund)}</b>.</>
+                      )}
+                    </p>
+                    <Button type="button" size="sm" variant="outline" onClick={applyPolicy}>
+                      Aplicar política
+                    </Button>
+                  </>
+                ) : ctx.policy ? (
+                  <p className="text-muted-foreground">La venta no tiene fecha de salida: no se puede sugerir la penalización.</p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Configura tu política de cancelación en Ajustes para que aquí te sugiera cuánto retener.</p>
+                )}
+              </section>
+            )}
+
             <section className="space-y-2 rounded-lg border p-3">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="font-semibold">1. Devolución al cliente</h3>
@@ -177,6 +230,17 @@ export function SaleCancelDialog({
                   </div>
                 )}
               </div>
+              {refundN === 0 && (
+                <div className="space-y-2 border-t pt-2">
+                  <label className="flex cursor-pointer items-start gap-2 text-sm">
+                    <Checkbox checked={owe} onCheckedChange={(v) => setOwe(v === true)} className="mt-0.5" />
+                    <span>La penalización es mayor a lo que pagó: registrar lo que falta como cargo pendiente por cobrar</span>
+                  </label>
+                  {owe && (
+                    <Input inputMode="decimal" value={owed} onChange={(e) => setOwed(e.target.value)} placeholder="Cuánto queda debiendo" className="sm:w-1/2" />
+                  )}
+                </div>
+              )}
             </section>
 
             {ctx.suppliers.length > 0 && (
@@ -210,6 +274,12 @@ export function SaleCancelDialog({
                 <span>Te quedas del cliente (penalización)</span>
                 <span className="font-medium">{money(summary.retained)}</span>
               </div>
+              {oweN > 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Queda debiendo (cargo pendiente)</span>
+                  <span className="font-medium">{money(oweN)}</span>
+                </div>
+              )}
               {ctx.suppliers.length > 0 && (
                 <div className="flex justify-between">
                   <span>Pierdes con proveedores</span>
@@ -232,8 +302,8 @@ export function SaleCancelDialog({
               </p>
             )}
 
-            {(err || perSupplierErr) && (
-              <p className="text-sm text-red-600">{err || `${perSupplierErr?.name} no puede regresar más de lo que le pagaste`}</p>
+            {(err || perSupplierErr || oweErr) && (
+              <p className="text-sm text-red-600">{err || oweErr || `${perSupplierErr?.name} no puede regresar más de lo que le pagaste`}</p>
             )}
           </div>
         )}
@@ -242,7 +312,7 @@ export function SaleCancelDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Volver
           </Button>
-          <Button variant="destructive" onClick={submit} disabled={!ctx || saving || !!err || !!perSupplierErr || !!missing}>
+          <Button variant="destructive" onClick={submit} disabled={!ctx || saving || !!err || !!perSupplierErr || !!oweErr || !!missing}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Cancelar venta
           </Button>

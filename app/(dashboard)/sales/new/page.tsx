@@ -276,7 +276,12 @@ export default function NewSalePage() {
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '');
       const created = await res.json();
-      toast({ title: 'Exito', description: 'Venta creada exitosamente' });
+      if (created.warning) {
+        // Se guardo, pero falto algo: se avisa y se abre la venta para completarlo
+        toast({ title: 'Venta guardada con un pendiente', description: created.warning, variant: 'destructive' });
+      } else {
+        toast({ title: 'Exito', description: 'Venta creada exitosamente' });
+      }
       draft.discard();
       const conv = new URLSearchParams(window.location.search).get('conversation');
       router.push(conv ? `/sales/${created.id}?enviar=1&conversation=${encodeURIComponent(conv)}` : `/sales/${created.id}`);

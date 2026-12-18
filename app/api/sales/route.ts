@@ -106,9 +106,17 @@ export async function POST(request: NextRequest) {
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
     console.error('Error creating sale:', error);
-    return NextResponse.json({ error: 'Error creating sale' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudo crear la venta. Antes de capturarla otra vez, revisa en Ventas que no se haya guardado.' }, { status: 500 });
   }
 }
+
+/** La venta quedo guardada pero algo despues fallo: que le decimos a quien la capturo. */
+const SAVED_WITH_ISSUE = {
+  detalle: 'La venta se guardó, pero faltó parte del detalle (servicios, pasajeros o plan de pagos). Revísala y complétala con «Editar». No la captures de nuevo.',
+  anticipo: 'La venta se guardó, pero el anticipo no entró a la cuenta. Regístralo desde la venta con «Registrar anticipo». No la captures de nuevo.',
+  proveedores: 'La venta y el anticipo se guardaron, pero no se registró el pago a proveedores. Regístralo desde la venta. No la captures de nuevo.',
+  avisos: null,
+} as const;
 
 async function createSale(request: NextRequest) {
   try {
@@ -214,6 +222,11 @@ async function createSale(request: NextRequest) {
       },
     });
 
+    // Desde aqui la venta YA existe. Si algo posterior falla NO se responde
+    // "no se guardo": la persona la capturaria otra vez y quedaria duplicada
+    // (con el dinero dos veces). Se responde la venta con un aviso de que completar.
+    let step: 'detalle' | 'anticipo' | 'proveedores' | 'avisos' = 'detalle';
+    try {
     // Create passengers if provided
     if (body.passengers && Array.isArray(body.passengers) && body.passengers.length > 0) {
       await prisma.bookingPassenger.createMany({
@@ -310,8 +323,10 @@ async function createSale(request: NextRequest) {
     }
 
     if (initialAccount) {
+      step = 'anticipo';
       const client = await prisma.client.findUnique({ where: { id: booking.clientId }, select: { fullName: true } });
       const income = await registerInitialPayment({ tenantId, booking, bankAccountId: initialAccount, clientName: client?.fullName || 'Cliente', note: body.initialPaymentNote, createdBy: access.userId, paymentMethod: body.initialPaymentMethod });
+      step = 'proveedores';
       await paySuppliersFromIncome({
         sourceTransactionId: income?.id,
         access,
@@ -324,6 +339,7 @@ async function createSale(request: NextRequest) {
       });
     }
 
+    step = 'avisos';
     const result = await prisma.booking.findUnique({
       where: { id: booking.id },
       include: {
@@ -367,10 +383,14 @@ async function createSale(request: NextRequest) {
     });
 
     return NextResponse.json(result, { status: 201 });
+    } catch (error) {
+      console.error(`Sale ${booking.id} was saved but failed at step "${step}":`, error);
+      return NextResponse.json({ id: booking.id, warning: SAVED_WITH_ISSUE[step] }, { status: 201 });
+    }
   } catch (error) {
     const accessError = accessErrorResponse(error);
     if (accessError) return accessError;
     console.error('Error creating sale:', error);
-    return NextResponse.json({ error: 'Error creating sale' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudo crear la venta. Antes de capturarla otra vez, revisa en Ventas que no se haya guardado.' }, { status: 500 });
   }
 }

@@ -57,7 +57,8 @@ function kindOf(reference: string | null): CollectionKind {
 async function loadCollections(bookingId: string, tenantId: string) {
   const [incomes, expenses] = await Promise.all([
     prisma.bankTransaction.findMany({
-      where: { bookingId, tenantId, type: 'INCOME', status: 'ACTIVE' },
+      // Los cobros de cargos extra (cambio de fecha, etc.) van aparte: no son abonos del plan
+      where: { bookingId, tenantId, type: 'INCOME', status: 'ACTIVE', saleChargeId: null },
       orderBy: { createdAt: 'asc' },
       include: { bankAccount: { select: { id: true, referenceName: true, bankName: true, accountNumber: true, cardNumber: true } } },
     }),

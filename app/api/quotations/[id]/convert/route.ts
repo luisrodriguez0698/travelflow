@@ -56,9 +56,10 @@ export async function POST(
       allocations = alloc.allocations;
     }
 
-    // Convert to sale
-    await prisma.booking.update({
-      where: { id },
+    // Convert to sale. updateMany con type QUOTATION: si llegan dos clics a la vez
+    // solo uno la convierte (el otro se detiene) y el anticipo no entra dos veces.
+    const converted = await prisma.booking.updateMany({
+      where: { id, tenantId, type: 'QUOTATION' },
       data: {
         type: 'SALE',
         saleDate: new Date(),
@@ -66,6 +67,9 @@ export async function POST(
         status: booking.paymentType === 'CASH' ? 'COMPLETED' : 'ACTIVE',
       },
     });
+    if (converted.count === 0) {
+      return NextResponse.json({ error: 'Esta cotización ya se convirtió en venta' }, { status: 409 });
+    }
 
     // Anticipo (o pago de contado): entra a la cuenta elegida
     if (initialAccount) {

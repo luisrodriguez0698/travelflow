@@ -6,6 +6,8 @@ import { getSessionUser } from '@/lib/get-tenant';
 import { logAudit } from '@/lib/audit';
 import { salePaid, cancellationError, cancellationSummary } from '@/lib/sale-money';
 import { debitAccount, insufficientFundsResponse, spendError } from '@/lib/bank-balance';
+import { daysUntil, normalizePolicy, policyLines, suggestCancellation } from '@/lib/sale-changes';
+import { publishToTenant } from '@/lib/realtime';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +24,8 @@ async function loadContext(id: string, scope: object) {
       paymentType: true,
       totalPrice: true,
       downPayment: true,
+      departureDate: true,
+      tenant: { select: { cancellationPolicy: true } },
       client: { select: { fullName: true } },
       payments: { select: { paidAmount: true } },
     },
@@ -54,9 +58,18 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
     const access = await requireAccess('ventas', 'edit');
     const ctx = await loadContext(params.id, access.bookingScope);
     if (!ctx) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 });
+    // Politica de la agencia: solo SUGIERE cuanto retener; quien cancela decide
+    const raw = ctx.booking.tenant?.cancellationPolicy;
+    const tiers = Array.isArray(raw) ? normalizePolicy(raw) : null;
+    const daysLeft = ctx.booking.departureDate ? daysUntil(ctx.booking.departureDate) : null;
     return NextResponse.json({
       status: ctx.booking.status,
       paid: ctx.paid,
+      total: ctx.booking.totalPrice,
+      departureDate: ctx.booking.departureDate,
+      daysLeft,
+      policy: tiers ? policyLines(tiers) : null,
+      suggestion: tiers ? suggestCancellation({ tiers, daysLeft, total: ctx.booking.totalPrice, paid: ctx.paid }) : null,
       suppliers: ctx.suppliers,
       commissionPaid: ctx.commissionPaid,
     });
@@ -77,6 +90,8 @@ const schema = z.object({
     .max(50)
     .default([]),
   recoveryAccountId: z.string().max(60).nullable().optional(),
+  // Penalizacion que el cliente queda debiendo (paso de lo que pago): se registra como cargo pendiente
+  chargeOwed: z.number().min(0).max(100_000_000).optional(),
 });
 
 /** Cancela la venta: devuelve al cliente, registra lo que regresan los proveedores y deja la venta como cancelada. */
@@ -121,6 +136,14 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
         ? await prisma.bankAccount.findFirst({ where: { id: body.recoveryAccountId || '', ...access.bankScope, isActive: true, deletedAt: null } })
         : null;
     if (supplierRecovered > 0 && !recoveryAccount) return NextResponse.json({ error: 'Elige a qué cuenta entra lo que regresan los proveedores' }, { status: 400 });
+
+    const chargeOwed = round2(body.chargeOwed ?? 0);
+    if (chargeOwed > round2(ctx.booking.totalPrice) + 0.01) {
+      return NextResponse.json({ error: 'La penalización pendiente no puede ser mayor que el total de la venta' }, { status: 400 });
+    }
+    if (chargeOwed > 0 && refund > 0) {
+      return NextResponse.json({ error: 'Si le devuelves dinero no puede quedar debiendo penalización' }, { status: 400 });
+    }
 
     const user = await getSessionUser();
     const summary = cancellationSummary(input);
@@ -171,6 +194,19 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
         }
         await tx.bankAccount.update({ where: { id: recoveryAccount.id }, data: { currentBalance: { increment: supplierRecovered } } });
       }
+
+      if (chargeOwed > 0) {
+        await tx.saleCharge.create({
+          data: {
+            tenantId,
+            bookingId: ctx.booking.id,
+            kind: 'CANCELLATION_FEE',
+            description: `Penalización por cancelación: ${body.reason}`.slice(0, 300),
+            amount: chargeOwed,
+            createdBy: user?.id ?? null,
+          },
+        });
+      }
     });
 
     if (user) {
@@ -181,11 +217,12 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
         action: 'UPDATE',
         entity: 'bookings',
         entityId: ctx.booking.id,
-        changes: { status: 'CANCELLED', reason: body.reason, refund, supplierRecovered, ...summary },
+        changes: { status: 'CANCELLED', reason: body.reason, refund, supplierRecovered, chargeOwed, ...summary },
       });
     }
 
-    return NextResponse.json({ ok: true, ...summary });
+    publishToTenant(tenantId, 'data-changed', { entity: 'bank-accounts' });
+    return NextResponse.json({ ok: true, chargeOwed, ...summary });
   } catch (error) {
     if (error instanceof Error && error.message === 'ALREADY_CANCELLED') {
       return NextResponse.json({ error: 'Esta venta ya está cancelada' }, { status: 400 });

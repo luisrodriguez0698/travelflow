@@ -31,6 +31,7 @@ import { Plus, Search, Pencil, Trash2, ShoppingCart, Loader2, Eye, Receipt, User
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { PeriodSelect, SortableHead, SortSelect, useListSort } from '@/components/list-controls';
 import { SaleLinkMenu } from '@/components/sale-link-menu';
+import { SaleDeleteDialog } from '@/components/sale-delete-dialog';
 import { RowActions } from '@/components/row-actions';
 import { MultiSelectFilter } from '@/components/multi-select-filter';
 import { DateRange } from 'react-day-picker';
@@ -565,23 +566,6 @@ export default function SalesPage() {
       fetchData();
     } catch {
       toast({ title: 'Error', description: 'No se pudo guardar la venta', variant: 'destructive' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deletingSale) return;
-    setSaving(true);
-    try {
-      const res = await fetch(`/api/sales/${deletingSale.id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Error deleting');
-      toast({ title: 'Éxito', description: 'Venta eliminada' });
-      setIsDeleteModalOpen(false);
-      setDeletingSale(null);
-      fetchData();
-    } catch {
-      toast({ title: 'Error', description: 'No se pudo eliminar la venta', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -1721,24 +1705,16 @@ export default function SalesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ===== DELETE MODAL ===== */}
-      <Dialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>¿Eliminar venta?</DialogTitle>
-            <DialogDescription>
-              Esta acción no se puede deshacer. Se eliminará la venta de <strong>{deletingSale?.client?.fullName}</strong> y todos sus pagos asociados.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDeleteModalOpen(false)} disabled={saving}>Cancelar</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={saving}>
-              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Eliminar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* ===== DELETE: muestra y anula el dinero ligado ===== */}
+      <SaleDeleteDialog
+        saleId={isDeleteModalOpen ? deletingSale?.id ?? null : null}
+        clientName={deletingSale?.client?.fullName}
+        onOpenChange={(o) => {
+          setIsDeleteModalOpen(o);
+          if (!o) setDeletingSale(null);
+        }}
+        onDeleted={fetchData}
+      />
 
       <SaleCollectionsDialog sale={collectionsSale} onOpenChange={(o) => !o && setCollectionsSale(null)} onChanged={fetchSales} />
     </div>

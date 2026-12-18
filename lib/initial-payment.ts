@@ -53,7 +53,18 @@ export async function validateInitialPaymentAccount(
   return { bankAccountId: account.id };
 }
 
-/** Registra el ingreso del pago inicial y suma el saldo a la cuenta. */
+/** La venta ya tiene su pago inicial: no se registra otro (doble clic, dos pestañas, reintento). */
+export class InitialPaymentExistsError extends Error {
+  constructor() {
+    super('El anticipo de esta venta ya está registrado');
+  }
+}
+
+/**
+ * Registra el ingreso del pago inicial y suma el saldo a la cuenta. Un candado
+ * por venta (en la base de datos) hace que dos peticiones simultaneas no puedan
+ * registrarlo dos veces: la segunda espera, ve el primero y se detiene.
+ */
 export async function registerInitialPayment(params: {
   tenantId: string;
   booking: { id: string; paymentType: string; totalPrice: number; downPayment: number; saleDate: Date };
@@ -72,8 +83,14 @@ export async function registerInitialPayment(params: {
   const cash = params.booking.paymentType === 'CASH';
   const folio = params.booking.id.slice(-8).toUpperCase();
   const note = typeof params.note === 'string' ? params.note.trim().slice(0, 200) : '';
-  const [transaction] = await prisma.$transaction([
-    prisma.bankTransaction.create({
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`initial-payment:${params.booking.id}`}))::text AS locked`;
+    const existing = await tx.bankTransaction.findFirst({
+      where: { bookingId: params.booking.id, type: 'INCOME', status: 'ACTIVE', reference: { in: [...ALL_REFS] } },
+      select: { id: true },
+    });
+    if (existing) throw new InitialPaymentExistsError();
+    const transaction = await tx.bankTransaction.create({
       data: {
         tenantId: params.tenantId,
         bankAccountId: params.bankAccountId,
@@ -87,11 +104,11 @@ export async function registerInitialPayment(params: {
         createdBy: params.createdBy ?? null,
         paymentMethod: cleanPaymentMethod(params.paymentMethod),
       },
-    }),
-    prisma.bankAccount.update({
+    });
+    await tx.bankAccount.update({
       where: { id: params.bankAccountId },
       data: { currentBalance: { increment: amount } },
-    }),
-  ]);
-  return transaction;
+    });
+    return transaction;
+  });
 }

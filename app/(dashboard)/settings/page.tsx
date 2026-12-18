@@ -35,6 +35,7 @@ import { PageSkeleton } from '@/components/skeletons';
 import { PlanSummaryCard } from '@/components/billing/plan-summary-card';
 import { ExportDataCard } from '@/components/export-data-card';
 import { DigestSettingsCard } from '@/components/digest-settings-card';
+import { CancellationPolicyCard } from '@/components/cancellation-policy-card';
 import { SupportAccessCard } from '@/components/support-access-card';
 import { checkRequired } from '@/lib/required-fields';
 
@@ -478,6 +479,9 @@ export default function SettingsPage() {
 
       {/* Tono, politicas y preguntas frecuentes que Pilo IA usa al sugerir respuestas */}
       <PiloInstructionsCard canEdit={can('configuracion', 'edit')} />
+
+      {/* Cuanto se retiene al cancelar segun los dias que faltan (solo sugiere) */}
+      <CancellationPolicyCard canEdit={can('configuracion', 'edit')} />
 
       {/* Dominio propio: pagina web y links a clientes con la marca de la agencia */}
       <CustomDomainCard />

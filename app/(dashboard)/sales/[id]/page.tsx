@@ -73,6 +73,7 @@ const SalePassport = dynamic(() => import('@/components/sale-passport').then((m)
 const SaleCollections = dynamic(() => import('@/components/sale-collections').then((m) => m.SaleCollections), { loading: LazyBlock });
 const RecordHistoryPanel = dynamic(() => import('@/components/record-history').then((m) => m.RecordHistoryPanel), { loading: LazyBlock });
 const SaleCancelDialog = dynamic(() => import('@/components/sale-cancel-dialog').then((m) => m.SaleCancelDialog));
+const SaleRescheduleDialog = dynamic(() => import('@/components/sale-reschedule-dialog').then((m) => m.SaleRescheduleDialog));
 import { coverPlan, planStanding, previewAbono, type CoveredRow, type ReceivedPayment } from '@/lib/payment-allocation';
 import { InitialPaymentBanner, type InitialPaymentInfo } from '@/components/initial-payment-banner';
 import { MoneySummary } from '@/components/money-summary';
@@ -87,6 +88,7 @@ import { DEFAULT_PAYMENT_METHOD, paymentMethodLabel } from '@/lib/payment-method
 import { frequencyLabel } from '@/lib/payment-plan';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SaleSuppliers, useSaleSuppliers } from '@/components/sale-suppliers';
+import { SaleCharges } from '@/components/sale-charges';
 import { whatsappUrl } from '@/lib/message-templates';
 import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
@@ -249,6 +251,7 @@ export default function SaleDetailPage() {
   // Bank accounts
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState('');
 
   // Modal for payment
@@ -701,6 +704,12 @@ export default function SaleDetailPage() {
           />
           <ClientLinkButton saleId={sale.id} />
           {can('ventas', 'edit') && sale.status !== 'CANCELLED' && (
+            <Button variant="outline" onClick={() => setRescheduleOpen(true)}>
+              <CalendarClock className="mr-2 h-4 w-4" />
+              Reprogramar
+            </Button>
+          )}
+          {can('ventas', 'edit') && sale.status !== 'CANCELLED' && (
             <Button variant="outline" className="text-red-600 hover:bg-red-500/10 hover:text-red-700" onClick={() => setCancelOpen(true)}>
               <Ban className="mr-2 h-4 w-4" />
               Cancelar
@@ -725,6 +734,22 @@ export default function SaleDetailPage() {
       <QuoteAcceptanceCard info={sale} />
 
       <SaleCancelDialog saleId={sale.id} open={cancelOpen} onOpenChange={setCancelOpen} accounts={bankAccounts} onCancelled={fetchSale} />
+      {rescheduleOpen && (
+        <SaleRescheduleDialog
+          saleId={sale.id}
+          open={rescheduleOpen}
+          onOpenChange={setRescheduleOpen}
+          departureDate={sale.departureDate}
+          returnDate={sale.returnDate}
+          accounts={bankAccounts}
+          suppliers={supplierRows.map((r) => ({ supplierId: r.supplierId, name: r.name }))}
+          canCollect={can('ventas', 'payments')}
+          onDone={() => {
+            fetchSale();
+            loadAccounts();
+          }}
+        />
+      )}
 
       {/* Relacionado: todo lo de esta venta a un clic */}
       <div data-tour="sale-related" className="flex flex-wrap items-center gap-2">
@@ -1465,6 +1490,17 @@ export default function SaleDetailPage() {
 
           {/* Cobros registrados: corregir cuenta/proveedor o anular en un paso */}
           <SaleCollections saleId={sale.id} clientName={sale.client?.fullName} accounts={bankAccounts} refreshKey={sale} onChanged={fetchSale} receiptSale={sale} openReceiptId={receiptRequest} onReceiptOpened={() => setReceiptRequest(null)} />
+
+          {/* Cargos extra: cambio de fecha, nombre, mejoras o penalizaciones (aparte del plan) */}
+          <SaleCharges
+            saleId={sale.id}
+            accounts={bankAccounts}
+            suppliers={supplierRows.map((r) => ({ supplierId: r.supplierId, name: r.name }))}
+            canEdit={can('ventas', 'edit')}
+            canCollect={can('ventas', 'payments')}
+            refreshKey={sale}
+            onChanged={loadAccounts}
+          />
 
         </TabsContent>
 
