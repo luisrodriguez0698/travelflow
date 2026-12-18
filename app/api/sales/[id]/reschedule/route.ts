@@ -7,6 +7,7 @@ import { logAudit } from '@/lib/audit';
 import { publishToTenant } from '@/lib/realtime';
 import { rescheduleError, shiftDate, shiftDays } from '@/lib/sale-changes';
 import { SaleChargeError, collectCharge, createCharge, validSupplier } from '@/lib/sale-charges';
+import { withIdempotency } from '@/lib/idempotency';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,8 +39,27 @@ const schema = z.object({
 const ITEM_DATE_FIELDS = ['departureTime', 'arrivalTime', 'tourDate', 'returnDepartureTime', 'returnArrivalTime', 'supplierDeadline'] as const;
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
+type Ctx = { params: Promise<{ id: string }> };
+
+function errorResponse(error: unknown) {
+  if (error instanceof SaleChargeError) return NextResponse.json({ error: error.message }, { status: error.status });
+  const accessError = accessErrorResponse(error);
+  if (accessError) return accessError;
+  console.error('Error rescheduling sale:', error);
+  return NextResponse.json({ error: 'No se pudo reprogramar la venta' }, { status: 500 });
+}
+
+/** Cambio de fecha. Con llave de idempotencia: un reintento no recorre las fechas ni crea el cargo dos veces. */
+export async function POST(request: NextRequest, ctx: Ctx) {
+  try {
+    return await withIdempotency(request, 'reschedule', async () => (await requireAccess('ventas', 'edit')).tenantId, () => reschedule(request, ctx));
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
 /** Cambio de fecha de la venta: nuevas fechas, servicios recorridos y (si aplica) un cargo por el cambio. */
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function reschedule(request: NextRequest, { params }: Ctx) {
   try {
     const access = await requireAccess('ventas', 'edit');
     const { id } = await params;
@@ -137,12 +157,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       publishToTenant(access.tenantId, 'data-changed', { entity: 'bank-accounts' });
       publishToTenant(access.tenantId, 'data-changed', { entity: 'cash' });
     }
-    return NextResponse.json({ ok: true, delta, shiftedItems: shifted, chargeId, collectError });
+    return NextResponse.json({ ok: true, id: booking.id, delta, shiftedItems: shifted, chargeId, collectError });
   } catch (error) {
-    if (error instanceof SaleChargeError) return NextResponse.json({ error: error.message }, { status: error.status });
-    const accessError = accessErrorResponse(error);
-    if (accessError) return accessError;
-    console.error('Error rescheduling sale:', error);
-    return NextResponse.json({ error: 'No se pudo reprogramar la venta' }, { status: 500 });
+    return errorResponse(error);
   }
 }

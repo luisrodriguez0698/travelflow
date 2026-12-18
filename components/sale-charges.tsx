@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleDollarSign, Loader2, Plus, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ import { useRealtimeEvent } from '@/components/realtime-provider';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { PAYMENT_METHODS } from '@/lib/payment-methods';
+import { IDEMPOTENCY_HEADER, newIdempotencyKey } from '@/lib/offline-save';
 import { CHARGE_KINDS, chargesSummary, type ChargeKind } from '@/lib/sale-changes';
 import type { ChargeView } from '@/lib/sale-charges';
 
@@ -264,9 +265,12 @@ function AddChargeDialog({
   const [supplierCost, setSupplierCost] = useState('');
   const [supplierId, setSupplierId] = useState(NONE);
   const [saving, setSaving] = useState(false);
+  // Una llave por cada vez que se abre: doble clic o reintento no crean el cargo dos veces
+  const saveKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    saveKey.current = null;
     setKind('NAME_CHANGE');
     setDescription('');
     setAmount('');
@@ -279,7 +283,7 @@ function AddChargeDialog({
     try {
       const res = await fetch(`/api/sales/${saleId}/charges`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [IDEMPOTENCY_HEADER]: (saveKey.current ??= newIdempotencyKey()) },
         body: JSON.stringify({
           kind,
           description: description.trim(),
@@ -386,9 +390,11 @@ function CollectChargeDialog({
   const [method, setMethod] = useState('TRANSFER');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const saveKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (!charge) return;
+    saveKey.current = null;
     setAmount(String(charge.pending));
     setNote('');
   }, [charge]);
@@ -402,7 +408,7 @@ function CollectChargeDialog({
     try {
       const res = await fetch(`/api/sales/${saleId}/charges/${charge.id}/collect`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [IDEMPOTENCY_HEADER]: (saveKey.current ??= newIdempotencyKey()) },
         body: JSON.stringify({ amount: n, bankAccountId: accountId, paymentMethod: method, note: note.trim() || undefined }),
       });
       const data = await res.json().catch(() => ({}));

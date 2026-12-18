@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, Loader2 } from 'lucide-react';
 import {
   ResponsiveDialog,
@@ -18,6 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/lib/toast';
+import { IDEMPOTENCY_HEADER, newIdempotencyKey } from '@/lib/offline-save';
 import { shiftDate, shiftDays } from '@/lib/sale-changes';
 import { ChargeAccountSelect, ChargeMethodSelect, type ChargeAccount, type ChargeSupplier } from '@/components/sale-charges';
 
@@ -65,9 +66,12 @@ export function SaleRescheduleDialog({
   const [accountId, setAccountId] = useState('');
   const [method, setMethod] = useState('TRANSFER');
   const [saving, setSaving] = useState(false);
+  // Una llave por cada vez que se abre: un reintento no recorre las fechas dos veces
+  const saveKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    saveKey.current = null;
     setDeparture(null);
     setRet(null);
     setRetTouched(false);
@@ -94,7 +98,7 @@ export function SaleRescheduleDialog({
     try {
       const res = await fetch(`/api/sales/${saleId}/reschedule`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [IDEMPOTENCY_HEADER]: (saveKey.current ??= newIdempotencyKey()) },
         body: JSON.stringify({
           departureDate: departure.toISOString(),
           ...(suggestedReturn ? { returnDate: suggestedReturn.toISOString() } : retTouched ? { returnDate: null } : {}),

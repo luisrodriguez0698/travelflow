@@ -5,6 +5,7 @@ import { getSessionUser } from '@/lib/get-tenant';
 import { publishToTenant } from '@/lib/realtime';
 import { CHARGE_KINDS, type ChargeKind } from '@/lib/sale-changes';
 import { SaleChargeError, createCharge, listCharges } from '@/lib/sale-charges';
+import { withIdempotency } from '@/lib/idempotency';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +38,16 @@ const schema = z.object({
   supplierId: z.string().max(60).nullable().optional(),
 });
 
-export async function POST(request: NextRequest, { params }: Ctx) {
+// Con llave de idempotencia: doble clic, reintento o dos pestañas no crean el cargo dos veces
+export async function POST(request: NextRequest, ctx: Ctx) {
+  try {
+    return await withIdempotency(request, 'sale-charge', async () => (await requireAccess('ventas', 'edit')).tenantId, () => addCharge(request, ctx));
+  } catch (error) {
+    return errorResponse(error, 'No se pudo agregar el cargo');
+  }
+}
+
+async function addCharge(request: NextRequest, { params }: Ctx) {
   try {
     const access = await requireAccess('ventas', 'edit');
     const { id } = await params;

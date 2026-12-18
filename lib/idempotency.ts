@@ -14,7 +14,7 @@ const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const STALE_MS = 2 * 60 * 1000;
 const KEEP_DAYS = 7;
 
-export type IdempotencyScope = 'quotation' | 'sale' | 'payment' | 'inbox-message' | 'chat-message';
+export type IdempotencyScope = 'quotation' | 'sale' | 'payment' | 'inbox-message' | 'chat-message' | 'sale-charge' | 'charge-payment' | 'reschedule';
 
 interface Options {
   /** Id de lo creado, sacado de la respuesta exitosa (por defecto `body.id`). */
