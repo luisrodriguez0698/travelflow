@@ -1,5 +1,9 @@
 import { prisma } from './prisma';
 import { publishToUser } from './realtime';
+import { clientIp } from './client-ip';
+
+/** Pais que agrega Cloudflare ("MX"); XX/T1 = desconocido o Tor */
+const cfCountry = (v: string | undefined) => (v && /^[A-Z]{2}$/.test(v) && v !== 'XX' && v !== 'T1' ? v : undefined);
 
 // Sesiones por usuario: cada inicio de sesion crea un registro con el equipo y el
 // navegador. El JWT lleva su id (sid); en cada revision se confirma que siga vigente.
@@ -27,9 +31,9 @@ function decode(v: string | undefined) {
 /** Registra la sesion nueva y cierra las que pasen del maximo. Devuelve su id. */
 export async function openUserSession(userId: string, tenantId: string, headers: HeaderBag): Promise<string | null> {
   const ua = one(headers['user-agent'])?.slice(0, 400);
-  const ip = one(headers['x-forwarded-for'])?.split(',')[0]?.trim().slice(0, 64);
+  const ip = clientIp(headers);
   // Vercel agrega la ubicacion aproximada por IP (sin servicios externos)
-  const location = [decode(one(headers['x-vercel-ip-city'])), one(headers['x-vercel-ip-country-region']), one(headers['x-vercel-ip-country'])]
+  const location = [decode(one(headers['x-vercel-ip-city'])), one(headers['x-vercel-ip-country-region']), one(headers['x-vercel-ip-country']) || cfCountry(one(headers['cf-ipcountry']))]
     .filter(Boolean)
     .join(', ')
     .slice(0, 120);

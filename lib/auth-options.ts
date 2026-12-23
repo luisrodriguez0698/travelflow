@@ -215,7 +215,7 @@ export const authOptions: NextAuthOptions = {
         // Alguien entro con una cuenta del panel de la plataforma: aviso por correo
         if (isPlatformAdminEmail(user.email)) {
           void logSecurityEvent({ type: 'PLATFORM_ADMIN_LOGIN', tenantId: user.tenantId, userId: user.id, email: user.email, headers });
-          void sendLoginAlert(user.email, headers['user-agent'], headers['x-forwarded-for']?.split(',')[0]?.trim());
+          void sendLoginAlert(user.email, headers['user-agent'], clientIp(headers));
         }
 
         // Registro de la sesion (equipo, navegador): se puede ver y cerrar desde Mi perfil

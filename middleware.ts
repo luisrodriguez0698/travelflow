@@ -80,6 +80,22 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
   const hostname = (req.headers.get('host') ?? '').split(':')[0]; // strip port
   const { pathname } = req.nextUrl;
 
+  // ── Dominio viejo de Railway → dominio propio (niix.mx). Solo paginas: las APIs
+  // siguen respondiendo ahi (webhooks de Stripe/Meta y pestañas ya abiertas)
+  // hasta que se actualicen. Los links ya enviados (/v/, /c/, /evento/) llegan al nuevo.
+  if (
+    hostname.endsWith('.up.railway.app') &&
+    hostname !== APP_HOSTNAME &&
+    APP_HOSTNAME !== 'localhost' &&
+    !APP_HOSTNAME.endsWith('.up.railway.app') &&
+    !pathname.startsWith('/api/') &&
+    !pathname.startsWith('/_next/') &&
+    (req.method === 'GET' || req.method === 'HEAD')
+  ) {
+    const url = new URL(`${pathname}${req.nextUrl.search}`, `https://${APP_HOSTNAME}`);
+    return NextResponse.redirect(url, 308);
+  }
+
   // ── 0. Portal del cliente: funciona en el dominio del SaaS y en el de la agencia
   // (viajaentrenubes.com/v/...). Lo protege su token + PIN, no la sesion.
   // Igual las invitaciones a eventos y sus APIs publicas.

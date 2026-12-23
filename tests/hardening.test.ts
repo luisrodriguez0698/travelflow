@@ -44,3 +44,20 @@ test('limite: rateLimitPeek consulta sin contar', () => {
   assert.equal(blocked.allowed, false);
   assert.ok(blocked.retryAfterSeconds > 0);
 });
+
+test('IP real: solo se cree a Cloudflare si la conexion viene de Cloudflare', async () => {
+  const { clientIp, isCloudflareIp } = await import('../lib/client-ip');
+  assert.equal(isCloudflareIp('104.16.1.1'), true);
+  assert.equal(isCloudflareIp('172.71.255.1'), true);
+  assert.equal(isCloudflareIp('2606:4700:10::6816:1'), true);
+  assert.equal(isCloudflareIp('8.8.8.8'), false);
+  assert.equal(isCloudflareIp('2001:db8::1'), false);
+  assert.equal(isCloudflareIp('basura'), false);
+  // Detras de Cloudflare: la IP del visitante
+  assert.equal(clientIp(new Headers({ 'x-forwarded-for': '162.158.5.5', 'cf-connecting-ip': '201.141.2.3' })), '201.141.2.3');
+  // Directo a Railway con la cabecera inventada: se ignora
+  assert.equal(clientIp(new Headers({ 'x-forwarded-for': '45.33.1.1', 'cf-connecting-ip': '1.2.3.4' })), '45.33.1.1');
+  // Sin Cloudflare: igual que antes
+  assert.equal(clientIp({ 'x-forwarded-for': '201.141.2.3, 10.0.0.1' }), '201.141.2.3');
+  assert.equal(clientIp(undefined), 'local');
+});
