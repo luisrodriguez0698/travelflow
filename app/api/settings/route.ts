@@ -38,33 +38,59 @@ export async function GET() {
   }
 }
 
-// Actualizar configuración de la agencia
+const MAX = { name: 120, email: 160, phone: 40, address: 500, policies: 10000, logo: 1000 } as const;
+
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+// El logo solo puede ser una URL https/http o una ruta de archivo propia (nunca javascript:, data:, etc.)
+const validLogo = (v: string) => /^https?:\/\/[^\s"'<>]+$/i.test(v) || /^[\w\-./]+$/.test(v);
+
+// Actualizar configuración de la agencia. Solo cambia los campos que se envían,
+// así el logo se guarda al instante sin tocar lo que se esté editando en el formulario.
 export async function PUT(request: NextRequest) {
   try {
     const tenantId = await requirePermission('configuracion', 'edit');
-    const body = await request.json();
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 });
+    }
 
-    const { name, logo, email, phone, address, policies, anniversaryDate } = body;
+    const data: {
+      name?: string;
+      logo?: string | null;
+      email?: string;
+      phone?: string;
+      address?: string | null;
+      policies?: string | null;
+      anniversaryDate?: Date | null;
+    } = {};
 
-    if (!name || !name.trim()) {
-      return NextResponse.json(
-        { error: 'El nombre de la agencia es obligatorio' },
-        { status: 400 }
-      );
+    if ('name' in body) {
+      const name = text(body.name, MAX.name);
+      if (!name) {
+        return NextResponse.json({ error: 'El nombre de la agencia es obligatorio' }, { status: 400 });
+      }
+      data.name = name;
+    }
+    if ('logo' in body) {
+      const logo = text(body.logo, MAX.logo);
+      if (logo && !validLogo(logo)) {
+        return NextResponse.json({ error: 'El logo no es válido' }, { status: 400 });
+      }
+      data.logo = logo || null;
+    }
+    if ('email' in body) data.email = text(body.email, MAX.email);
+    if ('phone' in body) data.phone = text(body.phone, MAX.phone);
+    if ('address' in body) data.address = text(body.address, MAX.address) || null;
+    if ('policies' in body) data.policies = text(body.policies, MAX.policies) || null;
+    // Aniversario de la agencia (sale en la Agenda)
+    if ('anniversaryDate' in body) {
+      data.anniversaryDate = typeof body.anniversaryDate === 'string' ? dayInput(body.anniversaryDate) : null;
     }
 
     const tenant = await prisma.tenant.update({
       where: { id: tenantId },
-      data: {
-        name: name.trim(),
-        logo: logo || null,
-        email: email?.trim() || '',
-        phone: phone?.trim() || '',
-        address: address?.trim() || null,
-        policies: policies?.trim() || null,
-        // Aniversario de la agencia (sale en la Agenda); sin el campo no se toca
-        ...(anniversaryDate !== undefined && { anniversaryDate: dayInput(anniversaryDate) }),
-      },
+      data,
       select: {
         id: true,
         name: true,

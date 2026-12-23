@@ -300,7 +300,7 @@ function AccessGrant({ onGranted }: { onGranted: () => void }) {
       >
         {state === 'busy' ? 'Dando permiso…' : 'Dar permiso por 1 hora'}
       </button>
-      <Link href="/settings" onClick={(e) => e.stopPropagation()} className="text-[11px] underline underline-offset-2 opacity-80">
+      <Link href="/settings?s=soporte" onClick={(e) => e.stopPropagation()} className="text-[11px] underline underline-offset-2 opacity-80">
         Ver o quitar permiso
       </Link>
     </div>

@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowDown, ArrowUp, Loader2, Lock, Plus, RotateCcw, Save, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Lock, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { DirtyReporter, SaveButton } from '@/components/ui/save-button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
@@ -46,7 +47,8 @@ const trimStages = (list: PiloStage[]) => list.map((s) => ({ label: s.label.repl
  * Configuracion → Instrucciones para Pilo: tono, politicas, preguntas frecuentes y las etapas
  * del resumen. Pilo IA las lee en cada sugerencia y resumen (no hay que "entrenarlo").
  */
-export function PiloInstructionsCard({ canEdit }: { canEdit: boolean }) {
+export function PiloInstructionsCard({ canEdit, onDirtyChange }: { canEdit: boolean; onDirtyChange?: (dirty: boolean) => void }) {
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [data, setData] = useState<Loaded | null>(null);
   const [form, setForm] = useState<PiloInstructions>(emptyPiloInstructions);
   const [stages, setStages] = useState<PiloStage[]>(DEFAULT_PILO_STAGES);
@@ -144,6 +146,7 @@ export function PiloInstructionsCard({ canEdit }: { canEdit: boolean }) {
       setIntake(savedIntake);
       setForm(instructions);
       setStages(savedStages);
+      setSavedAt(Date.now());
       toast.success('Listo: Pilo ya usa tus instrucciones');
     } catch {
       toast.error('Sin conexión: no se guardaron las instrucciones');
@@ -154,6 +157,7 @@ export function PiloInstructionsCard({ canEdit }: { canEdit: boolean }) {
 
   return (
     <Card id="pilo" className="scroll-mt-24 overflow-hidden">
+      <DirtyReporter dirty={canEdit && dirty} onChange={onDirtyChange} />
       <div className="flex flex-wrap items-center gap-4 border-b bg-gradient-to-r from-sky-50 via-card to-blue-50 px-5 py-4 dark:from-sky-500/10 dark:via-card dark:to-blue-500/10">
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white shadow-sm">
           <PlaneMascot size={38} mood="wave" />
@@ -356,10 +360,7 @@ export function PiloInstructionsCard({ canEdit }: { canEdit: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/30 px-5 py-3">
         <p className="text-xs text-muted-foreground">Pilo nunca inventa precios: esos los toma de tu catálogo. Aquí solo va cómo hablas y cómo trabajas.</p>
         {canEdit && (
-          <Button size="sm" onClick={save} disabled={!dirty || saving} className="gap-1.5">
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Guardar
-          </Button>
+          <SaveButton size="sm" onClick={save} saving={saving} savedAt={savedAt} disabled={!dirty} />
         )}
       </div>
     </Card>

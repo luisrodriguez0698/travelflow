@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { SaveButton } from '@/components/ui/save-button';
 import { CalendarX2, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,10 +22,19 @@ const toTiers = (rows: Row[]): PolicyTier[] => rows.map((r) => ({ days: Number(r
  * Politica de cancelacion: segun cuantos dias faltan para el viaje, que % del
  * total se retiene. Solo SUGIERE al cancelar; quien cancela decide.
  */
-export function CancellationPolicyCard({ canEdit }: { canEdit: boolean }) {
+export function CancellationPolicyCard({ canEdit, onDirtyChange }: { canEdit: boolean; onDirtyChange?: (dirty: boolean) => void }) {
   const [enabled, setEnabled] = useState(false);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  // Lo ultimo guardado, para saber si hay cambios pendientes
+  const [snapshot, setSnapshot] = useState('');
+  const current = rows ? JSON.stringify({ enabled, rows }) : '';
+  const dirty = !!rows && current !== snapshot;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   useEffect(() => {
     fetch('/api/settings/cancellation-policy')
@@ -32,6 +42,7 @@ export function CancellationPolicyCard({ canEdit }: { canEdit: boolean }) {
       .then((d: { configured: boolean; tiers: PolicyTier[] }) => {
         setEnabled(d.configured);
         setRows(toRows(d.tiers));
+        setSnapshot(JSON.stringify({ enabled: d.configured, rows: toRows(d.tiers) }));
       })
       .catch(() => toast.error('No se pudo cargar la política de cancelación'));
   }, []);
@@ -60,6 +71,8 @@ export function CancellationPolicyCard({ canEdit }: { canEdit: boolean }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
       setRows(toRows(data.tiers));
+      setSnapshot(JSON.stringify({ enabled, rows: toRows(data.tiers) }));
+      setSavedAt(Date.now());
       toast.success(enabled ? 'Política de cancelación guardada' : 'Política de cancelación desactivada');
     } finally {
       setSaving(false);
@@ -123,10 +136,9 @@ export function CancellationPolicyCard({ canEdit }: { canEdit: boolean }) {
 
       {canEdit && (
         <div className="flex justify-end">
-          <Button onClick={save} disabled={saving || Boolean(error)}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <SaveButton onClick={save} saving={saving} savedAt={savedAt} disabled={Boolean(error) || !dirty}>
             Guardar política
-          </Button>
+          </SaveButton>
         </div>
       )}
     </Card>

@@ -584,11 +584,11 @@ export const SECTION_TOURS: TourDef[] = [
     title: 'Mi perfil y notificaciones',
     path: '/profile',
     steps: [
-      { title: 'Tu perfil', description: 'Aquí cambias tu nombre, teléfono, correo de acceso y contraseña.' },
+      { title: 'Tu perfil', description: 'Aquí cambias tu foto, nombre, teléfono, correo de acceso y contraseña. Todo es solo tuyo: no afecta al resto del equipo.' },
       {
-        element: 'profile-app',
-        title: 'App y notificaciones',
-        description: 'Instala NIIX como app y activa las <b>notificaciones</b> (cuotas por vencer y la actividad del equipo) y el <b>sonido</b>. Se configura en <b>cada dispositivo</b>: hazlo en tu celular y en tu PC.',
+        element: 'profile-nav',
+        title: 'Todo por pestañas',
+        description: '<b>Cuenta</b> (tus datos), <b>Seguridad</b> (contraseña, verificación en dos pasos y sesiones abiertas), <b>Avisos y app</b> (instalar NIIX, notificaciones y sonido, se configuran en <b>cada dispositivo</b>) y <b>Calendario</b> (tu agenda en Google o iPhone).',
       },
     ],
   },
@@ -598,13 +598,16 @@ export const SECTION_TOURS: TourDef[] = [
     path: '/settings',
     module: 'configuracion',
     steps: [
-      { element: 'settings-agency', title: 'Datos de la agencia', description: 'Logo, contacto y políticas. Aparecen en los PDF de ventas y cotizaciones.' },
       {
-        element: 'settings-messages',
-        title: 'Mensajes de WhatsApp',
-        description: 'Edita el texto de cada seguimiento (bienvenida, cotización, cobranza, viaje, reseña). Usa variables como <b>{nombre}</b> o <b>{destino}</b> y mira la vista previa.',
+        element: 'settings-nav',
+        title: 'Todo ordenado por temas',
+        description: 'Elige una sección del menú: <b>Agencia</b> (datos, plan, dominio), <b>Ventas</b> (textos del PDF, cancelaciones), <b>Comunicación</b> (mensajes de WhatsApp y Pilo IA), <b>Reportes</b> y <b>Seguridad y datos</b>.',
       },
-      { element: 'settings-danger', title: 'Zona de peligro', description: 'Solo el propietario: restablecer datos o eliminar la agencia.' },
+      {
+        element: 'settings-agency',
+        title: 'Datos de la agencia',
+        description: 'Logo, nombre y contacto. A la derecha ves cómo quedan en tus PDF. El logo se guarda solo; el resto con la barra de <b>Guardar</b> que aparece abajo al hacer un cambio.',
+      },
     ],
   },
 ];

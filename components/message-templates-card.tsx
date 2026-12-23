@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Loader2, MessageCircle, RotateCcw, Save } from 'lucide-react';
+import { ChevronDown, Loader2, MessageCircle, RotateCcw } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { DirtyReporter, SaveButton } from '@/components/ui/save-button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import {
@@ -26,7 +27,8 @@ type Group = (typeof TEMPLATE_GROUPS)[number];
  * Configuracion → Mensajes de WhatsApp: el texto de cada seguimiento que sugiere
  * el sistema (Que hago hoy, Prospectos, link de cotizacion).
  */
-export function MessageTemplatesCard({ canEdit }: { canEdit: boolean }) {
+export function MessageTemplatesCard({ canEdit, onDirtyChange }: { canEdit: boolean; onDirtyChange?: (dirty: boolean) => void }) {
+  const [savedKey, setSavedKey] = useState<{ key: TemplateKey; at: number } | null>(null);
   const [saved, setSaved] = useState<TemplateBodies | null>(null);
   const [drafts, setDrafts] = useState<Partial<TemplateBodies>>({});
   const [group, setGroup] = useState<Group>('Prospectos');
@@ -50,6 +52,7 @@ export function MessageTemplatesCard({ canEdit }: { canEdit: boolean }) {
 
   const textOf = (k: TemplateKey) => drafts[k] ?? saved?.[k] ?? MESSAGE_TEMPLATES[k].body;
   const dirty = (k: TemplateKey) => drafts[k] !== undefined && drafts[k] !== (saved?.[k] ?? MESSAGE_TEMPLATES[k].body);
+  const anyDirty = (Object.keys(drafts) as TemplateKey[]).some(dirty);
   const isCustom = (k: TemplateKey) => (saved?.[k] ?? MESSAGE_TEMPLATES[k].body) !== MESSAGE_TEMPLATES[k].body;
 
   const save = async (k: TemplateKey, body: string) => {
@@ -69,6 +72,7 @@ export function MessageTemplatesCard({ canEdit }: { canEdit: boolean }) {
         return next;
       });
       invalidateMessageTemplates();
+      setSavedKey({ key: k, at: Date.now() });
       toast.success(d.custom ? 'Mensaje guardado' : 'Se restauró el mensaje original');
     } catch (e) {
       toast.error((e as Error).message);
@@ -95,6 +99,7 @@ export function MessageTemplatesCard({ canEdit }: { canEdit: boolean }) {
 
   return (
     <Card id="mensajes" data-tour="settings-messages" className="scroll-mt-20 p-6">
+      <DirtyReporter dirty={canEdit && anyDirty} onChange={onDirtyChange} />
       <div className="mb-4 flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600">
           <MessageCircle className="h-5 w-5" />
@@ -182,10 +187,13 @@ export function MessageTemplatesCard({ canEdit }: { canEdit: boolean }) {
                       </p>
                       {canEdit && (
                         <div className="flex flex-wrap gap-2 pt-1">
-                          <Button size="sm" onClick={() => save(k, text)} disabled={!dirty(k) || saving === k || !text.trim()}>
-                            {saving === k ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
-                            Guardar
-                          </Button>
+                          <SaveButton
+                            size="sm"
+                            onClick={() => save(k, text)}
+                            saving={saving === k}
+                            savedAt={savedKey?.key === k ? savedKey.at : null}
+                            disabled={!dirty(k) || !text.trim()}
+                          />
                           {(isCustom(k) || dirty(k)) && (
                             <Button size="sm" variant="ghost" onClick={() => save(k, '')} disabled={saving === k}>
                               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />

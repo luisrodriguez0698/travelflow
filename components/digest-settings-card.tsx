@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CalendarClock, Clock, Loader2, Mail, Send } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { SaveButton } from '@/components/ui/save-button';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -42,8 +43,14 @@ const nextLabel = (d: Date, hour: number) =>
   `${new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' }).format(d)}, ${formatHour(hour)}`;
 
 /** Resumen por correo: activar, cuando sale, que incluye y a quien le llega. */
-export function DigestSettingsCard() {
+export function DigestSettingsCard({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
   const [s, setS] = useState<Setting | null>(null);
+  const [snapshot, setSnapshot] = useState('');
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const dirty = !!s && JSON.stringify(s) !== snapshot;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
   const [team, setTeam] = useState<Member[]>([]);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
@@ -53,6 +60,7 @@ export function DigestSettingsCard() {
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => {
         setS(d.setting);
+        setSnapshot(JSON.stringify(d.setting));
         setTeam(d.team);
       })
       .catch(() => toast.error('No se pudo cargar el resumen por correo'));
@@ -75,6 +83,8 @@ export function DigestSettingsCard() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
       setS(next);
+      setSnapshot(JSON.stringify(next));
+      setSavedAt(Date.now());
       toast.success('Resumen por correo guardado');
     } finally {
       setSaving(false);
@@ -248,10 +258,7 @@ export function DigestSettingsCard() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => save(s)} disabled={saving}>
-          {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Guardar
-        </Button>
+        <SaveButton onClick={() => save(s)} saving={saving} savedAt={savedAt} disabled={!dirty} />
         <Button variant="outline" onClick={preview} disabled={sending || s.sections.length === 0}>
           {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
           Enviarme una prueba

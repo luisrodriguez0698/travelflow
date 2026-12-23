@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { SessionsCard } from '@/components/sessions-card';
 import { signOut, useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
@@ -8,7 +9,10 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { UserCircle, Mail, KeyRound, Save, Loader2, Eye, EyeOff, Building2, Smartphone, Camera } from 'lucide-react';
+import { UserCircle, Mail, KeyRound, Loader2, Eye, EyeOff, Building2, Smartphone, Camera, ShieldCheck, Bell, CalendarDays, CalendarClock } from 'lucide-react';
+import { SaveButton } from '@/components/ui/save-button';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { SectionNav, SectionStrip, useActiveSection, type SectionItem } from '@/components/settings/section-layout';
 import { toast } from '@/lib/toast';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } from '@/lib/password';
 import { PageSkeleton } from '@/components/skeletons';
@@ -93,6 +97,7 @@ export default function ProfilePage() {
     confirmPassword: '',
   });
   const [saving, setSaving] = useState<ProfileUpdate['type'] | null>(null);
+  const [savedAt, setSavedAt] = useState<Partial<Record<ProfileUpdate['type'], number>>>({});
 
   const loadProfile = async () => {
     try {
@@ -164,6 +169,7 @@ export default function ProfilePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       toast.success(successMessage);
+      setSavedAt((m) => ({ ...m, [payload.type]: Date.now() }));
       // Refresca nombre/correo en la sesion (navbar, menu de usuario)
       await refreshSession();
       await loadProfile();
@@ -222,292 +228,293 @@ export default function ProfilePage() {
     }
   };
 
-  if (loading) {
-    return (
-      <PageSkeleton variant="form" />
-    );
-  }
+  // ─── Pestañas y cambios sin guardar ───
+  const tabs = useMemo<SectionItem[]>(
+    () => [
+      { id: 'cuenta', label: 'Cuenta', hint: 'Nombre, teléfono y correo', icon: UserCircle, group: 'Mi cuenta' },
+      { id: 'seguridad', label: 'Seguridad', hint: 'Contraseña, 2 pasos, sesiones', icon: ShieldCheck, group: 'Mi cuenta' },
+      { id: 'avisos', label: 'Avisos y app', hint: 'Notificaciones y sonido', icon: Bell, group: 'Este dispositivo' },
+      { id: 'calendario', label: 'Calendario', hint: 'Tu agenda en Google o iPhone', icon: CalendarDays, group: 'Este dispositivo' },
+    ],
+    []
+  );
+  const tabIds = useMemo(() => tabs.map((t) => t.id), [tabs]);
+  const [tab, setTab] = useActiveSection(tabIds, 'cuenta');
+  const current = tabs.find((t) => t.id === tab) ?? tabs[0];
 
+  const infoDirty = !!profile && (info.name.trim() !== (profile.name ?? '').trim() || info.phone.trim() !== (profile.phone ?? '').trim());
+  const emailDirty = !!(emailForm.email || emailForm.currentPassword);
+  const passwordDirty = !!(passwordForm.currentPassword || passwordForm.newPassword || passwordForm.confirmPassword);
+  // Los formularios viven en la pagina: cambiar de pestaña no borra nada; solo se avisa al salir
+  const { dialog } = useUnsavedGuard(infoDirty || emailDirty || passwordDirty);
+  const dirtyIds = [infoDirty || emailDirty ? 'cuenta' : '', passwordDirty ? 'seguridad' : ''].filter(Boolean);
+
+  const selectTab = (id: string) => {
+    if (id === tab) return;
+    setTab(id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  if (loading) return <PageSkeleton variant="form" />;
   if (!profile) return null;
 
+  const memberSince = new Date(profile.createdAt).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+
+  const avatarControl = (size: 'lg' | 'sm') => (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => avatarInput.current?.click()}
+        disabled={avatarBusy}
+        className="group relative block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        aria-label="Cambiar foto de perfil"
+      >
+        <UserAvatar
+          name={profile.name || profile.email}
+          src={profile.avatar}
+          className={size === 'lg' ? 'h-24 w-24 text-3xl shadow-xl shadow-primary/25 ring-4 ring-card' : 'h-16 w-16 text-xl shadow-lg shadow-primary/20'}
+        />
+        <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
+          <Camera className="h-6 w-6" />
+        </span>
+        {avatarBusy && (
+          <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45">
+            <Loader2 className="h-6 w-6 animate-spin text-white" />
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => avatarInput.current?.click()}
+        disabled={avatarBusy}
+        className="absolute -bottom-0.5 -right-0.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground shadow"
+        aria-label="Cambiar foto de perfil"
+      >
+        <Camera className="h-4 w-4" />
+      </button>
+    </div>
+  );
+
+  const photoLinks = (
+    <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 lg:justify-center">
+      <button type="button" onClick={() => avatarInput.current?.click()} disabled={avatarBusy} className="text-xs font-medium text-primary hover:underline disabled:opacity-50">
+        {profile.avatar ? 'Cambiar foto' : 'Agregar foto'}
+      </button>
+      {profile.avatar && (
+        <button type="button" onClick={handleAvatarRemove} disabled={avatarBusy} className="text-xs font-medium text-destructive hover:underline disabled:opacity-50">
+          Quitar foto
+        </button>
+      )}
+    </div>
+  );
+
+  // Tarjeta del perfil: arriba del menu en escritorio, compacta en celular
+  const profileCard = (
+    <Card className="mb-5 hidden overflow-hidden lg:block">
+      <div className="h-16 bg-gradient-to-br from-primary/80 via-blue-500/70 to-sky-400/60" />
+      <div className="-mt-12 flex flex-col items-center px-5 pb-5 text-center">
+        {avatarControl('lg')}
+        <p className="mt-3 w-full truncate text-lg font-semibold">{profile.name || 'Sin nombre'}</p>
+        <p className="w-full truncate text-sm text-muted-foreground">{profile.email}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <Badge className="bg-primary/10 text-primary hover:bg-primary/10">{profile.roleName}</Badge>
+        </div>
+        <div className="mt-4 w-full space-y-1.5 border-t pt-4 text-left text-xs text-muted-foreground">
+          <p className="flex items-center gap-2">
+            <Building2 className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{profile.tenantName}</span>
+          </p>
+          <p className="flex items-center gap-2">
+            <CalendarClock className="h-3.5 w-3.5 shrink-0" /> Miembro desde {memberSince}
+          </p>
+        </div>
+        <div className="mt-3">{photoLinks}</div>
+      </div>
+    </Card>
+  );
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold">Mi perfil</h1>
-        <p className="text-muted-foreground mt-1">
-          Administra tus datos personales y la seguridad de tu cuenta
-        </p>
+    <div className="mx-auto w-full max-w-7xl">
+      <input
+        ref={avatarInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = ''; // permite elegir la misma foto otra vez
+          if (file) handleAvatarChange(file);
+        }}
+      />
+
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Mi perfil</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Tus datos, tu seguridad y cómo te avisa NIIX. Solo te afecta a ti.</p>
       </div>
 
-      {/* Summary */}
-      <Card className="p-6">
-        <div className="flex items-center gap-4">
-          {/* Foto de perfil: clic para cambiarla */}
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => avatarInput.current?.click()}
-              disabled={avatarBusy}
-              className="group relative block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              aria-label="Cambiar foto de perfil"
+      {/* Celular: resumen compacto */}
+      <Card className="mb-4 flex items-center gap-4 p-4 lg:hidden">
+        {avatarControl('sm')}
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{profile.name || 'Sin nombre'}</p>
+          <p className="truncate text-sm text-muted-foreground">{profile.email}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <Badge className="bg-primary/10 text-primary hover:bg-primary/10">{profile.roleName}</Badge>
+            <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+              <Building2 className="h-3 w-3" /> {profile.tenantName}
+            </span>
+          </div>
+        </div>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-10">
+        <SectionNav items={tabs} active={tab} onSelect={selectTab} dirtyIds={dirtyIds} tour="profile-nav" header={profileCard} />
+
+        <main className="min-w-0">
+          <SectionStrip group={current.group} label={current.label} access="personal" />
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={tab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="space-y-6"
             >
-              <UserAvatar
-                name={profile.name || profile.email}
-                src={profile.avatar}
-                className="w-20 h-20 text-2xl shadow-lg shadow-blue-500/25"
-              />
-              <span className="absolute inset-0 rounded-full bg-black/45 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                {avatarBusy ? <Loader2 className="w-6 h-6 animate-spin" /> : <Camera className="w-6 h-6" />}
-              </span>
-              {avatarBusy && (
-                <span className="absolute inset-0 rounded-full bg-black/45 flex items-center justify-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-white" />
-                </span>
+              {tab === 'cuenta' && (
+                <div className="grid gap-6 2xl:grid-cols-2">
+                  <Card className="p-5 sm:p-6">
+                    <SectionTitle icon={UserCircle} title="Información personal" text="Así te ve tu equipo en NIIX." />
+                    <form noValidate onSubmit={handleSaveInfo} className="space-y-4">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="name">Nombre completo *</Label>
+                          <Input id="name" value={info.name} maxLength={120} onChange={(e) => setInfo({ ...info, name: e.target.value })} disabled={saving !== null} autoComplete="name" />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="phone">Teléfono</Label>
+                          <Input id="phone" type="tel" placeholder="9611234567" maxLength={40} value={info.phone} onChange={(e) => setInfo({ ...info, phone: e.target.value })} disabled={saving !== null} autoComplete="tel" />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-3">
+                        {infoDirty && saving !== 'info' && (
+                          <button type="button" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setInfo({ name: profile.name || '', phone: profile.phone || '' })}>
+                            Descartar
+                          </button>
+                        )}
+                        <SaveButton type="submit" saving={saving === 'info'} savedAt={savedAt.info} disabled={!infoDirty || (saving !== null && saving !== 'info')}>
+                          Guardar cambios
+                        </SaveButton>
+                      </div>
+                    </form>
+                  </Card>
+
+                  <Card className="p-5 sm:p-6">
+                    <SectionTitle icon={Mail} title="Correo de acceso" text={<>Hoy entras con <strong className="text-foreground">{profile.email}</strong>.</>} />
+                    <form noValidate onSubmit={handleSaveEmail} className="space-y-4">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="newEmail">Nuevo correo *</Label>
+                          <Input id="newEmail" type="email" placeholder="nuevo@correo.com" value={emailForm.email} onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })} disabled={saving !== null} autoComplete="email" required />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="emailPassword">Contraseña actual *</Label>
+                          <PasswordInput id="emailPassword" value={emailForm.currentPassword} onChange={(currentPassword) => setEmailForm({ ...emailForm, currentPassword })} disabled={saving !== null} autoComplete="current-password" />
+                        </div>
+                      </div>
+                      <div className="flex justify-end">
+                        <SaveButton
+                          type="submit"
+                          saving={saving === 'email'}
+                          savedAt={savedAt.email}
+                          savedLabel="Correo cambiado"
+                          icon={<Mail className="mr-2 h-4 w-4" />}
+                          disabled={(saving !== null && saving !== 'email') || !emailForm.email || !emailForm.currentPassword}
+                        >
+                          Cambiar correo
+                        </SaveButton>
+                      </div>
+                    </form>
+                  </Card>
+                </div>
               )}
-            </button>
-            {/* Boton visible en celular (sin hover) */}
-            <button
-              type="button"
-              onClick={() => avatarInput.current?.click()}
-              disabled={avatarBusy}
-              className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-primary text-primary-foreground border-2 border-card flex items-center justify-center shadow"
-              aria-label="Cambiar foto de perfil"
-            >
-              <Camera className="w-4 h-4" />
-            </button>
-            <input
-              ref={avatarInput}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = ''; // permite elegir la misma foto otra vez
-                if (file) handleAvatarChange(file);
-              }}
-            />
-          </div>
-          <div className="min-w-0">
-            <p className="text-lg font-semibold truncate">{profile.name || 'Sin nombre'}</p>
-            <p className="text-sm text-muted-foreground truncate">{profile.email}</p>
-            <div className="flex flex-wrap items-center gap-2 mt-2">
-              <Badge className="bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
-                {profile.roleName}
-              </Badge>
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                <Building2 className="w-3 h-3" />
-                {profile.tenantName}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2">
-              <button
-                type="button"
-                onClick={() => avatarInput.current?.click()}
-                disabled={avatarBusy}
-                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
-              >
-                {profile.avatar ? 'Cambiar foto' : 'Agregar foto'}
-              </button>
-              {profile.avatar && (
-                <button
-                  type="button"
-                  onClick={handleAvatarRemove}
-                  disabled={avatarBusy}
-                  className="text-xs font-medium text-destructive hover:underline disabled:opacity-50"
-                >
-                  Quitar foto
-                </button>
+
+              {tab === 'seguridad' && (
+                <>
+                  <Card className="p-5 sm:p-6">
+                    <SectionTitle icon={KeyRound} title="Contraseña" text="Al cambiarla se cierran tus sesiones y vuelves a entrar con la nueva." />
+                    <form noValidate onSubmit={handleSavePassword} className="space-y-4">
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <div className="space-y-2">
+                          <Label htmlFor="currentPassword">Contraseña actual *</Label>
+                          <PasswordInput id="currentPassword" value={passwordForm.currentPassword} onChange={(currentPassword) => setPasswordForm({ ...passwordForm, currentPassword })} disabled={saving !== null} autoComplete="current-password" />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="newPassword">Nueva contraseña *</Label>
+                          <PasswordInput id="newPassword" value={passwordForm.newPassword} onChange={(newPassword) => setPasswordForm({ ...passwordForm, newPassword })} disabled={saving !== null} placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`} autoComplete="new-password" />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="confirmNewPassword">Confirmar nueva *</Label>
+                          <PasswordInput id="confirmNewPassword" value={passwordForm.confirmPassword} onChange={(confirmPassword) => setPasswordForm({ ...passwordForm, confirmPassword })} disabled={saving !== null} autoComplete="new-password" />
+                        </div>
+                      </div>
+                      <div className="flex justify-end">
+                        <SaveButton
+                          type="submit"
+                          saving={saving === 'password'}
+                          savedAt={savedAt.password}
+                          savedLabel="Contraseña cambiada"
+                          icon={<KeyRound className="mr-2 h-4 w-4" />}
+                          disabled={(saving !== null && saving !== 'password') || !passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword}
+                        >
+                          Cambiar contraseña
+                        </SaveButton>
+                      </div>
+                    </form>
+                  </Card>
+                  {/* Verificacion en dos pasos (app de codigos) */}
+                  <TwoFactorCard />
+                  {/* Sesiones abiertas: ver equipos y cerrar uno, las demas o todas */}
+                  <SessionsCard />
+                </>
               )}
-            </div>
-          </div>
-        </div>
-      </Card>
 
-      {/* Personal info */}
-      <Card className="p-6">
-        <div className="flex items-center gap-2 mb-6">
-          <UserCircle className="w-5 h-5 text-blue-500" />
-          <h2 className="text-xl font-semibold">Información personal</h2>
-        </div>
-        <form noValidate onSubmit={handleSaveInfo} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Nombre completo *</Label>
-              <Input
-                id="name"
-                value={info.name}
-                onChange={(e) => setInfo({ ...info, name: e.target.value })}
-                disabled={saving !== null}
-                autoComplete="name"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="phone">Teléfono</Label>
-              <Input
-                id="phone"
-                placeholder="9611234567"
-                value={info.phone}
-                onChange={(e) => setInfo({ ...info, phone: e.target.value })}
-                disabled={saving !== null}
-                autoComplete="tel"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end">
-            <Button type="submit" variant="gradient" disabled={saving !== null}>
-              {saving === 'info' ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Save className="w-4 h-4 mr-2" />
+              {tab === 'avisos' && (
+                <Card data-tour="profile-app" className="p-5 sm:p-6">
+                  <SectionTitle icon={Smartphone} title="App y notificaciones" text="Se configuran en cada dispositivo: actívalas en tu celular y en tu PC por separado." />
+                  <div className="grid gap-3 xl:grid-cols-2 [&>*]:min-w-0">
+                    <InstallAppCard />
+                    <PushNotificationsToggle />
+                    <NotificationSoundToggle />
+                    <WhatsAppModeToggle />
+                    <div className="xl:col-span-2">
+                      <NotificationPrefsCard />
+                    </div>
+                  </div>
+                </Card>
               )}
-              Guardar cambios
-            </Button>
-          </div>
-        </form>
-      </Card>
 
-      {/* Email */}
-      <Card className="p-6">
-        <div className="flex items-center gap-2 mb-2">
-          <Mail className="w-5 h-5 text-blue-500" />
-          <h2 className="text-xl font-semibold">Correo electrónico</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-6">
-          Tu correo actual es <strong>{profile.email}</strong>. Es el que usas para iniciar sesión.
-        </p>
-        <form noValidate onSubmit={handleSaveEmail} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="newEmail">Nuevo correo *</Label>
-              <Input
-                id="newEmail"
-                type="email"
-                placeholder="nuevo@correo.com"
-                value={emailForm.email}
-                onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })}
-                disabled={saving !== null}
-                autoComplete="email"
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="emailPassword">Contraseña actual *</Label>
-              <PasswordInput
-                id="emailPassword"
-                value={emailForm.currentPassword}
-                onChange={(currentPassword) => setEmailForm({ ...emailForm, currentPassword })}
-                disabled={saving !== null}
-                autoComplete="current-password"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              variant="gradient"
-              disabled={saving !== null || !emailForm.email || !emailForm.currentPassword}
-            >
-              {saving === 'email' ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Mail className="w-4 h-4 mr-2" />
-              )}
-              Cambiar correo
-            </Button>
-          </div>
-        </form>
-      </Card>
+              {/* Calendario personal para Google Calendar / iPhone */}
+              {tab === 'calendario' && <CalendarFeedCard />}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
 
-      {/* Password */}
-      <Card className="p-6">
-        <div className="flex items-center gap-2 mb-6">
-          <KeyRound className="w-5 h-5 text-blue-500" />
-          <h2 className="text-xl font-semibold">Contraseña</h2>
-        </div>
-        <form noValidate onSubmit={handleSavePassword} className="space-y-4">
-          <div className="space-y-2 sm:max-w-[calc(50%-0.5rem)]">
-            <Label htmlFor="currentPassword">Contraseña actual *</Label>
-            <PasswordInput
-              id="currentPassword"
-              value={passwordForm.currentPassword}
-              onChange={(currentPassword) => setPasswordForm({ ...passwordForm, currentPassword })}
-              disabled={saving !== null}
-              autoComplete="current-password"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="newPassword">Nueva contraseña *</Label>
-              <PasswordInput
-                id="newPassword"
-                value={passwordForm.newPassword}
-                onChange={(newPassword) => setPasswordForm({ ...passwordForm, newPassword })}
-                disabled={saving !== null}
-                placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
-                autoComplete="new-password"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="confirmNewPassword">Confirmar nueva contraseña *</Label>
-              <PasswordInput
-                id="confirmNewPassword"
-                value={passwordForm.confirmPassword}
-                onChange={(confirmPassword) => setPasswordForm({ ...passwordForm, confirmPassword })}
-                disabled={saving !== null}
-                autoComplete="new-password"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              variant="gradient"
-              disabled={
-                saving !== null ||
-                !passwordForm.currentPassword ||
-                !passwordForm.newPassword ||
-                !passwordForm.confirmPassword
-              }
-            >
-              {saving === 'password' ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <KeyRound className="w-4 h-4 mr-2" />
-              )}
-              Cambiar contraseña
-            </Button>
-          </div>
-        </form>
-      </Card>
+      {dialog}
+    </div>
+  );
+}
 
-      {/* Verificacion en dos pasos (app de codigos) */}
-      <TwoFactorCard />
-
-      {/* Calendario personal para Google Calendar / iPhone */}
-      <CalendarFeedCard />
-
-      {/* Sesiones abiertas: ver equipos y cerrar uno, las demas o todas */}
-      <SessionsCard />
-
-      {/* Preferencias de este dispositivo: disponibles para todos los usuarios */}
-      <Card data-tour="profile-app" className="p-6">
-        <div className="flex items-center gap-2 mb-2">
-          <Smartphone className="w-5 h-5 text-blue-500" />
-          <h2 className="text-xl font-semibold">App y notificaciones</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-6">
-          Se configuran en cada dispositivo: actívalas en tu celular y en tu PC por separado.
-        </p>
-        <div className="space-y-3">
-          <InstallAppCard />
-          <PushNotificationsToggle />
-          <NotificationPrefsCard />
-          <NotificationSoundToggle />
-          <WhatsAppModeToggle />
-        </div>
-      </Card>
+function SectionTitle({ icon: Icon, title, text }: { icon: typeof Mail; title: string; text: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex items-start gap-3">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Icon className="h-5 w-5" />
+      </span>
+      <div className="min-w-0">
+        <h2 className="font-semibold">{title}</h2>
+        <p className="text-sm text-muted-foreground">{text}</p>
+      </div>
     </div>
   );
 }

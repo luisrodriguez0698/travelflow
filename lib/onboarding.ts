@@ -96,7 +96,7 @@ export async function getOnboarding(access: Access): Promise<OnboardingStep[] | 
       id: 'website',
       title: 'Publica tu página web',
       description: 'Tu dominio propio: las consultas llegan directo a Prospectos.',
-      href: '/settings',
+      href: '/settings?s=dominio',
       cta: 'Ver opciones',
       done: !!tenant.customDomain || !!tenant.subdomain,
     },

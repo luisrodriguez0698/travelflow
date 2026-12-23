@@ -85,8 +85,8 @@ export const FAQ_GROUPS: { title: string; items: Faq[] }[] = [
     items: [
       {
         q: '¿Cómo descargo un respaldo de mi información?',
-        a: 'En Configuración › Descargar mis datos toca «Descargar respaldo»: te llega un .zip con clientes, ventas, abonos, proveedores, bancos, prospectos y gastos fijos, en archivos que abre Excel. Te recomendamos hacerlo una vez al mes.',
-        href: '/settings',
+        a: 'En Configuración › Respaldo de datos toca «Descargar respaldo»: te llega un .zip con clientes, ventas, abonos, proveedores, bancos, prospectos y gastos fijos, en archivos que abre Excel. Te recomendamos hacerlo una vez al mes.',
+        href: '/settings?s=datos',
         tags: 'respaldo backup exportar descargar zip excel',
       },
       {
