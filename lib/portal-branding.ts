@@ -7,5 +7,5 @@ import { tenantHasPlanItem } from './tenant-plan';
 export async function madeWithHref(tenantId: string): Promise<string | null> {
   if (await tenantHasPlanItem(tenantId, 'web')) return null;
   const base = (process.env.NEXTAUTH_URL || '').replace(/\/$/, '');
-  return base ? `${base}/` : 'https://travelflow.up.railway.app/';
+  return base ? `${base}/` : 'https://niix.mx/';
 }
