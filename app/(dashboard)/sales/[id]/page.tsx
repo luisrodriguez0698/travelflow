@@ -504,7 +504,7 @@ export default function SaleDetailPage() {
     if (!sale) return;
     setGeneratingPdf(true);
     try {
-      await generateReceiptPdf(sale);
+      await generateReceiptPdf(sale, { paymentPlan: true });
       toast({
         title: 'Éxito',
         description: 'PDF descargado correctamente',

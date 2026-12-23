@@ -221,7 +221,14 @@ async function addWatermarkToAllPages(doc: jsPDF, logoBase64: string) {
 }
 
 /** Descarga el PDF; con { download: false } solo lo devuelve (p. ej. para mandarlo por WhatsApp). */
-export async function generateReceiptPdf(sale: SaleData, opts: { download?: boolean } = {}): Promise<{ blob: Blob; fileName: string }> {
+export async function generateReceiptPdf(
+  sale: SaleData,
+  opts: {
+    download?: boolean;
+    /** Estado de cuenta descargado: muestra el plan de pagos completo en lugar de solo los pagos recibidos */
+    paymentPlan?: boolean;
+  } = {}
+): Promise<{ blob: Blob; fileName: string }> {
   const doc = new jsPDF('p', 'mm', 'a4');
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 15;
@@ -326,7 +333,7 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
         // Estimate needed height: name + classification + fields + includes/notIncludes + images
         let estimatedHeight = 30;
         if (h.plan || h.checkIn || h.checkOut) estimatedHeight += 12;
-        if (h.idRequirement) estimatedHeight += 8;
+        if (h.idRequirement) estimatedHeight += 4 + Math.ceil(h.idRequirement.length / 110) * 4;
         if (h.includes?.length) estimatedHeight += 6 + h.includes.length * 5;
         if (h.notIncludes?.length) estimatedHeight += 6 + h.notIncludes.length * 5;
         if (h.images?.length) estimatedHeight += 35;
@@ -405,7 +412,7 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
             doc.setFontSize(9);
             doc.setTextColor(...DARK);
             doc.setFont('helvetica', 'bold');
-            doc.text(infoFields[fi].value, fx, y + 7);
+            doc.text(doc.splitTextToSize(infoFields[fi].value, fieldW - 6)[0] ?? '', fx, y + 7);
           }
           y += 11;
         }
@@ -415,8 +422,11 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
           doc.setFontSize(8);
           doc.setTextColor(146, 64, 14);
           doc.setFont('helvetica', 'bold');
-          doc.text(`Identificacion requerida: ${h.idRequirement}`, cardX + 4, y + 3);
-          y += 7;
+          // Texto largo: se parte en renglones para que no se salga de la hoja
+          const idLines: string[] = doc.splitTextToSize(`Identificación requerida: ${h.idRequirement}`, cardW - 8);
+          y = checkPageBreak(doc, y, idLines.length * 3.8 + 4, margin);
+          doc.text(idLines, cardX + 4, y + 3);
+          y += idLines.length * 3.8 + 3;
         }
 
         // Includes
@@ -430,8 +440,10 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
           doc.setTextColor(...DARK);
           doc.setFontSize(8);
           for (const inc of h.includes) {
-            doc.text(`  + ${inc}`, cardX + 6, y + 3);
-            y += 4.5;
+            const lines: string[] = doc.splitTextToSize(`+ ${inc}`, cardW - 14);
+            y = checkPageBreak(doc, y, lines.length * 4.5, margin);
+            doc.text(lines, cardX + 8, y + 3);
+            y += lines.length * 4.5;
           }
           y += 1;
         }
@@ -447,8 +459,10 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
           doc.setTextColor(...DARK);
           doc.setFontSize(8);
           for (const ni of h.notIncludes) {
-            doc.text(`  - ${ni}`, cardX + 6, y + 3);
-            y += 4.5;
+            const lines: string[] = doc.splitTextToSize(`- ${ni}`, cardW - 14);
+            y = checkPageBreak(doc, y, lines.length * 4.5, margin);
+            doc.text(lines, cardX + 8, y + 3);
+            y += lines.length * 4.5;
           }
           y += 1;
         }
@@ -668,7 +682,8 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
     // El plan de pagos es interno: aqui solo va el dinero que de verdad entro y,
     // si la agencia lo deja, un pago sugerido (sin atrasos ni fechas pasadas)
     const received = sale.received ?? [];
-    const suggested = sale.shareSuggestPayment === false || remaining <= 0.01 ? null : suggestedPayment(sale.payments);
+    const showPlan = opts.paymentPlan === true && (sale.payments.length > 0 || (sale.downPayment || 0) > 0);
+    const suggested = showPlan || sale.shareSuggestPayment === false || remaining <= 0.01 ? null : suggestedPayment(sale.payments);
     if (suggested) {
       y = checkPageBreak(doc, y, 20, margin);
       const when = suggested.dueDate ? ` antes del ${formatDate(suggested.dueDate)}` : '';
@@ -683,7 +698,47 @@ export async function generateReceiptPdf(sale: SaleData, opts: { download?: bool
       );
     }
 
-    if (received.length) {
+    if (showPlan) {
+      // Estado de cuenta descargado: el plan completo (anticipo + cuotas), como en la pantalla
+      const rows = [...sale.payments].sort((a, b) => a.paymentNumber - b.paymentNumber);
+      const down = sale.downPayment || 0;
+      y = checkPageBreak(doc, y, 30 + (rows.length + (down > 0 ? 1 : 0)) * 8, margin);
+      y = sectionTitle(doc, 'Plan de Pagos', y, margin, pageWidth);
+      const statusLabel = (p: Payment) => {
+        if ((p.paidAmount || 0) >= p.amount - 0.01) return 'Pagado';
+        if ((p.paidAmount || 0) > 0) return 'Parcial';
+        return 'Pendiente';
+      };
+      const body: string[][] = [];
+      if (down > 0) body.push(['A', 'Anticipo', formatCurrency(down), formatCurrency(down), formatCurrency(0), 'Pagado']);
+      for (const p of rows) {
+        const paid = p.paidAmount || 0;
+        body.push([String(p.paymentNumber), formatDate(p.dueDate), formatCurrency(p.amount), formatCurrency(paid), formatCurrency(Math.max(0, p.amount - paid)), statusLabel(p)]);
+      }
+      const planTotal = down + rows.reduce((s, p) => s + p.amount, 0);
+      const planPaid = down + rows.reduce((s, p) => s + (p.paidAmount || 0), 0);
+      autoTable(doc, {
+        startY: y,
+        head: [['#', 'Vencimiento', 'Monto', 'Abonado', 'Pendiente', 'Estado']],
+        body,
+        foot: [['', 'Total', formatCurrency(planTotal), formatCurrency(planPaid), formatCurrency(Math.max(0, planTotal - planPaid)), '']],
+        showFoot: 'lastPage',
+        margin: tableMargin(margin),
+        styles: { ...TABLE.styles, cellPadding: 3 },
+        headStyles: TABLE.headStyles, alternateRowStyles: TABLE.alternateRowStyles,
+        bodyStyles: TABLE.bodyStyles,
+        footStyles: { fillColor: [239, 246, 255], textColor: [37, 99, 235], fontStyle: 'bold' },
+        columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'center' } },
+        didParseCell: (data) => {
+          alignHeadToColumn(data);
+          if (data.section !== 'body' || data.column.index !== 5) return;
+          const v = String(data.cell.raw);
+          data.cell.styles.fontStyle = 'bold';
+          data.cell.styles.textColor = v === 'Pagado' ? [22, 163, 74] : v === 'Parcial' ? [37, 99, 235] : [234, 88, 12];
+        },
+      });
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+    } else if (received.length) {
       // Tabla corta: si no cabe completa, empieza en la pagina siguiente
       y = checkPageBreak(doc, y, 30 + received.length * 8, margin);
       y = sectionTitle(doc, 'Pagos Recibidos', y, margin, pageWidth);

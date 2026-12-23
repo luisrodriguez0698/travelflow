@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { signOut } from 'next-auth/react';
+import { SignOutDialog } from '@/components/sign-out-dialog';
 import { ArrowLeft, ArrowRight, Loader2, LogOut } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -44,10 +44,14 @@ export function EnterButton() {
 }
 
 export function SignOutButton() {
+  const [open, setOpen] = useState(false);
   return (
-    <Button variant="ghost" size="sm" onClick={() => signOut({ callbackUrl: '/login' })}>
-      <LogOut className="mr-1.5 h-4 w-4" /> Cerrar sesión
-    </Button>
+    <>
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+        <LogOut className="mr-1.5 h-4 w-4" /> Cerrar sesión
+      </Button>
+      <SignOutDialog open={open} onOpenChange={setOpen} />
+    </>
   );
 }
 

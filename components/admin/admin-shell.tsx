@@ -7,7 +7,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, LogOut, UserCog, Building2, LayoutDashboard, Link2, Menu, MessagesSquare, Receipt, Package, ScrollText, Settings, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { signOut } from 'next-auth/react';
+import { SignOutDialog } from '@/components/sign-out-dialog';
 import { useStaffEvent } from './use-staff-events';
 
 // Marco del panel de la plataforma: menu lateral (cajon en celular) y datos "en vivo".
@@ -145,6 +145,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function SidebarFooter({ email, live, platformOnly }: { email: string; live: string; platformOnly: boolean }) {
+  const [signOutOpen, setSignOutOpen] = useState(false);
   return (
     <div className="space-y-3 border-t border-white/10 pt-4">
       <LiveBadge label={live} />
@@ -152,7 +153,7 @@ function SidebarFooter({ email, live, platformOnly }: { email: string; live: str
         {email}
       </p>
       {platformOnly ? (
-        <button type="button" onClick={() => signOut({ callbackUrl: '/login' })} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-white">
+        <button type="button" onClick={() => setSignOutOpen(true)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-white">
           <LogOut className="h-3.5 w-3.5" /> Cerrar sesión
         </button>
       ) : (
@@ -160,6 +161,7 @@ function SidebarFooter({ email, live, platformOnly }: { email: string; live: str
           <ArrowLeft className="h-3.5 w-3.5" /> Volver a mi agencia
         </Link>
       )}
+      <SignOutDialog open={signOutOpen} onOpenChange={setSignOutOpen} />
     </div>
   );
 }

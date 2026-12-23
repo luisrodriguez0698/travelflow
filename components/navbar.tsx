@@ -1,6 +1,6 @@
 'use client';
 
-import { useSession, signOut } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import { Button } from './ui/button';
 import {
   DropdownMenu,
@@ -25,6 +25,7 @@ import { CommandTrigger } from './command-palette';
 import { AccountSheet } from './account-sheet';
 import { APP_VERSION_LABEL } from '@/lib/app-version';
 import { useState } from 'react';
+import { SignOutDialog } from '@/components/sign-out-dialog';
 import { usePlan } from '@/hooks/use-plan';
 import { PlanBadge } from './billing/plan-badge';
 
@@ -38,6 +39,7 @@ export function Navbar() {
   const isDark = theme === 'dark';
   // Celular/tablet: el avatar abre el panel de la derecha (no el menu apretado)
   const [accountOpen, setAccountOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const { plan } = usePlan();
   const gold = plan?.badgeStyle === 'gold';
 
@@ -178,7 +180,7 @@ export function Navbar() {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-red-600 dark:text-red-400 cursor-pointer"
-                onClick={() => signOut({ callbackUrl: '/login' })}
+                onSelect={() => setSignOutOpen(true)}
               >
                 <LogOut className="mr-2 h-4 w-4" />
                 <span>Cerrar sesión</span>
@@ -188,6 +190,7 @@ export function Navbar() {
           </DropdownMenu>
         </div>
       </div>
+      <SignOutDialog open={signOutOpen} onOpenChange={setSignOutOpen} />
     </header>
   );
 }
