@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Smartphone, Check, Info, Loader2, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useInstallPrompt } from '@/hooks/use-install-prompt';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
 /** Pasos con numeros. */
@@ -27,7 +27,6 @@ const b = (t: string) => <span className="font-medium text-foreground">{t}</span
 
 export function InstallAppCard() {
   const { canInstall, isInstalled, platform, checked, promptInstall } = useInstallPrompt();
-  const { toast } = useToast();
   const [helpOpen, setHelpOpen] = useState(false);
 
   if (isInstalled) {
@@ -52,7 +51,7 @@ export function InstallAppCard() {
     }
     const accepted = await promptInstall();
     if (accepted) {
-      toast({ title: 'App instalada', description: 'NIIX ya está en tu pantalla de inicio.' });
+      toast.success('App instalada', { description: 'NIIX ya está en tu pantalla de inicio.' });
     }
   };
 

@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { cn } from '@/lib/utils';
 import { ClientLinkDialog, shareMessage, whatsappTo, type ShareInfo } from '@/components/client-link-dialog';
@@ -22,7 +22,6 @@ import { ClientLinkDialog, shareMessage, whatsappTo, type ShareInfo } from '@/co
  */
 export function SaleLinkMenu({ saleId, active, onChanged }: { saleId: string; active: boolean; onChanged?: () => void }) {
   const can = useCan();
-  const { toast } = useToast();
   const [info, setInfo] = useState<ShareInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -51,10 +50,10 @@ export function SaleLinkMenu({ saleId, active, onChanged }: { saleId: string; ac
       if (!res.ok) throw new Error(data.error);
       setInfo(data);
       await navigator.clipboard?.writeText(data.url).catch(() => {});
-      toast({ title: 'Link activado y copiado', description: 'Ya puedes pegarlo en WhatsApp o abrirlo.' });
+      toast.success('Link activado y copiado', { description: 'Ya puedes pegarlo en WhatsApp o abrirlo.' });
       onChanged?.();
     } catch (err) {
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo activar', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo activar');
     } finally {
       setLoading(false);
     }
@@ -63,8 +62,8 @@ export function SaleLinkMenu({ saleId, active, onChanged }: { saleId: string; ac
   const copy = () => {
     if (!info?.url) return;
     navigator.clipboard?.writeText(info.url).then(
-      () => toast({ title: 'Link copiado' }),
-      () => toast({ title: 'No se pudo copiar', variant: 'destructive' })
+      () => toast.success('Link copiado'),
+      () => toast.error('No se pudo copiar')
     );
   };
 

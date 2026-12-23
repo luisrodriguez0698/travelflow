@@ -38,7 +38,7 @@ import { BookingItemsForm, BookingItemData } from '@/components/booking-items-fo
 import { CreatorHistoryButton } from '@/components/record-history';
 import { format, isPast, differenceInDays, startOfMonth, endOfMonth, subMonths, startOfYear } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { InitialPaymentAccount } from '@/components/initial-payment-account';
 import { DEFAULT_PAYMENT_METHOD } from '@/lib/payment-methods';
@@ -162,7 +162,6 @@ const initialOf = (q: { paymentType: string; totalPrice: number; downPayment: nu
 
 export default function QuotationsPage() {
   const can = useCan();
-  const { toast } = useToast();
   const router = useRouter();
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -239,9 +238,9 @@ export default function QuotationsPage() {
       const res = await fetch(`/api/quotations?${params.toString()}`);
       if (res.ok) setQuotations(await res.json());
     } catch {
-      toast({ title: 'Error', description: 'No se pudieron cargar las cotizaciones', variant: 'destructive' });
+      toast.error('No se pudieron cargar las cotizaciones');
     }
-  }, [dateRange, filterClientId, filterDestinationId, filterSupplierId, folioSearch, toast]);
+  }, [dateRange, filterClientId, filterDestinationId, filterSupplierId, folioSearch]);
 
   // Tiempo real: si otro usuario cambia algo, la lista se actualiza sola
   const live = useLiveList('quotations', () => { fetchQuotations(); });
@@ -432,11 +431,11 @@ export default function QuotationsPage() {
   const handleSave = async () => {
     if (!checkRequired()) return;
     if (!formData.clientId || !formData.destinationId) {
-      toast({ title: 'Error', description: 'Selecciona un cliente y un destino', variant: 'destructive' });
+      toast.error('Selecciona un cliente y un destino');
       return;
     }
     if (formData.totalPrice <= 0) {
-      toast({ title: 'Error', description: 'El precio total debe ser mayor a 0', variant: 'destructive' });
+      toast.error('El precio total debe ser mayor a 0');
       return;
     }
 
@@ -480,11 +479,11 @@ export default function QuotationsPage() {
         }),
       });
       if (!res.ok) throw new Error('Error saving');
-      toast({ title: 'Éxito', description: editingQuotation ? 'Cotización actualizada' : 'Cotización creada' });
+      toast.success(editingQuotation ? 'Cotización actualizada' : 'Cotización creada');
       setIsModalOpen(false);
       fetchData();
     } catch {
-      toast({ title: 'Error', description: 'No se pudo guardar la cotización', variant: 'destructive' });
+      toast.error('No se pudo guardar la cotización');
     } finally {
       setSaving(false);
     }
@@ -496,12 +495,12 @@ export default function QuotationsPage() {
     try {
       const res = await fetch(`/api/quotations/${deletingQuotation.id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Error deleting');
-      toast({ title: 'Éxito', description: 'Cotización eliminada' });
+      toast.success('Cotización eliminada');
       setIsDeleteModalOpen(false);
       setDeletingQuotation(null);
       fetchData();
     } catch {
-      toast({ title: 'Error', description: 'No se pudo eliminar la cotización', variant: 'destructive' });
+      toast.error('No se pudo eliminar la cotización');
     } finally {
       setSaving(false);
     }
@@ -524,10 +523,10 @@ export default function QuotationsPage() {
         folio: convertingQuotation.id.slice(-8).toUpperCase(),
         total: convertingQuotation.totalPrice,
       });
-      toast({ title: 'Éxito', description: 'Cotización convertida a venta' });
+      toast.success('Cotización convertida a venta');
       router.push(`/sales/${convertingQuotation.id}`);
     } catch (err) {
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo convertir la cotización', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo convertir la cotización');
     } finally {
       setSaving(false);
     }
@@ -537,7 +536,7 @@ export default function QuotationsPage() {
   const handleSaveClient = async () => {
     if (!checkRequired()) return;
     if (!newClient.fullName.trim()) {
-      toast({ title: 'Error', description: 'El nombre es requerido', variant: 'destructive' });
+      toast.error('El nombre es requerido');
       return;
     }
     setSavingInline(true);
@@ -549,21 +548,21 @@ export default function QuotationsPage() {
       if (res.ok) {
         if (isEdit) {
           setClients((prev) => prev.map((c) => c.id === editingClientId ? { ...c, ...newClient } : c));
-          toast({ title: 'Cliente actualizado' });
+          toast.success('Cliente actualizado');
         } else {
           const created = await res.json();
           setClients((prev) => [...prev, created]);
           setFormData((prev) => ({ ...prev, clientId: created.id }));
-          toast({ title: 'Cliente creado' });
+          toast.success('Cliente creado');
         }
         setShowClientModal(false);
         setEditingClientId(null);
         setNewClient({ fullName: '', phone: '', email: '' });
       } else {
         const data = await res.json();
-        toast({ title: 'Error', description: data.error || 'Error al guardar cliente', variant: 'destructive' });
+        toast.error(data.error || 'Error al guardar cliente');
       }
-    } catch { toast({ title: 'Error', description: 'Error de conexión', variant: 'destructive' }); }
+    } catch { toast.error('Error de conexión'); }
     finally { setSavingInline(false); }
   };
 
@@ -579,7 +578,7 @@ export default function QuotationsPage() {
   const handleSaveDestination = async () => {
     if (!checkRequired()) return;
     if (!newDestination.name.trim()) {
-      toast({ title: 'Error', description: 'El nombre del destino es requerido', variant: 'destructive' });
+      toast.error('El nombre del destino es requerido');
       return;
     }
     setSavingInline(true);
@@ -592,20 +591,20 @@ export default function QuotationsPage() {
         const data = await res.json();
         if (isEdit) {
           setDestinations((prev) => prev.map((d) => d.id === editingDestinationId ? { ...d, ...data } : d));
-          toast({ title: 'Destino actualizado' });
+          toast.success('Destino actualizado');
         } else {
           setDestinations((prev) => [...prev, data]);
           setFormData((prev) => ({ ...prev, destinationId: data.id }));
-          toast({ title: 'Destino creado' });
+          toast.success('Destino creado');
         }
         setShowDestinationModal(false);
         setEditingDestinationId(null);
         setNewDestination({ name: '', description: '', seasonId: '' });
       } else {
         const errData = await res.json();
-        toast({ title: 'Error', description: errData.error || 'Error al guardar destino', variant: 'destructive' });
+        toast.error(errData.error || 'Error al guardar destino');
       }
-    } catch { toast({ title: 'Error', description: 'Error de conexión', variant: 'destructive' }); }
+    } catch { toast.error('Error de conexión'); }
     finally { setSavingInline(false); }
   };
 
@@ -621,7 +620,7 @@ export default function QuotationsPage() {
   const handleSaveSupplier = async () => {
     if (!checkRequired()) return;
     if (!newSupplier.name.trim() || !newSupplier.phone.trim()) {
-      toast({ title: 'Error', description: 'Nombre y teléfono son requeridos', variant: 'destructive' });
+      toast.error('Nombre y teléfono son requeridos');
       return;
     }
     setSavingInline(true);
@@ -633,21 +632,21 @@ export default function QuotationsPage() {
       if (res.ok) {
         if (isEdit) {
           setSuppliers((prev) => prev.map((s) => s.id === editingSupplierId ? { ...s, ...newSupplier } : s));
-          toast({ title: 'Proveedor actualizado' });
+          toast.success('Proveedor actualizado');
         } else {
           const created = await res.json();
           setSuppliers((prev) => [...prev, created]);
           setFormData((prev) => ({ ...prev, supplierId: created.id }));
-          toast({ title: 'Proveedor creado' });
+          toast.success('Proveedor creado');
         }
         setShowSupplierModal(false);
         setEditingSupplierId(null);
         setNewSupplier({ name: '', phone: '', email: '', serviceType: 'OTRO' });
       } else {
         const data = await res.json();
-        toast({ title: 'Error', description: data.error || 'Error al guardar proveedor', variant: 'destructive' });
+        toast.error(data.error || 'Error al guardar proveedor');
       }
-    } catch { toast({ title: 'Error', description: 'Error de conexión', variant: 'destructive' }); }
+    } catch { toast.error('Error de conexión'); }
     finally { setSavingInline(false); }
   };
 

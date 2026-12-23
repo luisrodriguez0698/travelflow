@@ -75,7 +75,7 @@ import { DateRange } from 'react-day-picker';
 import { format, startOfMonth, endOfMonth, subMonths, startOfYear } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Link from 'next/link';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { PayoutSummary } from '@/components/payout-summary';
 import { Switch } from '@/components/ui/switch';
@@ -187,7 +187,6 @@ const initialAccountForm: AccountFormData = {
 
 export default function BanksPage() {
   const can = useCan();
-  const { toast } = useToast();
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -254,7 +253,7 @@ export default function BanksPage() {
         setAccounts(data);
       }
     } catch {
-      toast({ title: 'Error', description: 'No se pudieron cargar las cuentas', variant: 'destructive' });
+      toast.error('No se pudieron cargar las cuentas');
     } finally {
       setLoading(false);
     }
@@ -296,7 +295,7 @@ export default function BanksPage() {
         }
       }
     } catch {
-      toast({ title: 'Error', description: 'No se pudieron cargar los movimientos', variant: 'destructive' });
+      toast.error('No se pudieron cargar los movimientos');
     } finally {
       setTxLoading(false);
     }
@@ -347,15 +346,15 @@ export default function BanksPage() {
     const cardDigits = accountForm.cardNumber.replace(/\D/g, '');
     const clabeDigits = accountForm.clabe.replace(/\D/g, '');
     if (cardDigits && (cardDigits.length < 15 || cardDigits.length > 19)) {
-      toast({ title: 'Error', description: 'El número de tarjeta debe tener entre 15 y 19 dígitos', variant: 'destructive' });
+      toast.error('El número de tarjeta debe tener entre 15 y 19 dígitos');
       return;
     }
     if (clabeDigits && clabeDigits.length !== 18) {
-      toast({ title: 'Error', description: 'La CLABE debe tener 18 dígitos', variant: 'destructive' });
+      toast.error('La CLABE debe tener 18 dígitos');
       return;
     }
     if (!accountForm.bankName || !accountForm.accountNumber || !accountForm.referenceName) {
-      toast({ title: 'Error', description: 'Completa los campos requeridos', variant: 'destructive' });
+      toast.error('Completa los campos requeridos');
       return;
     }
 
@@ -378,11 +377,11 @@ export default function BanksPage() {
         throw new Error(err.error || 'Error');
       }
 
-      toast({ title: 'Éxito', description: editingAccount ? 'Cuenta actualizada' : 'Cuenta creada' });
+      toast.success(editingAccount ? 'Cuenta actualizada' : 'Cuenta creada');
       setIsAccountModalOpen(false);
       fetchAccounts();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'No se pudo guardar', variant: 'destructive' });
+      toast.error(error.message || 'No se pudo guardar');
     } finally {
       setSaving(false);
     }
@@ -400,7 +399,7 @@ export default function BanksPage() {
 
     const hasBalance = deleteAccount.currentBalance > 0;
     if (hasBalance && !deleteTransferAccountId) {
-      toast({ title: 'Error', description: 'Elige transferir el saldo o saldarlo con un ajuste', variant: 'destructive' });
+      toast.error('Elige transferir el saldo o saldarlo con un ajuste');
       return;
     }
 
@@ -425,21 +424,18 @@ export default function BanksPage() {
         throw new Error(err.error || 'Error');
       }
       const balanceLabel = `$${deleteAccount.currentBalance.toLocaleString('es-MX')}`;
-      toast({
-        title: 'Cuenta archivada',
-        description: !hasBalance
+      toast.success('Cuenta archivada', { description: !hasBalance
           ? 'La cuenta fue archivada correctamente'
           : isAdjust
           ? `Saldo de ${balanceLabel} saldado con ajuste y cuenta archivada`
-          : `Saldo de ${balanceLabel} transferido y cuenta archivada`,
-      });
+          : `Saldo de ${balanceLabel} transferido y cuenta archivada` });
       setDeleteAccount(null);
       setDeleteTransferAccountId('');
       if (selectedAccount?.id === deleteAccount.id) setSelectedAccount(null);
       fetchAccounts();
       fetchArchivedAccounts();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'No se pudo archivar', variant: 'destructive' });
+      toast.error(error.message || 'No se pudo archivar');
     } finally {
       setSaving(false);
     }
@@ -453,11 +449,11 @@ export default function BanksPage() {
         const err = await res.json();
         throw new Error(err.error || 'Error');
       }
-      toast({ title: 'Cuenta restaurada', description: `${account.referenceName} vuelve a estar activa` });
+      toast.success('Cuenta restaurada', { description: `${account.referenceName} vuelve a estar activa` });
       fetchAccounts();
       fetchArchivedAccounts();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'No se pudo restaurar', variant: 'destructive' });
+      toast.error(error.message || 'No se pudo restaurar');
     } finally {
       setSaving(false);
     }
@@ -488,9 +484,9 @@ export default function BanksPage() {
       if (!res.ok) throw new Error(data.error || 'No se pudo cambiar');
       setSelectedTx({ ...tx, category });
       setTransactions((list) => list.map((t) => (t.id === tx.id ? { ...t, category } : t)));
-      toast({ title: 'Categoría actualizada', description: categoryInfo(category).label });
+      toast.success('Categoría actualizada', { description: categoryInfo(category).label });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'No se pudo cambiar', variant: 'destructive' });
+      toast.error(error.message || 'No se pudo cambiar');
     } finally {
       setSavingCategory(false);
     }
@@ -502,17 +498,17 @@ export default function BanksPage() {
 
     const amount = parseFloat(txAmount);
     if (!amount || amount <= 0 || !txDescription) {
-      toast({ title: 'Error', description: 'Completa monto y descripción', variant: 'destructive' });
+      toast.error('Completa monto y descripción');
       return;
     }
 
     if (txModalType === 'TRANSFER' && !txDestAccountId) {
-      toast({ title: 'Error', description: 'Selecciona cuenta destino', variant: 'destructive' });
+      toast.error('Selecciona cuenta destino');
       return;
     }
 
     if (txModalType !== 'INCOME' && amount > selectedAccount.currentBalance + 0.009) {
-      toast({ title: 'Saldo insuficiente', description: `${selectedAccount.referenceName} tiene ${formatCurrency(selectedAccount.currentBalance)}`, variant: 'destructive' });
+      toast.error('Saldo insuficiente', { description: `${selectedAccount.referenceName} tiene ${formatCurrency(selectedAccount.currentBalance)}` });
       return;
     }
 
@@ -542,12 +538,12 @@ export default function BanksPage() {
       }
 
       const typeLabels = { INCOME: 'Ingreso', EXPENSE: 'Egreso', TRANSFER: 'Transferencia' };
-      toast({ title: 'Éxito', description: `${typeLabels[txModalType]} registrado correctamente` });
+      toast.success(`${typeLabels[txModalType]} registrado correctamente`);
       setTxModalType(null);
       fetchTransactions(selectedAccount.id, txPage, txFilter);
       fetchAccounts();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'No se pudo registrar', variant: 'destructive' });
+      toast.error(error.message || 'No se pudo registrar');
       setConfirmTx(false);
     } finally {
       setSaving(false);
@@ -567,12 +563,12 @@ export default function BanksPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Error');
       const target = accounts.find((a) => a.id === moveTargetId);
-      toast({ title: 'Movimiento corregido', description: `Se pasó a ${target?.referenceName || 'la otra cuenta'} y los saldos se ajustaron.` });
+      toast.success('Movimiento corregido', { description: `Se pasó a ${target?.referenceName || 'la otra cuenta'} y los saldos se ajustaron.` });
       setMovingTx(null);
       fetchTransactions(selectedAccount.id, txPage, txFilter);
       fetchAccounts();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'No se pudo mover', variant: 'destructive' });
+      toast.error(error.message || 'No se pudo mover');
     } finally {
       setSaving(false);
     }
@@ -591,12 +587,12 @@ export default function BanksPage() {
         const err = await res.json();
         throw new Error(err.error || 'Error');
       }
-      toast({ title: 'Éxito', description: 'Movimiento cancelado correctamente' });
+      toast.success('Movimiento cancelado correctamente');
       setCancellingTx(null);
       fetchTransactions(selectedAccount.id, txPage, txFilter);
       fetchAccounts();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'No se pudo cancelar', variant: 'destructive' });
+      toast.error(error.message || 'No se pudo cancelar');
     } finally {
       setSaving(false);
     }

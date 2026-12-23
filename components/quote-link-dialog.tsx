@@ -11,7 +11,7 @@ import {
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
 import { whatsappTo } from '@/components/client-link-dialog';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { recordFollowUp, useMessageTemplates } from '@/hooks/use-message-templates';
 
@@ -35,7 +35,6 @@ const when = (d: string) => new Date(d).toLocaleString('es-MX', { dateStyle: 'me
  */
 export function QuoteLinkDialog({ quoteId, open, onOpenChange: setOpen }: { quoteId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
   const can = useCan();
-  const { toast } = useToast();
   const { fill } = useMessageTemplates();
   // Mensaje de la plantilla "Enviar cotización" (Configuracion → Mensajes de WhatsApp)
   const quoteMessage = (i: QuoteShareInfo) =>
@@ -72,9 +71,9 @@ export function QuoteLinkDialog({ quoteId, open, onOpenChange: setOpen }: { quot
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error);
       setInfo(data);
-      if (action === 'regenerate') toast({ title: 'Link nuevo generado', description: 'El anterior ya no funciona.' });
+      if (action === 'regenerate') toast.success('Link nuevo generado', { description: 'El anterior ya no funciona.' });
     } catch (err) {
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo actualizar', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo actualizar');
     } finally {
       setBusy(false);
     }

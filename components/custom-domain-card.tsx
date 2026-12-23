@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { usePlan } from '@/hooks/use-plan';
 import { UpgradeNotice } from '@/components/billing/upgrade-notice';
@@ -23,7 +23,6 @@ interface DomainStatus {
  */
 export function CustomDomainCard() {
   const can = useCan();
-  const { toast } = useToast();
   const [status, setStatus] = useState<DomainStatus | null>(null);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState<'save' | 'verify' | 'remove' | null>(null);
@@ -55,11 +54,11 @@ export function CustomDomainCard() {
       if (!res.ok) throw new Error(data.error);
       setStatus(data);
       setInput(data.domain ?? '');
-      if (kind === 'remove') toast({ title: 'Dominio quitado', description: 'Los links usarán el dominio del sistema.' });
-      else if (data.verified) toast({ title: '¡Dominio conectado!', description: `Tus clientes verán ${data.domain}.` });
-      else toast({ title: 'Aún no está conectado', description: 'Revisa los pasos de abajo y vuelve a verificar en unos minutos.', variant: 'destructive' });
+      if (kind === 'remove') toast.success('Dominio quitado', { description: 'Los links usarán el dominio del sistema.' });
+      else if (data.verified) toast.success('¡Dominio conectado!', { description: `Tus clientes verán ${data.domain}.` });
+      else toast.error('Aún no está conectado', { description: 'Revisa los pasos de abajo y vuelve a verificar en unos minutos.' });
     } catch (err) {
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo completar', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo completar');
     } finally {
       setBusy(null);
     }

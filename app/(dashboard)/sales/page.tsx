@@ -48,7 +48,7 @@ const SaleCollectionsDialog = dynamic(() => import('@/components/sale-collection
 import { CreatorHistoryButton } from '@/components/record-history';
 import { format, startOfMonth, endOfMonth, subMonths, startOfYear } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
@@ -202,7 +202,6 @@ const initialFormData: FormData = {
 
 export default function SalesPage() {
   const can = useCan();
-  const { toast } = useToast();
   const [sales, setSales] = useState<Sale[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
@@ -271,9 +270,9 @@ export default function SalesPage() {
       const res = await fetch(`/api/sales?${params.toString()}`);
       if (res.ok) setSales(await res.json());
     } catch {
-      toast({ title: 'Error', description: 'No se pudieron cargar las ventas', variant: 'destructive' });
+      toast.error('No se pudieron cargar las ventas');
     }
-  }, [dateRange, folioSearch, toast]);
+  }, [dateRange, folioSearch]);
 
   // Tiempo real: si otro usuario cambia algo, la lista se actualiza sola
   const live = useLiveList('sales', () => { fetchSales(); });
@@ -509,15 +508,15 @@ export default function SalesPage() {
   const handleSave = async () => {
     if (!checkRequired()) return;
     if (!formData.clientId || !formData.destinationId) {
-      toast({ title: 'Error', description: 'Selecciona un cliente y un destino', variant: 'destructive' });
+      toast.error('Selecciona un cliente y un destino');
       return;
     }
     if (formData.totalPrice <= 0) {
-      toast({ title: 'Error', description: 'El precio total debe ser mayor a 0', variant: 'destructive' });
+      toast.error('El precio total debe ser mayor a 0');
       return;
     }
     if (formData.paymentType === 'CREDIT' && formData.downPayment >= formData.totalPrice) {
-      toast({ title: 'Error', description: 'El anticipo debe ser menor al precio total', variant: 'destructive' });
+      toast.error('El anticipo debe ser menor al precio total');
       return;
     }
 
@@ -561,11 +560,11 @@ export default function SalesPage() {
         }),
       });
       if (!res.ok) throw new Error('Error saving');
-      toast({ title: 'Éxito', description: editingSale ? 'Venta actualizada' : 'Venta creada' });
+      toast.success(editingSale ? 'Venta actualizada' : 'Venta creada');
       setIsModalOpen(false);
       fetchData();
     } catch {
-      toast({ title: 'Error', description: 'No se pudo guardar la venta', variant: 'destructive' });
+      toast.error('No se pudo guardar la venta');
     } finally {
       setSaving(false);
     }
@@ -575,7 +574,7 @@ export default function SalesPage() {
   const handleSaveClient = async () => {
     if (!checkRequired()) return;
     if (!newClient.fullName.trim()) {
-      toast({ title: 'Error', description: 'El nombre es requerido', variant: 'destructive' });
+      toast.error('El nombre es requerido');
       return;
     }
     setSavingInline(true);
@@ -591,22 +590,22 @@ export default function SalesPage() {
       if (res.ok) {
         if (isEdit) {
           setClients((prev) => prev.map((c) => c.id === editingClientId ? { ...c, ...newClient } : c));
-          toast({ title: 'Cliente actualizado' });
+          toast.success('Cliente actualizado');
         } else {
           const created = await res.json();
           setClients((prev) => [...prev, created]);
           setFormData((prev) => ({ ...prev, clientId: created.id }));
-          toast({ title: 'Cliente creado' });
+          toast.success('Cliente creado');
         }
         setShowClientModal(false);
         setEditingClientId(null);
         setNewClient({ fullName: '', phone: '', email: '' });
       } else {
         const data = await res.json();
-        toast({ title: 'Error', description: data.error || 'Error al guardar cliente', variant: 'destructive' });
+        toast.error(data.error || 'Error al guardar cliente');
       }
     } catch {
-      toast({ title: 'Error', description: 'Error de conexión', variant: 'destructive' });
+      toast.error('Error de conexión');
     } finally {
       setSavingInline(false);
     }
@@ -624,7 +623,7 @@ export default function SalesPage() {
   const handleSaveDestination = async () => {
     if (!checkRequired()) return;
     if (!newDestination.name.trim()) {
-      toast({ title: 'Error', description: 'El nombre del destino es requerido', variant: 'destructive' });
+      toast.error('El nombre del destino es requerido');
       return;
     }
     setSavingInline(true);
@@ -645,21 +644,21 @@ export default function SalesPage() {
         const data = await res.json();
         if (isEdit) {
           setDestinations((prev) => prev.map((d) => d.id === editingDestinationId ? { ...d, ...data } : d));
-          toast({ title: 'Destino actualizado' });
+          toast.success('Destino actualizado');
         } else {
           setDestinations((prev) => [...prev, data]);
           setFormData((prev) => ({ ...prev, destinationId: data.id }));
-          toast({ title: 'Destino creado' });
+          toast.success('Destino creado');
         }
         setShowDestinationModal(false);
         setEditingDestinationId(null);
         setNewDestination({ name: '', description: '', seasonId: '' });
       } else {
         const errData = await res.json();
-        toast({ title: 'Error', description: errData.error || 'Error al guardar destino', variant: 'destructive' });
+        toast.error(errData.error || 'Error al guardar destino');
       }
     } catch {
-      toast({ title: 'Error', description: 'Error de conexión', variant: 'destructive' });
+      toast.error('Error de conexión');
     } finally {
       setSavingInline(false);
     }
@@ -677,7 +676,7 @@ export default function SalesPage() {
   const handleSaveSupplier = async () => {
     if (!checkRequired()) return;
     if (!newSupplier.name.trim() || !newSupplier.phone.trim()) {
-      toast({ title: 'Error', description: 'Nombre y teléfono son requeridos', variant: 'destructive' });
+      toast.error('Nombre y teléfono son requeridos');
       return;
     }
     setSavingInline(true);
@@ -693,22 +692,22 @@ export default function SalesPage() {
       if (res.ok) {
         if (isEdit) {
           setSuppliers((prev) => prev.map((s) => s.id === editingSupplierId ? { ...s, ...newSupplier } : s));
-          toast({ title: 'Proveedor actualizado' });
+          toast.success('Proveedor actualizado');
         } else {
           const created = await res.json();
           setSuppliers((prev) => [...prev, created]);
           setFormData((prev) => ({ ...prev, supplierId: created.id }));
-          toast({ title: 'Proveedor creado' });
+          toast.success('Proveedor creado');
         }
         setShowSupplierModal(false);
         setEditingSupplierId(null);
         setNewSupplier({ name: '', phone: '', email: '', serviceType: 'OTRO' });
       } else {
         const data = await res.json();
-        toast({ title: 'Error', description: data.error || 'Error al guardar proveedor', variant: 'destructive' });
+        toast.error(data.error || 'Error al guardar proveedor');
       }
     } catch {
-      toast({ title: 'Error', description: 'Error de conexión', variant: 'destructive' });
+      toast.error('Error de conexión');
     } finally {
       setSavingInline(false);
     }

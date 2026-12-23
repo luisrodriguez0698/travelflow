@@ -60,7 +60,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { toast as notify } from '@/lib/toast';
 import dynamic from 'next/dynamic';
 
@@ -242,7 +242,6 @@ export default function SaleDetailPage() {
   const params = useParams();
   const sendIntent = useSendIntent();
   const id = params.id as string;
-  const { toast } = useToast();
   const [sale, setSale] = useState<Sale | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -346,18 +345,10 @@ export default function SaleDetailPage() {
         const data = await res.json();
         setSale(data);
       } else {
-        toast({
-          title: 'Error',
-          description: 'No se pudo cargar la venta',
-          variant: 'destructive',
-        });
+        toast.error('No se pudo cargar la venta');
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Error al cargar los datos',
-        variant: 'destructive',
-      });
+      toast.error('Error al cargar los datos');
     } finally {
       setLoading(false);
     }
@@ -414,36 +405,24 @@ export default function SaleDetailPage() {
 
     const amount = parseFloat(paymentAmount);
     if (isNaN(amount) || amount <= 0) {
-      toast({
-        title: 'Error',
-        description: 'Ingresa un monto válido',
-        variant: 'destructive',
-      });
+      toast.error('Ingresa un monto válido');
       return;
     }
 
     if (!selectedBankAccountId) {
-      toast({
-        title: 'Error',
-        description: 'Selecciona una cuenta bancaria',
-        variant: 'destructive',
-      });
+      toast.error('Selecciona una cuenta bancaria');
       return;
     }
 
     const allocIssue = allocationError(paymentAllocations, supplierDebts, amount);
     if (allocIssue) {
-      toast({ title: 'Pago a proveedores', description: allocIssue, variant: 'destructive' });
+      toast.error('Pago a proveedores', { description: allocIssue });
       return;
     }
 
     // Validar que no exceda el saldo total pendiente
     if (amount > remaining) {
-      toast({
-        title: 'Error',
-        description: `El monto máximo es el saldo total pendiente: $${remaining.toLocaleString('es-MX')}`,
-        variant: 'destructive',
-      });
+      toast.error(`El monto máximo es el saldo total pendiente: $${remaining.toLocaleString('es-MX')}`);
       return;
     }
 
@@ -490,11 +469,7 @@ export default function SaleDetailPage() {
       setIsPaymentModalOpen(false);
       fetchSale();
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: (error as Error).message || 'No se pudo registrar el abono',
-        variant: 'destructive',
-      });
+      toast.error((error as Error).message || 'No se pudo registrar el abono');
     } finally {
       setSaving(false);
     }
@@ -505,16 +480,9 @@ export default function SaleDetailPage() {
     setGeneratingPdf(true);
     try {
       await generateReceiptPdf(sale, { paymentPlan: true });
-      toast({
-        title: 'Éxito',
-        description: 'PDF descargado correctamente',
-      });
+      toast.success('PDF descargado correctamente');
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'No se pudo generar el PDF',
-        variant: 'destructive',
-      });
+      toast.error('No se pudo generar el PDF');
     } finally {
       setGeneratingPdf(false);
     }
@@ -529,12 +497,12 @@ export default function SaleDetailPage() {
         body: JSON.stringify({ supplierDeadline: deadlineValue ? deadlineValue.toISOString() : null }),
       });
       if (res.ok) {
-        toast({ title: 'Fecha limite actualizada' });
+        toast.success('Fecha limite actualizada');
         setEditingDeadline(false);
         fetchSale();
       }
     } catch {
-      toast({ title: 'Error', description: 'No se pudo actualizar', variant: 'destructive' });
+      toast.error('No se pudo actualizar');
     } finally {
       setSavingDeadline(false);
     }
@@ -1630,7 +1598,7 @@ export default function SaleDetailPage() {
                       <button
                         type="button"
                         title="Copiar"
-                        onClick={() => navigator.clipboard?.writeText(r.value).then(() => toast({ title: 'Copiado', description: r.value }))}
+                        onClick={() => navigator.clipboard?.writeText(r.value).then(() => toast.success('Copiado', { description: r.value }))}
                         className="shrink-0 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
                       >
                         {r.value}

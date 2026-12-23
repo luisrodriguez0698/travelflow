@@ -4,27 +4,26 @@ import { useState } from 'react';
 import { Bell } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { usePushNotifications } from '@/hooks/use-push-notifications';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 
 // Notificaciones push en ESTE dispositivo: cuotas por vencer/vencidas y avisos de
 // actividad del equipo (ventas, abonos, ingresos) aunque la app este cerrada.
 export function PushNotificationsToggle() {
   const { isSupported, isSubscribed, loading, subscribe, unsubscribe } = usePushNotifications();
   const [busy, setBusy] = useState(false);
-  const { toast } = useToast();
 
   const handleChange = async (checked: boolean) => {
     setBusy(true);
     try {
       if (checked) {
         await subscribe();
-        toast({ title: 'Notificaciones activadas', description: 'Te avisaremos en este dispositivo aunque la app esté cerrada.' });
+        toast.success('Notificaciones activadas', { description: 'Te avisaremos en este dispositivo aunque la app esté cerrada.' });
       } else {
         await unsubscribe();
-        toast({ title: 'Notificaciones desactivadas' });
+        toast.success('Notificaciones desactivadas');
       }
     } catch (err: any) {
-      toast({ title: 'Error', description: err.message || 'No se pudo cambiar la configuración', variant: 'destructive' });
+      toast.error(err.message || 'No se pudo cambiar la configuración');
     } finally {
       setBusy(false);
     }

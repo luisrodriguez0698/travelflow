@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { InitialPaymentAccount } from '@/components/initial-payment-account';
 import { DEFAULT_PAYMENT_METHOD } from '@/lib/payment-methods';
@@ -31,7 +31,6 @@ export function InitialPaymentBanner({
   onRegistered: () => void;
 }) {
   const can = useCan();
-  const { toast } = useToast();
   const [accountId, setAccountId] = useState('');
   const [note, setNote] = useState('');
   const [method, setMethod] = useState<string>(DEFAULT_PAYMENT_METHOD);
@@ -56,7 +55,7 @@ export function InitialPaymentBanner({
   const register = async () => {
     const allocIssue = allocationError(allocations, debts, info.amount);
     if (allocIssue) {
-      toast({ title: 'Pago a proveedores', description: allocIssue, variant: 'destructive' });
+      toast.error('Pago a proveedores', { description: allocIssue });
       return;
     }
     setSaving(true);
@@ -68,10 +67,10 @@ export function InitialPaymentBanner({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error);
-      toast({ title: 'Registrado en el banco', description: `El ${what} de ${amount} ya aparece en la cuenta.` });
+      toast.success('Registrado en el banco', { description: `El ${what} de ${amount} ya aparece en la cuenta.` });
       onRegistered();
     } catch (err) {
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo registrar', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo registrar');
     } finally {
       setSaving(false);
     }

@@ -13,7 +13,7 @@ import {
   ResponsiveDialogHeader as DialogHeader,
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { paymentMethodLabel } from '@/lib/payment-methods';
 import { coverPlan, suggestedPayment, type PlanRow, type SuggestedPayment } from '@/lib/payment-allocation';
 import { SuggestPaymentRow, suggestedLabel, whatsappTo } from '@/components/client-link-dialog';
@@ -150,7 +150,6 @@ export function PaymentReceiptDialog({
   /** La venta cambio (p. ej. se activo/desactivo el pago sugerido) */
   onSaleChanged?: () => void;
 }) {
-  const { toast } = useToast();
   const cardRef = useRef<HTMLDivElement>(null);
   const [logo, setLogo] = useState<string | null>(null);
   // El logo ya se intento cargar (con o sin exito): hasta entonces no se exporta
@@ -231,7 +230,7 @@ export function PaymentReceiptDialog({
     }).catch(() => null);
     if (!res?.ok) {
       setSuggestOn(!v);
-      toast({ title: 'No se pudo guardar', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+      toast.error('No se pudo guardar', { description: 'Inténtalo de nuevo.' });
     } else onSaleChanged?.();
   };
 
@@ -305,10 +304,10 @@ export function PaymentReceiptDialog({
       const shared = await shareFile(file);
       if (shared === 'unsupported') {
         saveFile(blob, file.name);
-        if (isTouch()) toast({ title: 'Imagen lista', description: 'Si se abrió en otra pestaña, mantenla presionada y elige "Guardar imagen".' });
+        if (isTouch()) toast.success('Imagen lista', { description: 'Si se abrió en otra pestaña, mantenla presionada y elige "Guardar imagen".' });
       }
     } catch {
-      toast({ title: 'No se pudo generar la imagen', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+      toast.error('No se pudo generar la imagen', { description: 'Inténtalo de nuevo.' });
     } finally {
       setBusy(null);
     }
@@ -326,7 +325,7 @@ export function PaymentReceiptDialog({
       const shared = await shareFile(file);
       if (shared === 'unsupported') saveFile(blob, file.name);
     } catch {
-      toast({ title: 'No se pudo generar el PDF', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+      toast.error('No se pudo generar el PDF', { description: 'Inténtalo de nuevo.' });
     } finally {
       setBusy(null);
     }
@@ -354,15 +353,12 @@ export function PaymentReceiptDialog({
         navigator.clipboard
           .write([new ClipboardItem({ 'image/png': ready!.blob })])
           .catch(() =>
-            toast({ title: 'No se pudo copiar la imagen', description: 'Toca PNG para guardarla y adjúntala en el chat.', variant: 'destructive' })
+            toast.error('No se pudo copiar la imagen', { description: 'Toca PNG para guardarla y adjúntala en el chat.' })
           );
       }
       window.open(whatsappTo(phone, message), '_blank', 'noopener,noreferrer');
-      toast(
-        canCopy
-          ? { title: 'Comprobante copiado 📋', description: 'En el chat del cliente mantén presionado donde se escribe y elige "Pegar" para enviar la imagen.' }
-          : { title: 'Se abrió el chat del cliente', description: 'Para enviar la imagen, tócala en PNG, guárdala y adjúntala en WhatsApp.' }
-      );
+      if (canCopy) toast.success('Comprobante copiado 📋', { description: 'En el chat del cliente mantén presionado donde se escribe y elige "Pegar" para enviar la imagen.' });
+      else toast.info('Se abrió el chat del cliente', { description: 'Para enviar la imagen, tócala en PNG, guárdala y adjúntala en WhatsApp.' });
       return;
     }
     void shareOrDownload();
@@ -379,7 +375,7 @@ export function PaymentReceiptDialog({
       onClose();
       void sendToChat(target, async () => ({ text, file: { blob, name, type: 'image/png' } }));
     } catch {
-      toast({ title: 'No se pudo preparar el comprobante', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+      toast.error('No se pudo preparar el comprobante', { description: 'Inténtalo de nuevo.' });
     } finally {
       setBusy(null);
     }
@@ -400,20 +396,17 @@ export function PaymentReceiptDialog({
           .catch(() => false);
         if (!copied) saveFile(blob, file.name);
         openExternal(href);
-        toast(
-          copied
-            ? { title: 'Comprobante copiado 📋', description: 'En el chat de WhatsApp que se abrió, pega la imagen con Ctrl+V y envía.' }
-            : { title: 'Imagen descargada', description: 'Adjúntala en el chat de WhatsApp que se abrió (arrástrala a la conversación).' }
-        );
+        if (copied) toast.success('Comprobante copiado 📋', { description: 'En el chat de WhatsApp que se abrió, pega la imagen con Ctrl+V y envía.' });
+        else toast.info('Imagen descargada', { description: 'Adjúntala en el chat de WhatsApp que se abrió (arrástrala a la conversación).' });
         return;
       }
       const shared = await shareFile(file, message);
       if (shared !== 'unsupported') return;
       saveFile(blob, file.name);
       openExternal(href);
-      toast({ title: 'Imagen descargada', description: 'Adjúntala en el chat de WhatsApp que se abrió.' });
+      toast.success('Imagen descargada', { description: 'Adjúntala en el chat de WhatsApp que se abrió.' });
     } catch {
-      toast({ title: 'No se pudo preparar el comprobante', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+      toast.error('No se pudo preparar el comprobante', { description: 'Inténtalo de nuevo.' });
     } finally {
       setBusy(null);
     }

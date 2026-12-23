@@ -44,7 +44,7 @@ import {
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 // El PDF (jsPDF) se descarga hasta que se usa
 const generateQuotationPdf: typeof import('@/lib/generate-quotation-pdf').generateQuotationPdf = (...args) =>
   import('@/lib/generate-quotation-pdf').then((m) => m.generateQuotationPdf(...args));
@@ -177,7 +177,6 @@ export default function QuotationDetailPage() {
   const router = useRouter();
   const sendIntent = useSendIntent();
   const id = params.id as string;
-  const { toast } = useToast();
   const [quotation, setQuotation] = useState<Quotation | null>(null);
   const [loading, setLoading] = useState(true);
   const [generatingPdf, setGeneratingPdf] = useState(false);
@@ -202,18 +201,10 @@ export default function QuotationDetailPage() {
         const data = await res.json();
         setQuotation(data);
       } else {
-        toast({
-          title: 'Error',
-          description: 'No se pudo cargar la cotización',
-          variant: 'destructive',
-        });
+        toast.error('No se pudo cargar la cotización');
       }
     } catch {
-      toast({
-        title: 'Error',
-        description: 'Error al cargar los datos',
-        variant: 'destructive',
-      });
+      toast.error('Error al cargar los datos');
     } finally {
       setLoading(false);
     }
@@ -226,16 +217,9 @@ export default function QuotationDetailPage() {
     setGeneratingPdf(true);
     try {
       await generateQuotationPdf(quotation);
-      toast({
-        title: 'PDF descargado',
-        description: 'Cotización descargada correctamente',
-      });
+      toast.success('PDF descargado', { description: 'Cotización descargada correctamente' });
     } catch {
-      toast({
-        title: 'Error',
-        description: 'No se pudo generar el PDF',
-        variant: 'destructive',
-      });
+      toast.error('No se pudo generar el PDF');
     } finally {
       setGeneratingPdf(false);
     }
@@ -256,17 +240,10 @@ export default function QuotationDetailPage() {
         folio: id.slice(-8).toUpperCase(),
         total: quotation?.totalPrice,
       });
-      toast({
-        title: 'Convertida a venta',
-        description: 'La cotización se ha convertido a venta exitosamente',
-      });
+      toast.success('Convertida a venta', { description: 'La cotización se ha convertido a venta exitosamente' });
       router.push(`/sales/${id}`);
     } catch (err) {
-      toast({
-        title: 'Error',
-        description: (err as Error).message || 'No se pudo convertir la cotización',
-        variant: 'destructive',
-      });
+      toast.error((err as Error).message || 'No se pudo convertir la cotización');
     } finally {
       setConverting(false);
       setShowConvertDialog(false);

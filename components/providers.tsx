@@ -3,7 +3,6 @@
 import { usePathname } from 'next/navigation';
 import { SessionProvider } from 'next-auth/react';
 import { ThemeProvider } from './theme-provider';
-import { Toaster } from './ui/toaster';
 import { Toaster as SonnerToaster } from './ui/sonner';
 import { PointerEventsGuard } from './pointer-events-guard';
 import { ConnectionStatus } from './connection-status';
@@ -19,7 +18,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return (
       <ThemeProvider attribute="class" forcedTheme="light" disableTransitionOnChange>
         {children}
-        <SonnerToaster position="top-right" richColors />
+        <SonnerToaster />
       </ThemeProvider>
     );
   }
@@ -33,9 +32,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
         disableTransitionOnChange
       >
         {children}
-        <Toaster />
-        {/* Varias pantallas usan toast() de sonner (usuarios, perfil, servicios, plantillas) */}
-        <SonnerToaster position="top-right" richColors />
+        {/* Avisos de toda la app (toast de '@/lib/toast'): salen debajo de la barra de arriba */}
+        <SonnerToaster belowHeader />
         <PointerEventsGuard />
         {/* Sin internet / servidor caido / conexion restablecida */}
         <ConnectionStatus />

@@ -35,7 +35,7 @@ import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { BookingItemsForm, BookingItemData } from '@/components/booking-items-form';
 import { FormHint } from '@/components/form-hints';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { TemplateActions, applyTemplate, type AppliedTemplate } from '@/components/template-actions';
 import { PageSkeleton } from '@/components/skeletons';
 import { AgentSelect } from '@/components/agent-select';
@@ -73,7 +73,6 @@ const initialFormData: FormData = {
 
 export default function NewSalePage() {
   const router = useRouter();
-  const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   // Agente al que pertenece (por defecto quien la crea)
   const [sellerId, setSellerId] = useState<string | null>(null);
@@ -201,35 +200,31 @@ export default function NewSalePage() {
   const handleSave = async (confirmed = false) => {
     if (!checkRequired()) return;
     if (!formData.clientId) {
-      toast({ title: 'Error', description: 'Selecciona un cliente', variant: 'destructive' });
+      toast.error('Selecciona un cliente');
       return;
     }
     if (formData.totalPrice <= 0) {
-      toast({ title: 'Error', description: 'El precio total debe ser mayor a 0', variant: 'destructive' });
+      toast.error('El precio total debe ser mayor a 0');
       return;
     }
     if (formData.paymentType === 'CREDIT' && formData.downPayment >= formData.totalPrice) {
-      toast({ title: 'Error', description: 'El anticipo debe ser menor al precio total', variant: 'destructive' });
+      toast.error('El anticipo debe ser menor al precio total');
       return;
     }
     const initialAmount = formData.paymentType === 'CASH' ? formData.totalPrice : formData.downPayment || 0;
     if (initialAmount > 0 && !bankAccountId) {
-      toast({
-        title: 'Falta la cuenta bancaria',
-        description: `Selecciona la cuenta donde entra ${formData.paymentType === 'CASH' ? 'el pago de contado' : 'el anticipo'}`,
-        variant: 'destructive',
-      });
+      toast.error('Falta la cuenta bancaria', { description: `Selecciona la cuenta donde entra ${formData.paymentType === 'CASH' ? 'el pago de contado' : 'el anticipo'}` });
       return;
     }
     const allocIssue = allocationError(supplierAllocations, formSupplierDebts, initialAmount);
     if (allocIssue) {
-      toast({ title: 'Pago a proveedores', description: allocIssue, variant: 'destructive' });
+      toast.error('Pago a proveedores', { description: allocIssue });
       return;
     }
     if (formData.paymentType === 'CREDIT' && paymentAmounts) {
       const planIssue = planError(paymentAmounts, formData.totalPrice - (formData.downPayment || 0));
       if (planIssue) {
-        toast({ title: 'Plan de pagos', description: planIssue, variant: 'destructive' });
+        toast.error('Plan de pagos', { description: planIssue });
         return;
       }
     }
@@ -278,9 +273,9 @@ export default function NewSalePage() {
       const created = await res.json();
       if (created.warning) {
         // Se guardo, pero falto algo: se avisa y se abre la venta para completarlo
-        toast({ title: 'Venta guardada con un pendiente', description: created.warning, variant: 'destructive' });
+        toast.error('Venta guardada con un pendiente', { description: created.warning });
       } else {
-        toast({ title: 'Exito', description: 'Venta creada exitosamente' });
+        toast.success('Venta creada exitosamente');
       }
       draft.discard();
       const conv = new URLSearchParams(window.location.search).get('conversation');
@@ -288,10 +283,10 @@ export default function NewSalePage() {
     } catch (err) {
       if (isOfflineError(err)) {
         saveLater.queue();
-        toast({ title: 'Sin conexión', description: 'Tu trabajo está a salvo. Se guardará solo al volver el internet.' });
+        toast.warning('Sin conexión', { description: 'Tu trabajo está a salvo. Se guardará solo al volver el internet.' });
         return;
       }
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo crear la venta', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo crear la venta');
     } finally {
       setSaving(false);
     }
@@ -300,7 +295,7 @@ export default function NewSalePage() {
   const handleSaveClient = async () => {
     if (!checkRequired()) return;
     if (!newClient.fullName.trim()) {
-      toast({ title: 'Error', description: 'El nombre es requerido', variant: 'destructive' });
+      toast.error('El nombre es requerido');
       return;
     }
     setSavingInline(true);
@@ -311,21 +306,21 @@ export default function NewSalePage() {
       if (res.ok) {
         if (isEdit) {
           setClients(prev => prev.map(c => c.id === editingClientId ? { ...c, ...newClient } : c));
-          toast({ title: 'Cliente actualizado' });
+          toast.success('Cliente actualizado');
         } else {
           const created = await res.json();
           setClients(prev => [...prev, created]);
           setFormData(prev => ({ ...prev, clientId: created.id }));
-          toast({ title: 'Cliente creado' });
+          toast.success('Cliente creado');
         }
         setShowClientModal(false);
         setEditingClientId(null);
         setNewClient({ fullName: '', phone: '', email: '' });
       } else {
         const data = await res.json();
-        toast({ title: 'Error', description: data.error || 'Error al guardar cliente', variant: 'destructive' });
+        toast.error(data.error || 'Error al guardar cliente');
       }
-    } catch { toast({ title: 'Error', description: 'Error de conexion', variant: 'destructive' }); }
+    } catch { toast.error('Error de conexion'); }
     finally { setSavingInline(false); }
   };
 

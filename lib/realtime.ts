@@ -88,6 +88,20 @@ export function onlineUsers(tenantId: string): PresenceUser[] {
   return [...byId.values()];
 }
 
+/** Toda la plataforma (Centro de monitoreo): personas y agencias conectadas en este servidor ahora. */
+export function presenceSummary(): { users: number; tenants: number; tabs: number; byTenant: Map<string, number> } {
+  const users = new Set<string>();
+  const byTenantUsers = new Map<string, Set<string>>();
+  for (const c of state.connections.values()) {
+    users.add(c.id);
+    const set = byTenantUsers.get(c.tenantId) ?? new Set<string>();
+    set.add(c.id);
+    byTenantUsers.set(c.tenantId, set);
+  }
+  const byTenant = new Map([...byTenantUsers].map(([t, s]) => [t, s.size] as [string, number]));
+  return { users: users.size, tenants: byTenant.size, tabs: state.connections.size, byTenant };
+}
+
 function isUserConnected(userId: string): boolean {
   for (const c of state.connections.values()) if (c.id === userId) return true;
   return false;

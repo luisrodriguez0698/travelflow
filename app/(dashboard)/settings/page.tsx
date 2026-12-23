@@ -24,7 +24,7 @@ import {
   Trash2,
   AlertTriangle,
 } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import Image from 'next/image';
 import { DangerZone } from '@/components/danger-zone';
 import { CustomDomainCard } from '@/components/custom-domain-card';
@@ -52,7 +52,6 @@ interface AgencySettings {
 
 export default function SettingsPage() {
   const can = useCan();
-  const { toast } = useToast();
   const [settings, setSettings] = useState<AgencySettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -92,11 +91,7 @@ export default function SettingsPage() {
         });
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'No se pudo cargar la configuración',
-        variant: 'destructive',
-      });
+      toast.error('No se pudo cargar la configuración');
     } finally {
       setLoading(false);
     }
@@ -105,11 +100,7 @@ export default function SettingsPage() {
   const handleSave = async () => {
     if (!checkRequired()) return;
     if (!formData.name.trim()) {
-      toast({
-        title: 'Error',
-        description: 'El nombre de la agencia es obligatorio',
-        variant: 'destructive',
-      });
+      toast.error('El nombre de la agencia es obligatorio');
       return;
     }
 
@@ -126,16 +117,9 @@ export default function SettingsPage() {
       const data = await res.json();
       setSettings(data);
 
-      toast({
-        title: 'Éxito',
-        description: 'Configuración guardada correctamente',
-      });
+      toast.success('Configuración guardada correctamente');
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'No se pudo guardar la configuración',
-        variant: 'destructive',
-      });
+      toast.error('No se pudo guardar la configuración');
     } finally {
       setSaving(false);
     }
@@ -147,21 +131,13 @@ export default function SettingsPage() {
 
     // Validate file type
     if (!file.type.startsWith('image/')) {
-      toast({
-        title: 'Error',
-        description: 'Solo se permiten archivos de imagen',
-        variant: 'destructive',
-      });
+      toast.error('Solo se permiten archivos de imagen');
       return;
     }
 
     // Validate file size (max 2MB)
     if (file.size > 2 * 1024 * 1024) {
-      toast({
-        title: 'Error',
-        description: 'El archivo no puede exceder 2MB',
-        variant: 'destructive',
-      });
+      toast.error('El archivo no puede exceder 2MB');
       return;
     }
 
@@ -207,17 +183,10 @@ export default function SettingsPage() {
       // Guardar URL pública completa (igual que imágenes de hoteles)
       setFormData((prev) => ({ ...prev, logo: publicUrl }));
 
-      toast({
-        title: 'Éxito',
-        description: 'Logo subido correctamente. Guarda los cambios.',
-      });
+      toast.success('Logo subido correctamente. Guarda los cambios.');
     } catch (error) {
       console.error('Upload error:', error);
-      toast({
-        title: 'Error',
-        description: 'No se pudo subir el logo',
-        variant: 'destructive',
-      });
+      toast.error('No se pudo subir el logo');
     } finally {
       setUploading(false);
       if (fileInputRef.current) {
@@ -257,10 +226,10 @@ export default function SettingsPage() {
       if (!saveRes.ok) throw new Error('Error al guardar en base de datos');
 
       setFormData(newForm);
-      toast({ title: 'Logo eliminado correctamente' });
+      toast.success('Logo eliminado correctamente');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error desconocido';
-      toast({ title: 'Error al eliminar', description: msg, variant: 'destructive' });
+      toast.error('Error al eliminar', { description: msg });
     } finally {
       setRemovingLogo(false);
       setShowRemoveDialog(false);

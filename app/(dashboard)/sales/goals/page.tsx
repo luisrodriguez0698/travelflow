@@ -45,7 +45,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { PageSkeleton } from '@/components/skeletons';
 import { useCan } from '@/hooks/use-can';
 import {
@@ -120,7 +120,6 @@ const formatCurrency = (amount: number) =>
 // ─── Page Component ──────────────────────────────────
 
 export default function SalesGoalsPage() {
-  const { toast } = useToast();
   const now = new Date();
 
   // View control
@@ -173,11 +172,11 @@ export default function SalesGoalsPage() {
       if (usersRes.ok) setAllUsers(await usersRes.json());
       if (salesRes.ok) setMonthlySales(await salesRes.json());
     } catch {
-      toast({ title: 'Error', description: 'Error al cargar datos', variant: 'destructive' });
+      toast.error('Error al cargar datos');
     } finally {
       setLoading(false);
     }
-  }, [selectedMonth, selectedYear, toast]);
+  }, [selectedMonth, selectedYear]);
 
   // ─── Fetch Annual Data ───────────────────────────
 
@@ -194,11 +193,11 @@ export default function SalesGoalsPage() {
       if (goalsRes.ok) setAnnualGoals(await goalsRes.json());
       if (statsRes.ok) setAnnualStats(await statsRes.json());
     } catch {
-      toast({ title: 'Error', description: 'Error al cargar datos anuales', variant: 'destructive' });
+      toast.error('Error al cargar datos anuales');
     } finally {
       setLoading(false);
     }
-  }, [selectedYear, toast]);
+  }, [selectedYear]);
 
   useEffect(() => {
     if (viewMode === 'monthly') {
@@ -320,7 +319,7 @@ export default function SalesGoalsPage() {
   const handleSaveGoal = async (userId: string) => {
     const amount = parseFloat(editingAmount);
     if (isNaN(amount) || amount < 0) {
-      toast({ title: 'Error', description: 'Ingresa un monto válido', variant: 'destructive' });
+      toast.error('Ingresa un monto válido');
       return;
     }
     setSaving(true);
@@ -336,11 +335,11 @@ export default function SalesGoalsPage() {
         }),
       });
       if (!res.ok) throw new Error();
-      toast({ title: 'Meta guardada' });
+      toast.success('Meta guardada');
       setEditingUserId(null);
       fetchMonthlyData();
     } catch {
-      toast({ title: 'Error', description: 'No se pudo guardar la meta', variant: 'destructive' });
+      toast.error('No se pudo guardar la meta');
     } finally {
       setSaving(false);
     }

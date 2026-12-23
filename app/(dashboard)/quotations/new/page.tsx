@@ -35,7 +35,7 @@ import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { BookingItemsForm, BookingItemData } from '@/components/booking-items-form';
 import { FormHint } from '@/components/form-hints';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { TemplateActions, applyTemplate, type AppliedTemplate } from '@/components/template-actions';
 import { PageSkeleton } from '@/components/skeletons';
 import { AgentSelect } from '@/components/agent-select';
@@ -69,7 +69,6 @@ const initialFormData: FormData = {
 
 export default function NewQuotationPage() {
   const router = useRouter();
-  const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   // Agente al que pertenece (por defecto quien la crea)
   const [sellerId, setSellerId] = useState<string | null>(null);
@@ -175,17 +174,17 @@ export default function NewQuotationPage() {
   const handleSave = async () => {
     if (!checkRequired()) return;
     if (!formData.clientId) {
-      toast({ title: 'Error', description: 'Selecciona un cliente', variant: 'destructive' });
+      toast.error('Selecciona un cliente');
       return;
     }
     if (formData.totalPrice <= 0) {
-      toast({ title: 'Error', description: 'El precio total debe ser mayor a 0', variant: 'destructive' });
+      toast.error('El precio total debe ser mayor a 0');
       return;
     }
     if (formData.paymentType === 'CREDIT' && paymentAmounts) {
       const planIssue = planError(paymentAmounts, formData.totalPrice - (formData.downPayment || 0));
       if (planIssue) {
-        toast({ title: 'Plan de pagos', description: planIssue, variant: 'destructive' });
+        toast.error('Plan de pagos', { description: planIssue });
         return;
       }
     }
@@ -225,17 +224,17 @@ export default function NewQuotationPage() {
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '');
       const created = await res.json();
-      toast({ title: 'Exito', description: 'Cotizacion creada exitosamente' });
+      toast.success('Cotizacion creada exitosamente');
       draft.discard();
       const conv = new URLSearchParams(window.location.search).get('conversation');
       router.push(conv ? `/quotations/${created.id}?enviar=1&conversation=${encodeURIComponent(conv)}` : `/quotations/${created.id}`);
     } catch (err) {
       if (isOfflineError(err)) {
         saveLater.queue();
-        toast({ title: 'Sin conexión', description: 'Tu trabajo está a salvo. Se guardará solo al volver el internet.' });
+        toast.warning('Sin conexión', { description: 'Tu trabajo está a salvo. Se guardará solo al volver el internet.' });
         return;
       }
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo crear la cotizacion', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo crear la cotizacion');
     } finally {
       setSaving(false);
     }
@@ -244,7 +243,7 @@ export default function NewQuotationPage() {
   const handleSaveClient = async () => {
     if (!checkRequired()) return;
     if (!newClient.fullName.trim()) {
-      toast({ title: 'Error', description: 'El nombre es requerido', variant: 'destructive' });
+      toast.error('El nombre es requerido');
       return;
     }
     setSavingInline(true);
@@ -255,21 +254,21 @@ export default function NewQuotationPage() {
       if (res.ok) {
         if (isEdit) {
           setClients(prev => prev.map(c => c.id === editingClientId ? { ...c, ...newClient } : c));
-          toast({ title: 'Cliente actualizado' });
+          toast.success('Cliente actualizado');
         } else {
           const created = await res.json();
           setClients(prev => [...prev, created]);
           setFormData(prev => ({ ...prev, clientId: created.id }));
-          toast({ title: 'Cliente creado' });
+          toast.success('Cliente creado');
         }
         setShowClientModal(false);
         setEditingClientId(null);
         setNewClient({ fullName: '', phone: '', email: '' });
       } else {
         const data = await res.json();
-        toast({ title: 'Error', description: data.error || 'Error al guardar cliente', variant: 'destructive' });
+        toast.error(data.error || 'Error al guardar cliente');
       }
-    } catch { toast({ title: 'Error', description: 'Error de conexion', variant: 'destructive' }); }
+    } catch { toast.error('Error de conexion'); }
     finally { setSavingInline(false); }
   };
 

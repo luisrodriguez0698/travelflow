@@ -30,7 +30,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { MoneySummary } from '@/components/money-summary';
 import { RowActions } from '@/components/row-actions';
@@ -100,7 +100,6 @@ export function SaleCollections({
   const [receipt, setReceipt] = useState<ReceiptTarget | null>(null);
   const receiptRetries = useRef(0);
   const can = useCan();
-  const { toast } = useToast();
   const [items, setItems] = useState<Collection[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Collection | null>(null);
@@ -142,7 +141,7 @@ export function SaleCollections({
     } else if (loaded) {
       receiptRetries.current = 0;
       onReceiptOpened?.();
-      toast({ title: 'No se encontró el cobro', description: 'Abre su comprobante desde la lista de cobros.', variant: 'destructive' });
+      toast.error('No se encontró el cobro', { description: 'Abre su comprobante desde la lista de cobros.' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openReceiptId, items]);
@@ -180,11 +179,11 @@ export function SaleCollections({
     const value = Math.round(Number(newAmount) * 100) / 100;
     const toSuppliers = c.suppliers.reduce((t, sp) => t + sp.amount, 0);
     if (!Number.isFinite(value) || value <= 0) {
-      toast({ title: 'Monto', description: 'Escribe un monto mayor a $0', variant: 'destructive' });
+      toast.error('Monto', { description: 'Escribe un monto mayor a $0' });
       return;
     }
     if (value < toSuppliers - 0.01) {
-      toast({ title: 'Monto', description: `De este abono se pagaron ${money(toSuppliers)} a proveedores: no puede ser menor.`, variant: 'destructive' });
+      toast.error('Monto', { description: `De este abono se pagaron ${money(toSuppliers)} a proveedores: no puede ser menor.` });
       return;
     }
     setSaving(true);
@@ -196,12 +195,12 @@ export function SaleCollections({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error);
-      toast({ title: 'Monto actualizado', description: data.message });
+      toast.success('Monto actualizado', { description: data.message });
       setAmending(null);
       load();
       onChanged();
     } catch (err) {
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo cambiar el monto', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo cambiar el monto');
     } finally {
       setSaving(false);
     }
@@ -211,7 +210,7 @@ export function SaleCollections({
     if (action === 'correct') {
       const issue = allocationError(allocations, debts, c.amount);
       if (issue) {
-        toast({ title: 'Pago a proveedores', description: issue, variant: 'destructive' });
+        toast.error('Pago a proveedores', { description: issue });
         return;
       }
     }
@@ -237,13 +236,13 @@ export function SaleCollections({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error);
-      toast({ title: action === 'void' ? 'Cobro anulado' : 'Cobro corregido', description: data.message });
+      toast.success(action === 'void' ? 'Cobro anulado' : 'Cobro corregido', { description: data.message });
       setEditing(null);
       setVoiding(null);
       load();
       onChanged();
     } catch (err) {
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo aplicar', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo aplicar');
     } finally {
       setSaving(false);
     }

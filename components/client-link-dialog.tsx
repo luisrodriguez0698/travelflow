@@ -11,7 +11,7 @@ import {
   ResponsiveDialogHeader as DialogHeader,
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 
 export interface ShareInfo {
@@ -62,7 +62,6 @@ export function ClientLinkDialog({
   onChanged?: () => void;
 }) {
   const can = useCan();
-  const { toast } = useToast();
   const [info, setInfo] = useState<ShareInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -89,9 +88,9 @@ export function ClientLinkDialog({
       if (!res.ok) throw new Error(data.error);
       setInfo(data);
       onChanged?.();
-      if (action === 'regenerate') toast({ title: 'Link nuevo generado', description: 'El anterior ya no funciona.' });
+      if (action === 'regenerate') toast.success('Link nuevo generado', { description: 'El anterior ya no funciona.' });
     } catch (err) {
-      toast({ title: 'Error', description: (err as Error).message || 'No se pudo actualizar', variant: 'destructive' });
+      toast.error((err as Error).message || 'No se pudo actualizar');
     } finally {
       setBusy(false);
     }
