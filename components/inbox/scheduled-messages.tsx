@@ -10,6 +10,7 @@ import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { SERVICE_WINDOW_MS } from '@/lib/inbox-shared';
 import { presets } from './snooze-menu';
+import { DateTimeInput } from '@/components/ui/date-time-input';
 
 export interface ScheduledItem {
   id: string;
@@ -196,14 +197,12 @@ export function ScheduleButton({
           ))}
         </div>
         <div className="mt-1 flex gap-1.5 border-t px-1 pt-2">
-          <Input
-            type="datetime-local"
+          <DateTimeInput
             value={custom}
             min={localInput(new Date(Date.now() + 2 * 60_000))}
             max={windowEnd ? localInput(windowEnd) : undefined}
-            onChange={(e) => setCustom(e.target.value)}
-            className="h-8 text-xs"
-            aria-label="Fecha y hora"
+            onChange={setCustom}
+            className="min-w-0 flex-1 [&_button]:h-8 [&_button]:px-2.5 [&_button]:text-xs"
           />
           <Button type="button" size="sm" className="h-8" disabled={!custom || busy || !text.trim() || !!blockedReason} onClick={() => schedule(new Date(custom))}>
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Programar'}

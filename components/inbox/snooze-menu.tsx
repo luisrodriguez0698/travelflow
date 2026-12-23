@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogTitle } from '@/components/ui/responsive-dialog';
 import { cn } from '@/lib/utils';
+import { DateTimeInput } from '@/components/ui/date-time-input';
 
 const at9 = (d: Date) => setMinutes(setHours(d, 9), 0);
 
@@ -95,13 +96,11 @@ export function SnoozeMenu({ snoozedUntil, onSnooze, className }: { snoozedUntil
               onSnooze(d);
             }}
           >
-            <input
-              type="datetime-local"
+            <DateTimeInput
               value={value}
               min={format(new Date(), "yyyy-MM-dd'T'HH:mm")}
               max={format(addDays(new Date(), 89), "yyyy-MM-dd'T'HH:mm")}
-              onChange={(e) => setValue(e.target.value)}
-              className="h-11 w-full rounded-xl border bg-muted/40 px-3 text-base outline-none ring-primary/30 focus:ring-2 sm:text-sm"
+              onChange={setValue}
             />
             <p className="text-xs text-muted-foreground">El chat se oculta y vuelve arriba con un aviso a esa hora. Si el cliente escribe antes, regresa solo.</p>
             <Button type="submit" className="w-full" disabled={!value || new Date(value).getTime() <= Date.now()}>

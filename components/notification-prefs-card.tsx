@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { DEFAULT_NOTIFY_PREFS, INBOX_MODES, NOTIFY_TOPICS, type InboxMode, type NotifyPrefs, type NotifyTopic } from '@/lib/notify-prefs';
+import { TimeInput } from '@/components/ui/time-input';
 
 const GROUPS = Array.from(new Set(Object.values(NOTIFY_TOPICS).map((t) => t.group)));
 
@@ -139,18 +140,20 @@ export function NotificationPrefsCard() {
           {prefs.quiet.on && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted-foreground">De</span>
-              <Input
-                type="time"
-                className="w-32"
+              <TimeInput
+                className="w-36"
+                step={15}
                 value={prefs.quiet.from}
-                onChange={(e) => e.target.value && change({ ...prefs, quiet: { ...prefs.quiet, from: e.target.value } }, 800)}
+                onChange={(v) => v && change({ ...prefs, quiet: { ...prefs.quiet, from: v } }, 800)}
+                aria-label="Desde"
               />
               <span className="text-muted-foreground">a</span>
-              <Input
-                type="time"
-                className="w-32"
+              <TimeInput
+                className="w-36"
+                step={15}
                 value={prefs.quiet.to}
-                onChange={(e) => e.target.value && change({ ...prefs, quiet: { ...prefs.quiet, to: e.target.value } }, 800)}
+                onChange={(v) => v && change({ ...prefs, quiet: { ...prefs.quiet, to: v } }, 800)}
+                aria-label="Hasta"
               />
               <span className="text-xs text-muted-foreground">(hora de México). En ese horario no suena nada.</span>
             </div>

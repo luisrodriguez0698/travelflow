@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { AI_PLAN_ITEM } from '@/lib/plans';
 import { NAMED_VARS, TEMPLATE_BUTTON, draftExample, draftVariables, templateBodyError, type TemplateDraft } from '@/lib/campaigns-shared';
 import { CampaignsLocked } from './campaigns-board';
+import { SelectField } from '@/components/ui/select-field';
 
 const OPT_OUT_FOOTER = 'Responde BAJA si no quieres recibir promociones';
 
@@ -257,13 +258,12 @@ export function TemplateEditor() {
               </label>
               <label className="space-y-1 text-sm">
                 <span className="text-xs text-muted-foreground">Número</span>
-                <select value={connectionId} onChange={(e) => setConnectionId(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm">
-                  {setup.connections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
+                <SelectField
+                  value={connectionId}
+                  onChange={setConnectionId}
+                  aria-label="Número de WhatsApp"
+                  options={setup.connections.map((c) => ({ value: c.id, label: c.label }))}
+                />
               </label>
             </div>
 

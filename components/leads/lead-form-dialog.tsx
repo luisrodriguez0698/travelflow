@@ -22,6 +22,7 @@ import {
 import { LEAD_SOURCES, type LeadListItem, type LeadSource } from '@/lib/lead-rules';
 import { addDaysKey, dateToKey, dayKey, keyToDate, type LeadAgent } from './shared';
 import { checkRequired } from '@/lib/required-fields';
+import { SuggestInput } from '@/components/ui/suggest-input';
 
 interface FormState {
   fullName: string;
@@ -215,12 +216,7 @@ export function LeadFormDialog({
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">El viaje que busca</p>
             <div className="space-y-1.5">
               <Label htmlFor="lead-dest">Destino de interés</Label>
-              <Input id="lead-dest" list="lead-destinations" value={form.destination} onChange={(e) => set('destination', e.target.value)} placeholder="Ej: Cancún" />
-              <datalist id="lead-destinations">
-                {destinations.map((d) => (
-                  <option key={d} value={d} />
-                ))}
-              </datalist>
+              <SuggestInput id="lead-dest" value={form.destination} onChange={(v) => set('destination', v)} suggestions={destinations} placeholder="Ej: Cancún" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">

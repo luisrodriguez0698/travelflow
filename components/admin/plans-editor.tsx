@@ -23,6 +23,7 @@ import { activePromo, asBadgeStyle, BADGE_STYLES, BADGE_STYLE_LABELS, CORE_MODUL
 import { PlanBadge } from '@/components/billing/plan-badge';
 import { cn } from '@/lib/utils';
 import { checkRequired } from '@/lib/required-fields';
+import { DayInput } from '@/components/ui/day-input';
 
 interface Plan {
   id: string;
@@ -403,11 +404,11 @@ export function PlansEditor() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Desde (opcional)</Label>
-                  <Input type="date" value={form.promoStartsAt} onChange={(e) => setForm({ ...form, promoStartsAt: e.target.value })} />
+                  <DayInput compact clearable value={form.promoStartsAt} onChange={(v) => setForm({ ...form, promoStartsAt: v })} />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Hasta (opcional)</Label>
-                  <Input type="date" min={form.promoStartsAt || undefined} value={form.promoEndsAt} onChange={(e) => setForm({ ...form, promoEndsAt: e.target.value })} />
+                  <DayInput compact clearable min={form.promoStartsAt || undefined} value={form.promoEndsAt} onChange={(v) => setForm({ ...form, promoEndsAt: v })} />
                 </div>
               </div>
               {form.compareAtPrice.trim() !== '' && Number(form.compareAtPrice) <= (Number(form.priceMonthly) || 0) && (

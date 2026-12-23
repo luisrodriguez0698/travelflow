@@ -12,6 +12,7 @@ import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { awayMessage, DAY_NAMES, DEFAULT_HOURS, TIMEZONES, type DayHours } from '@/lib/inbox-hours';
 import type { InboxSettingsDTO } from '@/lib/inbox-settings';
+import { TimeInput } from '@/components/ui/time-input';
 
 interface Data {
   settings: InboxSettingsDTO;
@@ -137,9 +138,9 @@ export function HoursSettings() {
                     <span className="text-sm text-muted-foreground">Cerrado</span>
                   ) : (
                     <span className="flex items-center gap-1.5 text-sm">
-                      <input type="time" value={h.open} onChange={(e) => setDay(d, { open: e.target.value })} disabled={ro} className="h-8 rounded-md border bg-background px-2 text-base tabular-nums sm:text-sm" />
+                      <TimeInput value={h.open} step={15} onChange={(v) => v && setDay(d, { open: v })} disabled={ro} className="h-8 w-[7.5rem] px-2.5" aria-label="Abre" />
                       <span className="text-muted-foreground">a</span>
-                      <input type="time" value={h.close} onChange={(e) => setDay(d, { close: e.target.value })} disabled={ro} className="h-8 rounded-md border bg-background px-2 text-base tabular-nums sm:text-sm" />
+                      <TimeInput value={h.close} step={15} onChange={(v) => v && setDay(d, { close: v })} disabled={ro} className="h-8 w-[7.5rem] px-2.5" aria-label="Cierra" />
                       {h.close <= h.open && <span className="text-xs text-red-600">revisa las horas</span>}
                     </span>
                   )}

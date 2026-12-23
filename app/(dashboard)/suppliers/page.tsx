@@ -51,6 +51,7 @@ import { EmptyState } from '@/components/empty-state';
 import { LogoField } from '@/components/logo-field';
 import { SupplierLogo } from '@/components/supplier-logo';
 import { checkRequired } from '@/lib/required-fields';
+import { DayInput } from '@/components/ui/day-input';
 
 interface Supplier {
   id: string;
@@ -368,20 +369,25 @@ export default function SuppliersPage() {
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-2">
             <Label htmlFor="contactBirthDate">🎂 Cumpleaños</Label>
-            <Input
+            <DayInput
               id="contactBirthDate"
-              type="date"
+              compact
+              clearable
+              fromYear={1930} toYear={new Date().getFullYear()}
               value={formData.contactBirthDate}
-              onChange={(e) => setFormData((prev) => ({ ...prev, contactBirthDate: e.target.value }))}
+              onChange={(v) => setFormData((prev) => ({ ...prev, contactBirthDate: v }))}
             />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="anniversaryDate">🤝 Aniversario</Label>
-            <Input
+            <DayInput
               id="anniversaryDate"
-              type="date"
+              compact
+              clearable
+              fromYear={1950}
+              toYear={new Date().getFullYear()}
               value={formData.anniversaryDate}
-              onChange={(e) => setFormData((prev) => ({ ...prev, anniversaryDate: e.target.value }))}
+              onChange={(v) => setFormData((prev) => ({ ...prev, anniversaryDate: v }))}
             />
           </div>
         </div>

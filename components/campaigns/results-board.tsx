@@ -10,6 +10,7 @@ import { usePlan } from '@/hooks/use-plan';
 import { cn } from '@/lib/utils';
 import { MIN_SENT_TO_COMPARE, type CampaignResults, type CampaignRow, type GroupResult, type ResultKind, type ResultRange } from '@/lib/campaign-results';
 import { CampaignsLocked, fmt, money } from './campaigns-board';
+import { SelectField } from '@/components/ui/select-field';
 
 const RANGES: { key: ResultRange; label: string }[] = [
   { key: '30', label: '30 días' },
@@ -272,18 +273,13 @@ function CampaignsTable({ rows }: { rows: CampaignRow[] }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <h2 className="text-sm font-semibold">Campañas ({rows.length})</h2>
         <div className="flex items-center gap-1">
-          <select
+          <SelectField
             value={sort}
-            onChange={(e) => setSort(e.target.value as SortKey)}
-            className="h-9 rounded-lg border bg-background px-2 text-sm"
+            onChange={(v) => setSort(v as SortKey)}
+            className="h-9 w-auto min-w-[11rem]"
             aria-label="Ordenar campañas"
-          >
-            {SORTS.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+            options={SORTS.map((s) => ({ value: s.key, label: s.label }))}
+          />
           <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setAsc((a) => !a)} aria-label={asc ? 'Orden ascendente' : 'Orden descendente'}>
             {asc ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
           </Button>

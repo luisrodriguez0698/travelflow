@@ -7,6 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { DayInput } from '@/components/ui/day-input';
+import { TimeInput } from '@/components/ui/time-input';
+import { SelectField } from '@/components/ui/select-field';
 import {
   ResponsiveDialog as Dialog,
   ResponsiveDialogContent as DialogContent,
@@ -280,14 +283,20 @@ export function AgendaEventDialog({
                 <Switch id="ag-allday" checked={f.allDay} onCheckedChange={(v) => set('allDay', v)} />
               </div>
             )}
-            <div className={cn('grid gap-2', allDay ? 'grid-cols-2' : 'grid-cols-[1fr_auto_auto]')}>
-              <Input type="date" value={f.day} onChange={(e) => setF((p) => ({ ...p, day: e.target.value, endDay: p.endDay < e.target.value ? e.target.value : p.endDay }))} aria-label="Fecha" />
+            <div className={cn('grid gap-2', allDay ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-[minmax(0,1fr)_8.5rem_8.5rem]')}>
+              <DayInput
+                value={f.day}
+                compact
+                className={cn(!allDay && 'col-span-2 sm:col-span-1')}
+                onChange={(v) => v && setF((p) => ({ ...p, day: v, endDay: p.endDay < v ? v : p.endDay }))}
+                aria-label="Fecha"
+              />
               {allDay ? (
-                <Input type="date" value={f.endDay} min={f.day} onChange={(e) => set('endDay', e.target.value)} aria-label="Hasta" />
+                <DayInput value={f.endDay} min={f.day} compact onChange={(v) => v && set('endDay', v)} aria-label="Hasta" />
               ) : (
                 <>
-                  <Input type="time" value={f.start} onChange={(e) => set('start', e.target.value)} aria-label="Inicio" className="w-[6.5rem]" />
-                  <Input type="time" value={f.end} onChange={(e) => set('end', e.target.value)} aria-label="Fin" className="w-[6.5rem]" />
+                  <TimeInput value={f.start} onChange={(v) => set('start', v)} aria-label="Inicio" />
+                  <TimeInput value={f.end} onChange={(v) => set('end', v)} aria-label="Fin" />
                 </>
               )}
             </div>
@@ -378,19 +387,13 @@ export function AgendaEventDialog({
                 {people && people.suppliers.length > 0 && (
                   <div className="grid gap-1.5">
                     <Label htmlFor="ag-sup">Con un proveedor</Label>
-                    <select
+                    <SelectField
                       id="ag-sup"
                       value={f.supplierId}
-                      onChange={(e) => set('supplierId', e.target.value)}
-                      className="h-10 rounded-md border bg-background px-3 text-sm"
-                    >
-                      <option value="">Ninguno</option>
-                      {people.suppliers.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => set('supplierId', v)}
+                      searchPlaceholder="Buscar proveedor…"
+                      options={[{ value: '', label: 'Ninguno' }, ...people.suppliers.map((s) => ({ value: s.id, label: s.name }))]}
+                    />
                   </div>
                 )}
               </div>
@@ -398,28 +401,21 @@ export function AgendaEventDialog({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="grid gap-1.5">
                   <Label htmlFor="ag-vis">Quién lo ve</Label>
-                  <select id="ag-vis" value={f.visibility} onChange={(e) => set('visibility', e.target.value as Visibility)} className="h-10 rounded-md border bg-background px-3 text-sm">
-                    {(Object.keys(VISIBILITY) as Visibility[]).map((v) => (
-                      <option key={v} value={v}>
-                        {VISIBILITY[v].label}
-                      </option>
-                    ))}
-                  </select>
+                  <SelectField
+                    id="ag-vis"
+                    value={f.visibility}
+                    onChange={(v) => set('visibility', v as Visibility)}
+                    options={(Object.keys(VISIBILITY) as Visibility[]).map((v) => ({ value: v, label: VISIBILITY[v].label }))}
+                  />
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="ag-rem">Avisarme</Label>
-                  <select
+                  <SelectField
                     id="ag-rem"
-                    value={f.remindMinutes ?? ''}
-                    onChange={(e) => set('remindMinutes', e.target.value === '' ? null : Number(e.target.value))}
-                    className="h-10 rounded-md border bg-background px-3 text-sm"
-                  >
-                    {REMIND_OPTIONS.map((o) => (
-                      <option key={o.label} value={o.value ?? ''}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                    value={f.remindMinutes === null || f.remindMinutes === undefined ? '' : String(f.remindMinutes)}
+                    onChange={(v) => set('remindMinutes', v === '' ? null : Number(v))}
+                    options={REMIND_OPTIONS.map((o) => ({ value: o.value === null || o.value === undefined ? '' : String(o.value), label: o.label }))}
+                  />
                 </div>
               </div>
             </>

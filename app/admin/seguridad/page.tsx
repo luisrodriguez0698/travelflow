@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { prismaBase } from '@/lib/prisma';
 import { platformAdminOr404 } from '@/lib/platform';
 import { Kpi, SectionCard } from '@/components/admin/ui';
+import { FormSelect } from '@/components/admin/form-select';
 import {
   ALERT_LIMITS,
   SECURITY_EVENTS,
@@ -129,19 +130,14 @@ export default async function AdminSecurityPage({ searchParams }: { searchParams
         <form action="/admin/seguridad" className="flex flex-1 flex-wrap items-center gap-2">
           {filters.range !== '7d' && <input type="hidden" name="range" value={filters.range} />}
           {filters.tenant && <input type="hidden" name="tenant" value={filters.tenant} />}
-          <select
+          <FormSelect
             name="type"
             defaultValue={filters.type ?? ''}
             aria-label="Tipo de evento"
-            className="h-8 rounded-md border bg-background px-2 text-xs"
-          >
-            <option value="">Todos los tipos</option>
-            {Object.entries(SECURITY_EVENTS).map(([key, v]) => (
-              <option key={key} value={key}>
-                {v.label}
-              </option>
-            ))}
-          </select>
+            autoSubmit
+            className="h-8 w-56 px-3 text-xs"
+            options={[{ value: '', label: 'Todos los tipos' }, ...Object.entries(SECURITY_EVENTS).map(([key, v]) => ({ value: key, label: v.label }))]}
+          />
           <input
             name="q"
             defaultValue={filters.q ?? ''}

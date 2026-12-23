@@ -80,6 +80,7 @@ import {
 import type { ModulePermission, PermissionAction } from '@/lib/permissions';
 import { RowsSkeleton } from '@/components/skeletons';
 import { checkRequired } from '@/lib/required-fields';
+import { DayInput } from '@/components/ui/day-input';
 
 const MATRIX_ACTIONS: PermissionAction[] = ['view', 'create', 'edit', 'delete', 'payments', 'assign'];
 
@@ -1282,19 +1283,23 @@ export default function UsersPage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label>🎂 Cumpleaños</Label>
-                <Input
-                  type="date"
+                <DayInput
+                  compact
+                  clearable
+                  fromYear={1930} toYear={new Date().getFullYear()}
                   value={editUserForm.birthDate}
-                  onChange={(e) => setEditUserForm({ ...editUserForm, birthDate: e.target.value })}
+                  onChange={(v) => setEditUserForm({ ...editUserForm, birthDate: v })}
                   disabled={isSubmitting}
                 />
               </div>
               <div className="space-y-2">
                 <Label>🏅 Ingresó el</Label>
-                <Input
-                  type="date"
+                <DayInput
+                  compact
+                  clearable
+                  fromYear={1980}
                   value={editUserForm.hireDate}
-                  onChange={(e) => setEditUserForm({ ...editUserForm, hireDate: e.target.value })}
+                  onChange={(v) => setEditUserForm({ ...editUserForm, hireDate: v })}
                   disabled={isSubmitting}
                 />
               </div>

@@ -29,6 +29,9 @@ import {
 } from '@/lib/campaigns-shared';
 import type { CampaignQuota } from '@/lib/campaigns';
 import { CampaignsLocked, QuotaCard, fmt } from './campaigns-board';
+import { DayInput } from '@/components/ui/day-input';
+import { DateTimeInput } from '@/components/ui/date-time-input';
+import { SelectField } from '@/components/ui/select-field';
 
 interface Setup {
   agency: string;
@@ -299,22 +302,16 @@ export function CampaignWizard() {
               </label>
               <label className="space-y-1 text-sm">
                 <span className="text-xs text-muted-foreground">Sale desde</span>
-                <select
+                <SelectField
                   value={connectionId}
-                  onChange={(e) => {
-                    setConnectionId(e.target.value);
+                  onChange={(v) => {
+                    setConnectionId(v);
                     setTemplateId('');
                     setParams([]);
                   }}
-                  className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                >
-                  {setup.connections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                      {c.personal ? ' (personal)' : ''}
-                    </option>
-                  ))}
-                </select>
+                  aria-label="Número de WhatsApp"
+                  options={setup.connections.map((c) => ({ value: c.id, label: c.label, hint: c.personal ? 'personal' : undefined }))}
+                />
                 {conn && (
                   <span className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
                     {QUALITY[conn.quality] && <span className={QUALITY[conn.quality].cls}>● {QUALITY[conn.quality].label}</span>}
@@ -393,17 +390,13 @@ export function CampaignWizard() {
                 {shape.variables.map((v, i) => (
                   <div key={v} className="flex flex-wrap items-center gap-2">
                     <span className="w-14 shrink-0 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs">{`{{${v}}}`}</span>
-                    <select
+                    <SelectField
                       value={params[i]?.source ?? 'text'}
-                      onChange={(e) => setParams((p) => p.map((x, j) => (j === i ? { ...x, source: e.target.value as ParamSource } : x)))}
-                      className="h-9 rounded-md border bg-background px-2 text-sm"
-                    >
-                      {(Object.keys(PARAM_SOURCES) as ParamSource[]).map((k) => (
-                        <option key={k} value={k}>
-                          {PARAM_SOURCES[k]}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => setParams((p) => p.map((x, j) => (j === i ? { ...x, source: v as ParamSource } : x)))}
+                      className="h-9 w-auto min-w-[10rem]"
+                      aria-label="Dato de la variable"
+                      options={(Object.keys(PARAM_SOURCES) as ParamSource[]).map((k) => ({ value: k, label: PARAM_SOURCES[k] }))}
+                    />
                     {params[i]?.source === 'text' && (
                       <Input
                         className="h-9 min-w-0 flex-1"
@@ -458,43 +451,31 @@ export function CampaignWizard() {
               </label>
               <label className="space-y-1 text-sm">
                 <span className="text-xs text-muted-foreground">Cumpleaños en</span>
-                <select
-                  value={audience.birthdayMonth ?? ''}
-                  onChange={(e) => set({ birthdayMonth: e.target.value ? Number(e.target.value) : undefined })}
-                  className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                >
-                  <option value="">Cualquier mes</option>
-                  {MONTHS.map((m, i) => (
-                    <option key={m} value={i + 1}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
+                <SelectField
+                  value={audience.birthdayMonth ? String(audience.birthdayMonth) : ''}
+                  onChange={(v) => set({ birthdayMonth: v ? Number(v) : undefined })}
+                  aria-label="Mes de cumpleaños"
+                  options={[{ value: '', label: 'Cualquier mes' }, ...MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))]}
+                />
               </label>
               {audience.clients && (
                 <>
                   <label className="space-y-1 text-sm">
                     <span className="text-xs text-muted-foreground">Viajaron entre</span>
-                    <div className="flex items-center gap-1.5">
-                      <Input type="date" value={audience.tripFrom ?? ''} onChange={(e) => set({ tripFrom: e.target.value || undefined })} />
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5">
+                      <DayInput compact clearable placeholder="Desde" value={audience.tripFrom ?? ''} max={audience.tripTo} onChange={(v) => set({ tripFrom: v || undefined })} />
                       <span className="text-xs text-muted-foreground">y</span>
-                      <Input type="date" value={audience.tripTo ?? ''} onChange={(e) => set({ tripTo: e.target.value || undefined })} />
+                      <DayInput compact clearable placeholder="Hasta" value={audience.tripTo ?? ''} min={audience.tripFrom} onChange={(v) => set({ tripTo: v || undefined })} />
                     </div>
                   </label>
                   <label className="space-y-1 text-sm">
                     <span className="text-xs text-muted-foreground">No han viajado en</span>
-                    <select
-                      value={audience.noTripMonths ?? ''}
-                      onChange={(e) => set({ noTripMonths: e.target.value ? Number(e.target.value) : undefined })}
-                      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                    >
-                      <option value="">Sin filtro</option>
-                      {[3, 6, 12, 24].map((m) => (
-                        <option key={m} value={m}>
-                          {m < 12 ? `${m} meses` : `${m / 12} año${m > 12 ? 's' : ''}`}
-                        </option>
-                      ))}
-                    </select>
+                    <SelectField
+                      value={audience.noTripMonths ? String(audience.noTripMonths) : ''}
+                      onChange={(v) => set({ noTripMonths: v ? Number(v) : undefined })}
+                      aria-label="Sin viajar desde"
+                      options={[{ value: '', label: 'Sin filtro' }, ...[3, 6, 12, 24].map((m) => ({ value: String(m), label: m < 12 ? `${m} meses` : `${m / 12} año${m > 12 ? 's' : ''}` }))]}
+                    />
                   </label>
                 </>
               )}
@@ -586,7 +567,7 @@ export function CampaignWizard() {
                 Programar
               </Chip>
             </div>
-            {mode === 'later' && <Input type="datetime-local" className="mt-3 max-w-xs" value={at} onChange={(e) => setAt(e.target.value)} />}
+            {mode === 'later' && <DateTimeInput className="mt-3 max-w-md" value={at} min={new Date().toISOString()} onChange={setAt} />}
             <p className="mt-2 text-xs text-muted-foreground">
               Sale en tandas de {SEND_HOURS.from} am a {SEND_HOURS.to - 12} pm (hora del centro de México), sin pasarse del límite diario de tu número.
               {mode === 'now' && !inSendHours(new Date()) && ' Ahora está fuera de horario: empieza a las 9 am.'}

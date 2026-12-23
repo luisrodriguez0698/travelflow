@@ -23,6 +23,7 @@ import { PayoutSummary } from '@/components/payout-summary';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { HANDOVER_STATUS, MAX_CASH_ALERT_DAYS, type CashBoxDTO, type CashOverview, type CashReport, type HandoverDTO } from '@/lib/cash-shared';
+import { DayInput } from '@/components/ui/day-input';
 
 const money = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 }).format(n);
 const dateTime = (iso: string) => new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -515,11 +516,11 @@ function CashReportDialog({ box, onClose }: { box: CashBoxDTO | null; onClose: (
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs">Desde</Label>
-                <Input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} />
+                <DayInput compact value={range.from} max={range.to} onChange={(v) => v && setRange((r) => ({ ...r, from: v }))} />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Hasta</Label>
-                <Input type="date" value={range.to} min={range.from} max={dayKeyMx()} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} />
+                <DayInput compact value={range.to} min={range.from} max={dayKeyMx()} onChange={(v) => v && setRange((r) => ({ ...r, to: v }))} />
               </div>
             </div>
           )}

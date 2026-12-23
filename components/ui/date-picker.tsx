@@ -29,6 +29,12 @@ interface DatePickerProps {
   toYear?: number;
   minDate?: Date | null;
   maxDate?: Date | null;
+  /** Mostrar "Limpiar" (en campos obligatorios conviene ocultarlo) */
+  clearable?: boolean;
+  id?: string;
+  'aria-label'?: string;
+  /** Formato corto en el boton ("9 ene 2027"), para espacios angostos */
+  compact?: boolean;
 }
 
 function stripTime(date: Date): number {
@@ -52,18 +58,29 @@ export function DatePicker({
   toYear = new Date().getFullYear() + 3,
   minDate,
   maxDate,
+  clearable = true,
+  id,
+  'aria-label': ariaLabel,
+  compact = false,
 }: DatePickerProps) {
   const [open, setOpen] = React.useState(false);
   const [viewDate, setViewDate] = React.useState<Date>(value || new Date());
+  // Al abrir, el calendario muestra el mes de la fecha elegida (o del minimo permitido)
+  React.useEffect(() => {
+    if (open) setViewDate(value || (minDate && minDate.getTime() > Date.now() ? minDate : new Date()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   // Generate years array
   const years = React.useMemo(() => {
     const arr = [];
-    for (let y = toYear; y >= fromYear; y--) {
+    const top = Math.max(toYear, value?.getFullYear() ?? 0, minDate?.getFullYear() ?? 0);
+    const bottom = Math.min(fromYear, value?.getFullYear() ?? fromYear);
+    for (let y = top; y >= bottom; y--) {
       arr.push(y);
     }
     return arr;
-  }, [fromYear, toYear]);
+  }, [fromYear, toYear, value, minDate]);
 
   // Get calendar days for current month view
   const calendarDays = React.useMemo(() => {
@@ -158,6 +175,9 @@ export function DatePicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          id={id}
+          type="button"
+          aria-label={ariaLabel}
           variant="outline"
           disabled={disabled}
           className={cn(
@@ -166,11 +186,11 @@ export function DatePicker({
             className
           )}
         >
-          <CalendarIcon className="mr-2 h-4 w-4" />
+          <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
           {value ? (
-            format(value, "d 'de' MMMM 'de' yyyy", { locale: es })
+            <span className="truncate">{format(value, compact ? 'd MMM yyyy' : "d 'de' MMMM 'de' yyyy", { locale: es })}</span>
           ) : (
-            <span>{placeholder}</span>
+            <span className="truncate">{placeholder}</span>
           )}
         </Button>
       </PopoverTrigger>
@@ -270,6 +290,7 @@ export function DatePicker({
           
           {/* Quick actions */}
           <div className="flex justify-between mt-3 pt-3 border-t">
+            {clearable ? (
             <Button
               variant="ghost"
               size="sm"
@@ -280,9 +301,13 @@ export function DatePicker({
             >
               Limpiar
             </Button>
+            ) : (
+              <span />
+            )}
             <Button
               variant="ghost"
               size="sm"
+              disabled={isDisabledDate(new Date())}
               onClick={() => {
                 onChange(new Date());
                 setOpen(false);

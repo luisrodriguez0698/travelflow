@@ -36,6 +36,7 @@ import { SortSelect, useListSort } from '@/components/list-controls';
 import { UserAvatar } from '@/components/user-avatar';
 import { RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
+import { TimeInput } from '@/components/ui/time-input';
 
 type ServiceType = 'FLIGHT' | 'TOUR' | 'TRANSFER';
 type Direction = 'IDA' | 'REGRESO' | 'IDA_Y_VUELTA';
@@ -536,11 +537,11 @@ export default function ServicesPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>Hora salida</Label>
-                    <Input type="time" value={form.departureTime} onChange={(e) => set({ departureTime: e.target.value })} />
+                    <TimeInput clearable value={form.departureTime} onChange={(v) => set({ departureTime: v })} />
                   </div>
                   <div className="space-y-1.5">
                     <Label>Hora llegada</Label>
-                    <Input type="time" value={form.arrivalTime} onChange={(e) => set({ arrivalTime: e.target.value })} />
+                    <TimeInput clearable value={form.arrivalTime} onChange={(v) => set({ arrivalTime: v })} />
                   </div>
                 </div>
 
@@ -562,11 +563,11 @@ export default function ServicesPage() {
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5">
                         <Label>Hora salida</Label>
-                        <Input type="time" value={form.returnDepartureTime} onChange={(e) => set({ returnDepartureTime: e.target.value })} />
+                        <TimeInput clearable value={form.returnDepartureTime} onChange={(v) => set({ returnDepartureTime: v })} />
                       </div>
                       <div className="space-y-1.5">
                         <Label>Hora llegada</Label>
-                        <Input type="time" value={form.returnArrivalTime} onChange={(e) => set({ returnArrivalTime: e.target.value })} />
+                        <TimeInput clearable value={form.returnArrivalTime} onChange={(v) => set({ returnArrivalTime: v })} />
                       </div>
                     </div>
                   </div>

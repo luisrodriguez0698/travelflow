@@ -124,6 +124,47 @@ html, body {
     @apply bg-background text-foreground;
   }
 }
+/* ── Paneles flotantes (listas, menús, filtros, calendario): borde nítido y sombra en capas ── */
+.niix-float {
+  border-radius: 12px;
+  border-color: hsl(var(--border));
+  box-shadow:
+    0 0 0 1px hsl(222 47% 11% / 0.03),
+    0 14px 34px -12px rgb(15 23 42 / 0.28),
+    0 4px 10px -4px rgb(15 23 42 / 0.12);
+}
+.dark .niix-float {
+  background-color: hsl(222 47% 9%);
+  border-color: hsl(217 33% 23%);
+  box-shadow:
+    0 1px 0 0 hsl(0 0% 100% / 0.05) inset,
+    0 0 0 1px rgb(0 0 0 / 0.35),
+    0 22px 48px -14px rgb(0 0 0 / 0.75);
+}
+/* La lista con buscador (cmdk) toma el fondo del panel */
+.niix-float [cmdk-root] { background: transparent; }
+/* Opción resaltada: tinte del color principal, más claro que el gris plano */
+.niix-float [role='option'][data-highlighted],
+.niix-float [role='menuitem'][data-highlighted],
+.niix-float [role='menuitemcheckbox'][data-highlighted],
+.niix-float [role='menuitemradio'][data-highlighted],
+.niix-float [cmdk-item][data-selected='true'] {
+  background-color: hsl(var(--primary) / 0.1);
+  color: hsl(var(--foreground));
+}
+.dark .niix-float [role='option'][data-highlighted],
+.dark .niix-float [role='menuitem'][data-highlighted],
+.dark .niix-float [role='menuitemcheckbox'][data-highlighted],
+.dark .niix-float [role='menuitemradio'][data-highlighted],
+.dark .niix-float [cmdk-item][data-selected='true'] {
+  background-color: hsl(var(--primary) / 0.18);
+}
+/* El botón que abrió la lista se queda marcado mientras está abierta (filtros, selects, fechas) */
+button[aria-haspopup][aria-expanded='true']:not([role='menuitem']):not(.niix-no-open-ring) {
+  border-color: hsl(var(--primary) / 0.55);
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.16);
+}
+
 /* ── Avisos (toast / sonner): tarjeta con acento de color, icono en círculo y sombra suave ── */
 [data-sonner-toast].niix-toast {
   --niix-accent: 221 83% 53%;

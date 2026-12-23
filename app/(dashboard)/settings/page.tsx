@@ -38,6 +38,7 @@ import { DigestSettingsCard } from '@/components/digest-settings-card';
 import { CancellationPolicyCard } from '@/components/cancellation-policy-card';
 import { SupportAccessCard } from '@/components/support-access-card';
 import { checkRequired } from '@/lib/required-fields';
+import { DayInput } from '@/components/ui/day-input';
 
 interface AgencySettings {
   id: string;
@@ -391,12 +392,14 @@ export default function SettingsPage() {
           {/* Aniversario: sale en la Agenda de todo el equipo */}
           <div className="space-y-2">
             <Label htmlFor="anniversaryDate">🎉 Aniversario de la agencia</Label>
-            <Input
+            <DayInput
               id="anniversaryDate"
-              type="date"
-              className="max-w-[12rem]"
+              className="max-w-[16rem]"
+              clearable
+              fromYear={1950}
+              toYear={new Date().getFullYear()}
               value={formData.anniversaryDate}
-              onChange={(e) => setFormData((prev) => ({ ...prev, anniversaryDate: e.target.value }))}
+              onChange={(v) => setFormData((prev) => ({ ...prev, anniversaryDate: v }))}
             />
             <p className="text-xs text-muted-foreground">El día que abrieron. Aparece cada año en la Agenda.</p>
           </div>

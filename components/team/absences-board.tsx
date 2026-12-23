@@ -29,6 +29,7 @@ import {
   type AbsenceKind,
   type TeamMemberDTO,
 } from '@/lib/team-absence';
+import { DayInput } from '@/components/ui/day-input';
 
 interface Summary {
   enabled: boolean;
@@ -273,10 +274,21 @@ function MyBirthday({ member }: { member: TeamMemberDTO }) {
     toast.success(v ? '¡Listo! Tu cumpleaños sale en la Agenda 🎂' : 'Cumpleaños quitado');
   };
   return (
-    <label className="mt-3 flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
+    <div className="mt-3 flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
       🎂 Mi cumpleaños
-      <Input type="date" value={value} onChange={(e) => setValue(e.target.value)} onBlur={(e) => save(e.target.value)} className="h-8 w-[9.5rem]" />
-    </label>
+      <DayInput
+        compact
+        clearable
+        fromYear={1930} toYear={new Date().getFullYear()}
+        value={value}
+        onChange={(v) => {
+          setValue(v);
+          save(v);
+        }}
+        className="h-8 w-[10.5rem] px-3 text-xs"
+        aria-label="Mi cumpleaños"
+      />
+    </div>
   );
 }
 
@@ -474,11 +486,14 @@ function TeamBalances({ members, workDays, onChanged }: { members: TeamMemberDTO
                   </p>
                 </td>
                 <td className="px-3 py-2">
-                  <Input
-                    type="date"
-                    defaultValue={m.hireDate ?? ''}
-                    className="h-8 w-[9.5rem]"
-                    onBlur={(e) => e.target.value !== (m.hireDate ?? '') && saveMember(m.id, { hireDate: e.target.value || null })}
+                  <DayInput
+                    compact
+                    clearable
+                    fromYear={1980}
+                    value={m.hireDate ?? ''}
+                    className="h-8 w-[10.5rem] px-3 text-xs"
+                    onChange={(v) => v !== (m.hireDate ?? '') && saveMember(m.id, { hireDate: v || null })}
+                    aria-label="Ingresó el"
                   />
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">{m.balance.hasHireDate ? m.balance.entitled : '—'}</td>

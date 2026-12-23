@@ -23,6 +23,8 @@ import { PARAM_SOURCES, SEND_HOURS, defaultParams, fillTemplate, type AudienceSu
 import { AUTOMATION_KINDS, hourLabel, shiftDay, type AutomationDTO, type AutomationKind } from '@/lib/automations-shared';
 import type { CampaignQuota } from '@/lib/campaigns';
 import { CampaignsLocked, QuotaCard, fmt, money } from './campaigns-board';
+import { DayInput } from '@/components/ui/day-input';
+import { SelectField } from '@/components/ui/select-field';
 
 interface Tpl {
   id: string;
@@ -378,21 +380,16 @@ function AutomationEditor({ data, kind, current, onClose, onSaved }: { data: Dat
             </label>
             <label className="space-y-1 text-sm">
               <span className="text-xs text-muted-foreground">Sale desde</span>
-              <select
+              <SelectField
                 value={connectionId}
-                onChange={(e) => {
-                  setConnectionId(e.target.value);
+                onChange={(v) => {
+                  setConnectionId(v);
                   setTemplateId('');
                   setParams([]);
                 }}
-                className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-              >
-                {data.connections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+                aria-label="Número de WhatsApp"
+                options={data.connections.map((c) => ({ value: c.id, label: c.label }))}
+              />
             </label>
           </div>
 
@@ -429,28 +426,24 @@ function AutomationEditor({ data, kind, current, onClose, onSaved }: { data: Dat
                 <div className="mb-3 grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1 text-sm">
                     <span className="text-xs text-muted-foreground">Temporada</span>
-                    <select
+                    <SelectField
                       value={seasonId}
-                      onChange={(e) => {
-                        setSeasonId(e.target.value);
-                        const s = data.seasons.find((x) => x.id === e.target.value);
+                      onChange={(v) => {
+                        setSeasonId(v);
+                        const s = data.seasons.find((x) => x.id === v);
                         if (!current) {
                           setSendDay(suggestedDay(s));
                           if (s) setName(`Preventa ${s.name}`);
                         }
                       }}
-                      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                    >
-                      {data.seasons.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                      aria-label="Temporada"
+                      searchPlaceholder="Buscar temporada…"
+                      options={data.seasons.map((s) => ({ value: s.id, label: s.name }))}
+                    />
                   </label>
                   <label className="space-y-1 text-sm">
                     <span className="text-xs text-muted-foreground">Día de la preventa</span>
-                    <Input type="date" value={sendDay} min={yearly ? undefined : todayMx()} onChange={(e) => setSendDay(e.target.value)} />
+                    <DayInput compact value={sendDay} min={yearly ? undefined : todayMx()} onChange={(v) => v && setSendDay(v)} />
                   </label>
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox checked={yearly} onCheckedChange={(v) => setYearly(v === true)} /> Repetir cada año
@@ -462,13 +455,13 @@ function AutomationEditor({ data, kind, current, onClose, onSaved }: { data: Dat
               ))}
             <label className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-xs text-muted-foreground">Hora de envío (México)</span>
-              <select value={sendHour} onChange={(e) => setSendHour(Number(e.target.value))} className="h-9 rounded-md border bg-background px-2 text-sm">
-                {Array.from({ length: SEND_HOURS.to - SEND_HOURS.from }, (_, i) => SEND_HOURS.from + i).map((h) => (
-                  <option key={h} value={h}>
-                    {hourLabel(h)}
-                  </option>
-                ))}
-              </select>
+              <SelectField
+                value={String(sendHour)}
+                onChange={(v) => setSendHour(Number(v))}
+                className="h-9 w-36"
+                aria-label="Hora de envío"
+                options={Array.from({ length: SEND_HOURS.to - SEND_HOURS.from }, (_, i) => SEND_HOURS.from + i).map((h) => ({ value: String(h), label: hourLabel(h) }))}
+              />
             </label>
             <p className="mt-3 flex items-center gap-2 text-sm">
               <Users className="h-4 w-4 text-violet-600" />
@@ -495,15 +488,19 @@ function AutomationEditor({ data, kind, current, onClose, onSaved }: { data: Dat
                 .
               </p>
             ) : (
-              <select value={templateId} onChange={(e) => pick(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm">
-                <option value="">Elige una plantilla…</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id} disabled={!t.shape.supported || t.status === 'REJECTED'}>
-                    {t.name}
-                    {t.status === 'APPROVED' ? '' : t.status === 'PENDING' ? ' (en revisión)' : ` (${t.status.toLowerCase()})`}
-                  </option>
-                ))}
-              </select>
+              <SelectField
+                value={templateId}
+                onChange={(v) => v && pick(v)}
+                placeholder="Elige una plantilla…"
+                searchPlaceholder="Buscar plantilla…"
+                aria-label="Plantilla"
+                options={templates.map((t) => ({
+                  value: t.id,
+                  label: t.name,
+                  hint: t.status === 'APPROVED' ? undefined : t.status === 'PENDING' ? 'en revisión' : t.status.toLowerCase(),
+                  disabled: !t.shape.supported || t.status === 'REJECTED',
+                }))}
+              />
             )}
             {tpl && tpl.status !== 'APPROVED' && <p className="mt-1 text-xs text-amber-600">Aún no la aprueba Meta: guárdala en pausa y actívala cuando esté aprobada.</p>}
           </div>
@@ -514,17 +511,13 @@ function AutomationEditor({ data, kind, current, onClose, onSaved }: { data: Dat
               {shape.variables.map((v, i) => (
                 <div key={v} className="flex flex-wrap items-center gap-2">
                   <span className="min-w-14 shrink-0 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs">{`{{${v}}}`}</span>
-                  <select
+                  <SelectField
                     value={params[i]?.source ?? 'text'}
-                    onChange={(e) => setParams((p) => p.map((x, j) => (j === i ? { ...x, source: e.target.value as ParamSource } : x)))}
-                    className="h-9 rounded-md border bg-background px-2 text-sm"
-                  >
-                    {(Object.keys(PARAM_SOURCES) as ParamSource[]).map((k) => (
-                      <option key={k} value={k}>
-                        {PARAM_SOURCES[k]}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setParams((p) => p.map((x, j) => (j === i ? { ...x, source: v as ParamSource } : x)))}
+                    className="h-9 w-auto min-w-[10rem]"
+                    aria-label="Dato de la variable"
+                    options={(Object.keys(PARAM_SOURCES) as ParamSource[]).map((k) => ({ value: k, label: PARAM_SOURCES[k] }))}
+                  />
                   {params[i]?.source === 'text' && (
                     <Input className="h-9 min-w-0 flex-1" value={params[i]?.text ?? ''} maxLength={200} onChange={(e) => setParams((p) => p.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
                   )}

@@ -53,6 +53,8 @@ import {
 // compact = dentro de la burbuja (lista o conversacion); si no, pagina completa (lista | conversacion).
 
 import { OPEN_CHAT_EVENT, type ChatSelection } from './chat-open';
+import { DateTimeInput } from '@/components/ui/date-time-input';
+import { SelectField } from '@/components/ui/select-field';
 export { OPEN_CHAT_EVENT, openChat, type ChatSelection } from './chat-open';
 
 interface Person {
@@ -3075,26 +3077,24 @@ export function ChatApp({ compact = false, initial, onClose }: { compact?: boole
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="datetime-local"
+            <DateTimeInput
               value={remDue}
               min={localInput(new Date())}
-              onChange={(e) => setRemDue(e.target.value)}
-              className="h-9 rounded-lg border bg-background px-2 text-base outline-none sm:text-sm"
+              onChange={setRemDue}
+              className="w-full [&_button]:h-9 [&_button]:px-3"
             />
             {sel.kind !== 'SUPPORT' && (
-              <select
+              <SelectField
                 value={remAssignee || me}
-                onChange={(e) => setRemAssignee(e.target.value)}
-                className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-2 text-base outline-none sm:text-sm"
-              >
-                <option value={me}>Para mí</option>
-                {(sel.kind === 'DIRECT' ? (list?.people ?? []).filter((p) => p.id === sel.userId) : list?.people ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    Para {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setRemAssignee}
+                className="h-9 w-full px-3"
+                aria-label="Para quién"
+                searchPlaceholder="Buscar persona…"
+                options={[
+                  { value: me, label: 'Para mí' },
+                  ...(sel.kind === 'DIRECT' ? (list?.people ?? []).filter((p) => p.id === sel.userId) : list?.people ?? []).map((p) => ({ value: p.id, label: `Para ${p.name}` })),
+                ]}
+              />
             )}
           </div>
           <button

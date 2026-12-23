@@ -17,6 +17,8 @@ import {
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { ABSENCE_KINDS, ABSENCE_KIND_KEYS, countWorkDays, daysLabel, officialHolidaysIn, type AbsenceKind, type TeamMemberDTO } from '@/lib/team-absence';
+import { DayInput } from '@/components/ui/day-input';
+import { SelectField } from '@/components/ui/select-field';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const todayKey = () => {
@@ -101,13 +103,13 @@ export function AbsenceRequestDialog({
           {isApprover && members.length > 1 && (
             <div className="grid gap-1.5">
               <Label htmlFor="ab-user">Para</Label>
-              <select id="ab-user" value={userId} onChange={(e) => setUserId(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id === me ? `${m.name} (yo)` : m.name}
-                  </option>
-                ))}
-              </select>
+              <SelectField
+                id="ab-user"
+                value={userId}
+                onChange={setUserId}
+                searchPlaceholder="Buscar persona…"
+                options={members.map((m) => ({ value: m.id, label: m.id === me ? `${m.name} (yo)` : m.name }))}
+              />
             </div>
           )}
 
@@ -127,19 +129,20 @@ export function AbsenceRequestDialog({
           <div className="grid grid-cols-2 gap-2">
             <div className="grid gap-1.5">
               <Label htmlFor="ab-start">Desde</Label>
-              <Input
+              <DayInput
                 id="ab-start"
-                type="date"
+                compact
                 value={start}
-                onChange={(e) => {
-                  setStart(e.target.value);
-                  if (end < e.target.value) setEnd(e.target.value);
+                onChange={(v) => {
+                  if (!v) return;
+                  setStart(v);
+                  if (end < v) setEnd(v);
                 }}
               />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="ab-end">Hasta</Label>
-              <Input id="ab-end" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
+              <DayInput id="ab-end" compact value={end} min={start} onChange={(v) => v && setEnd(v)} />
             </div>
           </div>
 
