@@ -147,7 +147,8 @@ export async function createCheckoutSession(tenantId: string, baseUrl: string): 
     line_items: [{ price_data: priceData(productId, { ...sub, plan: sub.plan }), quantity: 1 }],
     subscription_data: { metadata: { tenantId }, ...(trialEnd ? { trial_end: trialEnd } : {}) },
     metadata: { tenantId },
-    success_url: `${baseUrl}/cuenta?pago=ok`,
+    // Stripe cambia {CHECKOUT_SESSION_ID} por el id real: al volver se confirma el pago sin esperar al webhook
+    success_url: `${baseUrl}/cuenta?pago=ok&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${baseUrl}/cuenta?pago=cancelado`,
   });
   if (!session.url) throw new Error('Stripe no devolvió la pantalla de pago.');
@@ -356,6 +357,68 @@ function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
   return typeof ref === 'string' ? ref : ref.id;
 }
 
+/** Guarda el pago de una factura pagada (una sola vez) y avisa a la agencia y a la plataforma. */
+async function recordInvoicePayment(invoice: Stripe.Invoice): Promise<void> {
+  const subId = invoiceSubscriptionId(invoice);
+  if (!subId || !invoice.id || invoice.status !== 'paid' || invoice.amount_paid <= 0) return;
+  const local = await prisma.subscription.findUnique({ where: { stripeSubscriptionId: subId } });
+  if (!local) return;
+  const line = invoice.lines.data[0];
+  let saved: { id: string };
+  try {
+    // create (no upsert): si el webhook y la pagina de regreso llegan a la vez, solo uno gana y avisa
+    saved = await prisma.subscriptionPayment.create({
+      data: {
+        tenantId: local.tenantId,
+        amount: invoice.amount_paid / 100,
+        currency: invoice.currency.toUpperCase(),
+        paidAt: fromUnix(invoice.status_transitions?.paid_at) ?? new Date(),
+        method: 'STRIPE',
+        reference: invoice.number ?? invoice.id,
+        periodStart: fromUnix(line?.period?.start),
+        periodEnd: fromUnix(line?.period?.end),
+        stripeInvoiceId: invoice.id,
+        receiptUrl: invoice.hosted_invoice_url ?? null,
+        createdBy: 'stripe',
+      },
+      select: { id: true },
+    });
+  } catch (err) {
+    // Ya estaba guardado (Stripe reenvia eventos): solo se actualiza el link del recibo
+    if ((err as { code?: string }).code !== 'P2002') throw err;
+    await prisma.subscriptionPayment.update({ where: { stripeInvoiceId: invoice.id }, data: { receiptUrl: invoice.hosted_invoice_url ?? null } });
+    return;
+  }
+  const amount = formatMoney(invoice.amount_paid / 100, invoice.currency.toUpperCase());
+  const tenant = await prisma.tenant.findUnique({ where: { id: local.tenantId }, select: { name: true } });
+  await notifyTenantAdmins(local.tenantId, {
+    title: '✅ Recibimos tu pago',
+    body: `Pago de ${amount} de tu plan de NIIX. ¡Gracias!`,
+    url: `/cuenta/recibo/${saved.id}`,
+  });
+  await notifyPlatformAdmins({ title: '💳 Pago recibido', body: `${tenant?.name ?? 'Una agencia'} pagó ${amount} con tarjeta.`, url: `/admin/agencias/${local.tenantId}` });
+  const fiscal = await prisma.fiscalProfile.findUnique({ where: { tenantId: local.tenantId }, select: { rfc: true } });
+  if (fiscal) await notifyPlatformAdmins({ title: '🧾 Factura por emitir', body: `${tenant?.name ?? 'Una agencia'} pagó con tarjeta y pidió factura (RFC ${fiscal.rfc}).`, url: '/admin/facturas' });
+}
+
+/**
+ * Al volver de la pantalla de pago: confirma la sesion directo con Stripe y activa
+ * la cuenta al instante, sin depender de que llegue el webhook. Solo acepta sesiones
+ * de esta misma agencia. Repetirla no duplica nada (el webhook hace lo mismo).
+ */
+export async function confirmCheckoutSession(sessionId: string, tenantId: string): Promise<boolean> {
+  const stripe = requireStripe();
+  const s = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['invoice'] });
+  if ((s.metadata?.tenantId ?? s.client_reference_id) !== tenantId) return false;
+  if (s.mode !== 'subscription' || s.status !== 'complete') return false;
+  const subId = typeof s.subscription === 'string' ? s.subscription : s.subscription?.id;
+  if (!subId) return false;
+  await prisma.subscription.updateMany({ where: { tenantId }, data: { stripeSubscriptionId: subId, billingMode: 'STRIPE' } });
+  if (s.invoice && typeof s.invoice !== 'string') await recordInvoicePayment(s.invoice);
+  await syncFromStripeSubscription(await stripe.subscriptions.retrieve(subId));
+  return true;
+}
+
 export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   const stripe = requireStripe();
   switch (event.type) {
@@ -384,42 +447,7 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       const invoice = event.data.object;
       const subId = invoiceSubscriptionId(invoice);
       if (!subId || !invoice.id) return;
-      const local = await prisma.subscription.findUnique({ where: { stripeSubscriptionId: subId } });
-      if (!local) return;
-      if (invoice.amount_paid > 0) {
-        const line = invoice.lines.data[0];
-        const already = await prisma.subscriptionPayment.findUnique({ where: { stripeInvoiceId: invoice.id }, select: { id: true } });
-        const saved = await prisma.subscriptionPayment.upsert({
-          where: { stripeInvoiceId: invoice.id },
-          create: {
-            tenantId: local.tenantId,
-            amount: invoice.amount_paid / 100,
-            currency: invoice.currency.toUpperCase(),
-            paidAt: fromUnix(invoice.status_transitions?.paid_at) ?? new Date(),
-            method: 'STRIPE',
-            reference: invoice.number ?? invoice.id,
-            periodStart: fromUnix(line?.period?.start),
-            periodEnd: fromUnix(line?.period?.end),
-            stripeInvoiceId: invoice.id,
-            receiptUrl: invoice.hosted_invoice_url ?? null,
-            createdBy: 'stripe',
-          },
-          update: { receiptUrl: invoice.hosted_invoice_url ?? null },
-        });
-        // Avisos solo la primera vez (Stripe puede reenviar el evento)
-        if (!already) {
-          const amount = formatMoney(invoice.amount_paid / 100, invoice.currency.toUpperCase());
-          const tenant = await prisma.tenant.findUnique({ where: { id: local.tenantId }, select: { name: true } });
-          await notifyTenantAdmins(local.tenantId, {
-            title: '✅ Recibimos tu pago',
-            body: `Pago de ${amount} de tu plan de NIIX. ¡Gracias!`,
-            url: `/cuenta/recibo/${saved.id}`,
-          });
-          await notifyPlatformAdmins({ title: '💳 Pago recibido', body: `${tenant?.name ?? 'Una agencia'} pagó ${amount} con tarjeta.`, url: `/admin/agencias/${local.tenantId}` });
-          const fiscal = await prisma.fiscalProfile.findUnique({ where: { tenantId: local.tenantId }, select: { rfc: true } });
-          if (fiscal) await notifyPlatformAdmins({ title: '🧾 Factura por emitir', body: `${tenant?.name ?? 'Una agencia'} pagó con tarjeta y pidió factura (RFC ${fiscal.rfc}).`, url: '/admin/facturas' });
-        }
-      }
+      await recordInvoicePayment(invoice);
       await syncFromStripeSubscription(await stripe.subscriptions.retrieve(subId));
       return;
     }

@@ -17,6 +17,7 @@ import { PayButton, EnterButton, SignOutButton, BackButton } from '@/components/
 import { PlanChangeRequest, type PlanOption } from '@/components/billing/plan-change-request';
 import { cn } from '@/lib/utils';
 import { scheduledDeletion } from '@/lib/retention';
+import { confirmCheckoutSession, getStripe } from '@/lib/stripe';
 
 // "Mi plan": lo unico que ve una agencia con la cuenta bloqueada (pausada, prueba
 // terminada, sin pago). Tambien se llega desde el menu de usuario.
@@ -24,13 +25,25 @@ import { scheduledDeletion } from '@/lib/retention';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Mi plan · NIIX' };
 
-export default async function AccountPage(props: { searchParams: Promise<{ pago?: string }> }) {
+export default async function AccountPage(props: { searchParams: Promise<{ pago?: string; session_id?: string }> }) {
   const searchParams = await props.searchParams;
   const session = await getServerSession(authOptions);
   const user = session?.user as { tenantId?: string; permissions?: string[]; disabled?: boolean; accountBlocked?: string | null } | undefined;
   if (!user?.tenantId) redirect('/login?callbackUrl=/cuenta');
   if (user.disabled) redirect('/login?disabled=1');
   if ((user as { revoked?: boolean }).revoked) redirect('/login?expired=1');
+
+  // Regreso de la pantalla de pago: se confirma con Stripe aqui mismo para que el plan
+  // quede activo al instante, aunque el webhook tarde o falle. Solo sesiones de esta agencia.
+  let confirmed = false;
+  const checkoutId = searchParams.session_id;
+  if (searchParams.pago === 'ok' && checkoutId && /^cs_[A-Za-z0-9_]{10,200}$/.test(checkoutId) && getStripe()) {
+    try {
+      confirmed = await confirmCheckoutSession(checkoutId, user.tenantId);
+    } catch (err) {
+      console.error('[cuenta] No se pudo confirmar el pago con Stripe:', err instanceof Error ? err.message : err);
+    }
+  }
 
   const [tenant, settings] = await Promise.all([
     prisma.tenant.findUnique({
@@ -56,19 +69,23 @@ export default async function AccountPage(props: { searchParams: Promise<{ pago?
   const modules = plan ? new Set<string>([...CORE_MODULES, ...(planModules(sub) ?? [])]) : new Set<string>([...ALL_MODULES, ...PLAN_FEATURES]);
   const paidOk = searchParams.pago === 'ok';
   const discount = sub ? activeDiscount(sub) : null;
-  const deleteAt = state.blocked === 'canceled' && sub?.canceledAt ? await scheduledDeletion(user.tenantId, sub.canceledAt) : null;
-  // Otros planes a la venta: para "Cambiar de plan" y saber si hay uno mas alto
-  const salePlans = await prisma.plan.findMany({
-    where: { isActive: true },
-    orderBy: { priceMonthly: 'asc' },
-    select: { id: true, name: true, priceMonthly: true, currency: true },
-  });
+  // Consultas independientes en paralelo (antes iban una tras otra)
+  const [deleteAt, salePlans, fiscalProfile] = await Promise.all([
+    state.blocked === 'canceled' && sub?.canceledAt ? scheduledDeletion(user.tenantId, sub.canceledAt) : Promise.resolve(null),
+    // Otros planes a la venta: para "Cambiar de plan" y saber si hay uno mas alto
+    prisma.plan.findMany({
+      where: { isActive: true },
+      orderBy: { priceMonthly: 'asc' },
+      select: { id: true, name: true, priceMonthly: true, currency: true },
+    }),
+    isAdmin ? prisma.fiscalProfile.findUnique({ where: { tenantId: user.tenantId }, select: { id: true } }) : Promise.resolve(null),
+  ]);
   const currentPrice = plan?.priceMonthly ?? 0;
   const hasHigherPlan = salePlans.some((p) => p.priceMonthly > currentPrice);
   const otherPlans: PlanOption[] = salePlans
     .filter((p) => p.id !== plan?.id)
     .map((p) => ({ id: p.id, name: p.name, priceText: `${formatMoney(p.priceMonthly, p.currency)}/mes`, up: p.priceMonthly > currentPrice }));
-  const wantsInvoice = isAdmin && Boolean(await prisma.fiscalProfile.findUnique({ where: { tenantId: user.tenantId }, select: { id: true } }));
+  const wantsInvoice = isAdmin && Boolean(fiscalProfile);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-blue-50/50 px-4 py-8 dark:from-slate-950 dark:to-slate-900">
@@ -92,7 +109,15 @@ export default async function AccountPage(props: { searchParams: Promise<{ pago?
           <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
             <div>
-              <b>¡Gracias por tu pago!</b> Stripe lo está confirmando; en unos segundos se activa tu cuenta. Si sigue bloqueada, recarga la página.
+              {confirmed && !state.blocked && sub?.status !== 'PAST_DUE' ? (
+                <>
+                  <b>¡Pago recibido!</b> Tu plan ya está activo. Abajo tienes tu recibo.
+                </>
+              ) : (
+                <>
+                  <b>¡Gracias por tu pago!</b> Stripe lo está confirmando; en unos segundos se activa tu cuenta. Si sigue igual, recarga la página.
+                </>
+              )}
             </div>
           </div>
         )}
