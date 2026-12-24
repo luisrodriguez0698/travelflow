@@ -2,23 +2,30 @@
 
 import { useId } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { useSeason } from '@/components/seasonal';
+import type { SeasonId } from '@/lib/seasonal';
 
 /**
  * "Pilo", la mascota de NIIX: un avioncito con la marca (azul-cyan).
  * mood: idle (flota), wave (agita el ala para saludar), happy (salta contento).
+ * En temporada se viste solo (gorro navideño, cempasúchil…), salvo seasonal={false}.
  */
 export function PlaneMascot({
   size = 32,
   mood = 'idle',
   className,
+  seasonal = true,
 }: {
   size?: number;
   mood?: 'idle' | 'wave' | 'happy';
   className?: string;
+  seasonal?: boolean;
 }) {
   const id = useId().replace(/:/g, '');
   const reduce = useReducedMotion();
   const still = !!reduce;
+  const season = useSeason();
+  const outfit = seasonal ? season : null;
 
   return (
     <motion.svg
@@ -27,13 +34,7 @@ export function PlaneMascot({
       height={(size * 52) / 72}
       className={className}
       aria-hidden
-      animate={
-        still
-          ? undefined
-          : mood === 'happy'
-            ? { y: [0, -6, 0, -3, 0], rotate: [0, -6, 0, 4, 0] }
-            : { y: [0, -2.5, 0], rotate: [0, -2, 0] }
-      }
+      animate={still ? undefined : mood === 'happy' ? { y: [0, -6, 0, -3, 0], rotate: [0, -6, 0, 4, 0] } : { y: [0, -2.5, 0], rotate: [0, -2, 0] }}
       transition={{ duration: mood === 'happy' ? 0.9 : 3, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
@@ -122,6 +123,87 @@ export function PlaneMascot({
         animate={still ? undefined : { scaleY: [1, 0.15, 1] }}
         transition={{ duration: 0.18, repeat: Infinity, ease: 'linear' }}
       />
+
+      {outfit && (
+        <>
+          <title>{outfit.greeting}</title>
+          <SeasonOutfit season={outfit.id} still={still} />
+        </>
+      )}
     </motion.svg>
   );
+}
+
+/** Lo que Pilo se pone en cada temporada (dibujado sobre su cabeza, en el viewBox 72×52). */
+function SeasonOutfit({ season, still }: { season: SeasonId; still: boolean }) {
+  switch (season) {
+    case 'navidad':
+      // Gorro de Santa caido hacia la cola
+      return (
+        <g>
+          <path d="M42 14 Q43.5 6 37 3.2 Q47 2.5 57.5 13 Z" fill="#dc2626" />
+          <path d="M44 13 Q45 8 41 5" stroke="#ffffff" strokeOpacity="0.25" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+          <rect x="40" y="12" width="19.5" height="3.8" rx="1.9" fill="#ffffff" transform="rotate(-4 49.75 13.9)" />
+          <circle cx="37" cy="3.6" r="2.5" fill="#ffffff" />
+        </g>
+      );
+    case 'anio-nuevo':
+      // Gorro de fiesta dorado
+      return (
+        <g>
+          <path d="M44 14.5 L50.5 1.8 L57 14 Z" fill="#fbbf24" />
+          <path d="M46.2 10.5 L54.6 10.2 M48.2 6.4 L52.8 6.2" stroke="#b45309" strokeWidth="1.1" strokeLinecap="round" />
+          <circle cx="50.5" cy="2" r="1.8" fill="#a78bfa" />
+        </g>
+      );
+    case 'amor':
+      // Corazon que late junto a Pilo
+      return (
+        <motion.path
+          d="M63 12 C56.5 8 58.5 2.2 63 5.4 C67.5 2.2 69.5 8 63 12 Z"
+          fill="#f43f5e"
+          style={{ originX: '63px', originY: '8px' }}
+          animate={still ? undefined : { scale: [1, 1.18, 1] }}
+          transition={{ duration: 1, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      );
+    case 'madres':
+      // Flor rosa sobre la cabeza
+      return (
+        <g>
+          {[0, 72, 144, 216, 288].map((a) => (
+            <circle key={a} cx={50 + 3.3 * Math.cos((a * Math.PI) / 180)} cy={10 + 3.3 * Math.sin((a * Math.PI) / 180)} r="2.8" fill="#f472b6" />
+          ))}
+          <circle cx="50" cy="10" r="2.1" fill="#fde047" />
+        </g>
+      );
+    case 'patrias':
+      // Banderita de México en la cola
+      return (
+        <g>
+          <line x1="12" y1="9" x2="12" y2="0.6" stroke="#475569" strokeWidth="0.9" strokeLinecap="round" />
+          <rect x="12.4" y="0.8" width="4.2" height="7.4" fill="#16a34a" />
+          <rect x="16.6" y="0.8" width="4.2" height="7.4" fill="#f8fafc" />
+          <rect x="20.8" y="0.8" width="4.2" height="7.4" fill="#dc2626" />
+          <circle cx="18.7" cy="4.5" r="1.1" fill="#a16207" />
+        </g>
+      );
+    case 'muertos':
+      // Flor de cempasuchil sobre la cabeza
+      return (
+        <g>
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+            <circle
+              key={a}
+              cx={50 + 3.8 * Math.cos((a * Math.PI) / 180)}
+              cy={9.5 + 3.8 * Math.sin((a * Math.PI) / 180)}
+              r="2.6"
+              fill={a % 90 === 0 ? '#f97316' : '#fb923c'}
+            />
+          ))}
+          <circle cx="50" cy="9.5" r="2.8" fill="#ea580c" />
+          <circle cx="50" cy="9.5" r="1.3" fill="#facc15" />
+        </g>
+      );
+  }
 }

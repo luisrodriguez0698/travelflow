@@ -21,6 +21,7 @@ import { uploadAvatar } from '@/lib/avatar-upload';
 import { InstallAppCard } from '@/components/install-app-card';
 import { PushNotificationsToggle } from '@/components/push-notifications-toggle';
 import { NotificationSoundToggle } from '@/components/notification-sound-toggle';
+import { SeasonalToggle } from '@/components/seasonal';
 import { NotificationPrefsCard } from '@/components/notification-prefs-card';
 import { WhatsAppModeToggle } from '@/components/whatsapp-mode-toggle';
 import { TwoFactorCard } from '@/components/two-factor-card';
@@ -486,6 +487,7 @@ export default function ProfilePage() {
                     <PushNotificationsToggle />
                     <NotificationSoundToggle />
                     <WhatsAppModeToggle />
+                    <SeasonalToggle />
                     <div className="xl:col-span-2">
                       <NotificationPrefsCard />
                     </div>

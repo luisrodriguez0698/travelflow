@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import Link from 'next/link';
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, type MotionValue } from 'framer-motion';
 import { ArrowRight, Bell, CheckCircle2, Globe, MessageCircle, Plane, Shield, Sparkles, TrendingUp } from 'lucide-react';
+import { SeasonalBackdrop } from '@/components/seasonal';
 
 const HEADLINE = ['Gestiona', 'tu', 'agencia', 'y', 'enamora', 'a', 'tus', 'viajeros'];
 const HIGHLIGHT = new Set(['enamora', 'viajeros']);
@@ -119,6 +120,9 @@ export function HeroSection({ hasDemo = false }: { hasDemo?: boolean }) {
           </g>
         )}
       </svg>
+
+      {/* Temporada (nieve en Navidad…): se aparta del mouse */}
+      <SeasonalBackdrop contained tone="light" />
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-20 w-full">
         <div className="grid lg:grid-cols-2 gap-12 items-center">

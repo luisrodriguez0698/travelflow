@@ -30,6 +30,7 @@ import { prisma } from '@/lib/prisma';
 import { PageTransition } from '@/components/page-transition';
 import { ActivityBar } from '@/components/activity-bar';
 import { SentryIdentify } from '@/components/sentry-identify';
+import { SeasonalBackdrop } from '@/components/seasonal';
 
 export default async function DashboardLayout({
   children,
@@ -76,8 +77,11 @@ export default async function DashboardLayout({
     <SentryIdentify />
     <SidebarProvider>
       {/* Fondo de pagina: gris muy claro / el tono mas oscuro del tema (las tarjetas resaltan encima) */}
-      <div className="min-h-screen bg-[var(--page-bg)] relative">
+      {/* isolate: lo que va detras (degradado, nieve) se pinta sobre el fondo y debajo de las tarjetas */}
+      <div className="min-h-screen bg-[var(--page-bg)] relative isolate">
         <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(59,130,246,0.08),transparent)] dark:bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(59,130,246,0.15),transparent)]" />
+        {/* Decoracion de temporada (nieve en Navidad, cempasuchil en Dia de Muertos…) */}
+        <SeasonalBackdrop />
         <Sidebar />
         <DashboardContent>
           <Navbar />
