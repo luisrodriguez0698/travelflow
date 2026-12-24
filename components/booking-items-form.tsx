@@ -11,7 +11,6 @@ import { DatePicker } from '@/components/ui/date-picker';
 import {
   ResponsiveDialog as Dialog,
   ResponsiveDialogContent as DialogContent,
-  ResponsiveDialogFooter as DialogFooter,
   ResponsiveDialogHeader as DialogHeader,
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
@@ -289,7 +288,7 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Agregar:</span>
         <Button type="button" variant="outline" size="sm" onClick={() => openAddModal('HOTEL')} className="gap-1.5 h-8">
-          <Hotel className="w-3.5 h-3.5" />Habitacion
+          <Hotel className="w-3.5 h-3.5" />Habitación
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={() => openAddModal('FLIGHT')} className="gap-1.5 h-8">
           <Plane className="w-3.5 h-3.5" />Vuelo
@@ -336,17 +335,17 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
       {items.length > 0 && (
         <div className="rounded-lg bg-muted/50 p-3 mt-1 space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-muted-foreground">Costo Neto Total</span>
+            <span className="text-sm font-medium text-muted-foreground">Costo neto total</span>
             <span className="font-semibold text-lg">{formatCurrency(totalCost)}</span>
           </div>
           {servicesTotal !== null && (
             <>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Venta Total</span>
+                <span className="text-muted-foreground">Venta total</span>
                 <span className="font-semibold text-emerald-600 dark:text-emerald-400">{formatCurrency(servicesTotal)}</span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Ganancia Total</span>
+                <span className="text-muted-foreground">Ganancia total</span>
                 <span className={cn('font-semibold', servicesTotal - totalCost < 0 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400')}>
                   {formatCurrency(servicesTotal - totalCost)}
                   {marginLabel(servicesTotal - totalCost, totalCost)}
@@ -363,16 +362,16 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {draftItem?.type === 'HOTEL' && (
-                <><Hotel className="w-4 h-4 text-blue-500" />{editingIndex === null ? 'Agregar Habitacion' : 'Editar Habitacion'}</>
+                <><Hotel className="w-4 h-4 text-blue-500" />{editingIndex === null ? 'Agregar habitación' : 'Editar habitación'}</>
               )}
               {draftItem?.type === 'FLIGHT' && (
-                <><Plane className="w-4 h-4 text-cyan-500" />{editingIndex === null ? 'Agregar Vuelo' : 'Editar Vuelo'}</>
+                <><Plane className="w-4 h-4 text-cyan-500" />{editingIndex === null ? 'Agregar vuelo' : 'Editar vuelo'}</>
               )}
               {draftItem?.type === 'TOUR' && (
-                <><MapPin className="w-4 h-4 text-amber-500" />{editingIndex === null ? 'Agregar Tour' : 'Editar Tour'}</>
+                <><MapPin className="w-4 h-4 text-amber-500" />{editingIndex === null ? 'Agregar tour' : 'Editar tour'}</>
               )}
               {draftItem?.type === 'TRANSFER' && (
-                <><Bus className="w-4 h-4 text-emerald-500" />{editingIndex === null ? 'Agregar Transporte' : 'Editar Transporte'}</>
+                <><Bus className="w-4 h-4 text-emerald-500" />{editingIndex === null ? 'Agregar transporte' : 'Editar transporte'}</>
               )}
             </DialogTitle>
           </DialogHeader>
@@ -395,14 +394,19 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
             </div>
           )}
 
-          <DialogFooter className="mt-2">
-            <Button variant="outline" onClick={() => { setModalOpen(false); setDraftItem(null); }}>
-              Cancelar
-            </Button>
-            <Button onClick={handleConfirm}>
-              {editingIndex === null ? 'Agregar' : 'Guardar Cambios'}
-            </Button>
-          </DialogFooter>
+          {/* Pie fijo: el total del servicio siempre a la vista mientras se captura */}
+          <div className="sticky bottom-0 z-10 -mx-4 -mb-6 mt-2 border-t bg-card/95 px-4 pb-4 pt-3 backdrop-blur md:-mx-6 md:px-6">
+            {draftItem && <DraftTotals item={draftItem} isNew={editingIndex === null} />}
+            <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="outline" onClick={() => { setModalOpen(false); setDraftItem(null); }}>
+                Cancelar
+              </Button>
+              <Button onClick={handleConfirm} className="sm:min-w-[9rem]">
+                <Check className="mr-1.5 h-4 w-4" />
+                {editingIndex === null ? 'Agregar al paquete' : 'Guardar cambios'}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
@@ -488,7 +492,7 @@ function SupplierSection({
       </div>
       {item.supplierId && (
         <div className="space-y-1.5">
-          <Label className="flex items-center gap-1.5">Fecha Limite Proveedor <FormHint k="supplierDeadline" /></Label>
+          <Label className="flex items-center gap-1.5">Fecha límite del proveedor <FormHint k="supplierDeadline" /></Label>
           <DatePicker
             value={item.supplierDeadline || undefined}
             onChange={(date) => onChange({ supplierDeadline: date || null })}
@@ -693,7 +697,7 @@ function ItemCard({
         {item.type === 'HOTEL' && (
           <>
             <p className="text-sm font-medium leading-tight truncate flex items-center gap-1.5">
-              {item.roomType || 'Habitacion'}
+              {item.roomType || 'Habitación'}
               {item.isInternational && (
                 <span className="inline-flex items-center gap-0.5 text-xs bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded px-1.5 py-0.5 font-medium">
                   <Globe className="w-2.5 h-2.5" />Internacional
@@ -717,7 +721,7 @@ function ItemCard({
         {item.type === 'FLIGHT' && (
           <>
             <p className="text-sm font-medium leading-tight flex items-center gap-1.5">
-              {item.airline || 'Aerolinea'}{item.flightNumber ? ` · ${item.flightNumber}` : ''}
+              {item.airline || 'Aerolínea'}{item.flightNumber ? ` · ${item.flightNumber}` : ''}
               {item.isInternational && (
                 <span className="inline-flex items-center gap-0.5 text-xs bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded px-1.5 py-0.5 font-medium">
                   <Globe className="w-2.5 h-2.5" />Internacional
@@ -842,6 +846,27 @@ function ItemCard({
 
 // ─── Hotel Form (inside modal) ────────────────────────
 
+type HotelPricingMode = 'noche' | 'persona' | 'total' | 'combinado';
+
+const HOTEL_PRICING_MODES: { id: HotelPricingMode; label: string; hint: string }[] = [
+  { id: 'noche', label: 'Por noche', hint: 'precio × noches' },
+  { id: 'persona', label: 'Por persona', hint: 'adultos y menores' },
+  { id: 'total', label: 'Precio total', hint: 'un solo monto' },
+  { id: 'combinado', label: 'Combinado', hint: 'varios conceptos' },
+];
+
+/** Modo segun lo que ya trae el servicio (al editar uno guardado). */
+function detectHotelPricingMode(item: BookingItemData): HotelPricingMode {
+  const night = (item.pricePerNight || 0) > 0;
+  const person = (item.priceAdult || 0) > 0 || (item.priceChild || 0) > 0;
+  const total = (item.pricePackage || 0) > 0;
+  const used = [night, person, total].filter(Boolean).length;
+  if (used > 1) return 'combinado';
+  if (person) return 'persona';
+  if (total) return 'total';
+  return 'noche';
+}
+
 function HotelForm({
   item,
   destinations,
@@ -879,6 +904,15 @@ function HotelForm({
     // Re-assign isHolder to first
     if (updated.length > 0 && !updated.some(p => p.isHolder)) updated[0].isHolder = true;
     onChange({ passengers: updated });
+  };
+  // Como cobra el hotel: solo cambia que campos se ven. Al cambiarlo se limpian los
+  // que ya no aplican, para que un precio oculto no se siga sumando al costo.
+  const [pricingMode, setPricingMode] = useState<HotelPricingMode>(() => detectHotelPricingMode(item));
+  const changePricingMode = (mode: HotelPricingMode) => {
+    setPricingMode(mode);
+    if (mode === 'noche') onChange({ priceAdult: 0, priceChild: 0, pricePackage: 0 });
+    if (mode === 'persona') onChange({ pricePerNight: 0, pricePackage: 0 });
+    if (mode === 'total') onChange({ pricePerNight: 0, priceAdult: 0, priceChild: 0 });
   };
   const [destOpen, setDestOpen] = useState(false);
   const [hotelOpen, setHotelOpen] = useState(false);
@@ -975,7 +1009,7 @@ function HotelForm({
                     <CommandGroup>
                       <CommandItem value="__none__" onSelect={() => { onChange({ hotelId: undefined, plan: undefined }); setHotelOpen(false); }}>
                         <Check className={cn('mr-2 h-4 w-4', !item.hotelId ? 'opacity-100' : 'opacity-0')} />
-                        Sin hotel especifico
+                        Sin hotel específico
                       </CommandItem>
                       {hotels.map((h) => (
                         <CommandItem
@@ -1007,7 +1041,7 @@ function HotelForm({
       {/* Room type + Plan */}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label>Tipo de Habitacion</Label>
+          <Label>Tipo de habitación</Label>
           <Input
             value={item.roomType || ''}
             onChange={(e) => onChange({ roomType: e.target.value })}
@@ -1022,41 +1056,28 @@ function HotelForm({
               <SelectItem value="none">Sin plan</SelectItem>
               <SelectItem value="All Inclusive">All Inclusive</SelectItem>
               <SelectItem value="EP">EP (Solo hospedaje)</SelectItem>
-              <SelectItem value="MAP">MAP (Media pension)</SelectItem>
-              <SelectItem value="AP">AP (Pension completa)</SelectItem>
+              <SelectItem value="MAP">MAP (Media pensión)</SelectItem>
+              <SelectItem value="AP">AP (Pensión completa)</SelectItem>
               <SelectItem value="BB">BB (Desayuno)</SelectItem>
             </SelectContent>
           </Select>
         </div>
       </div>
 
-      {/* Price per night + Nights */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label>Precio por Noche ($)</Label>
-          <Input
-            type="number" min={0}
-            value={item.pricePerNight || ''}
-            onChange={(e) => onChange({ pricePerNight: parseFloat(e.target.value) || 0 })}
-            placeholder="0"
-          />
-        </div>
+      {/* Ocupacion: siempre visible (vouchers y pasajeros la usan) */}
+      <div className="grid grid-cols-3 gap-3">
         <div className="space-y-1.5">
           <Label>Noches</Label>
           <Input
-            type="number" min={1}
+            type="number" min={1} inputMode="numeric"
             value={item.numNights || ''}
             onChange={(e) => onChange({ numNights: Math.max(1, parseInt(e.target.value) || 1) })}
           />
         </div>
-      </div>
-
-      {/* Adults + Children */}
-      <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label>Adultos</Label>
           <Input
-            type="number" min={1}
+            type="number" min={1} inputMode="numeric"
             value={item.numAdults || ''}
             onChange={(e) => onChange({ numAdults: Math.max(1, parseInt(e.target.value) || 1) })}
           />
@@ -1064,31 +1085,9 @@ function HotelForm({
         <div className="space-y-1.5">
           <Label>Menores</Label>
           <Input
-            type="number" min={0}
+            type="number" min={0} inputMode="numeric"
             value={item.numChildren ?? ''}
             onChange={(e) => onChange({ numChildren: Math.max(0, parseInt(e.target.value) || 0) })}
-          />
-        </div>
-      </div>
-
-      {/* Price per adult + child */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label>Precio por Adulto ($)</Label>
-          <Input
-            type="number" min={0}
-            value={item.priceAdult || ''}
-            onChange={(e) => onChange({ priceAdult: parseFloat(e.target.value) || 0 })}
-            placeholder="0"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Precio por Nino ($)</Label>
-          <Input
-            type="number" min={0}
-            value={item.priceChild || ''}
-            onChange={(e) => onChange({ priceChild: parseFloat(e.target.value) || 0 })}
-            placeholder="0"
           />
         </div>
       </div>
@@ -1097,7 +1096,7 @@ function HotelForm({
       {(item.numChildren || 0) > 0 && (
         <div className="flex items-center justify-between rounded-lg border p-3 bg-muted/30">
           <div className="space-y-0.5">
-            <Label className="text-sm font-medium">Ninos Gratis</Label>
+            <Label className="text-sm font-medium">Niños gratis</Label>
             <p className="text-xs text-muted-foreground">Menores que no pagan</p>
           </div>
           <div className="flex items-center gap-3">
@@ -1124,18 +1123,79 @@ function HotelForm({
         </div>
       )}
 
-      {/* Precio por Paquete */}
-      <div className="space-y-1.5">
-        <Label className="flex items-center gap-1.5">
-          Precio por Paquete ($)
-          <span className="text-xs font-normal text-muted-foreground">(opcional — se suma a los precios anteriores)</span>
-        </Label>
-        <Input
-          type="number" min={0}
-          value={item.pricePackage || ''}
-          onChange={(e) => onChange({ pricePackage: parseFloat(e.target.value) || 0 })}
-          placeholder="Ej: 6000"
-        />
+      {/* Costo: primero como cobra el hotel, luego solo esos campos */}
+      <div className="space-y-3 rounded-xl border p-3">
+        <div>
+          <Label className="text-sm">¿Cómo te cobra el hotel?</Label>
+          <p className="text-xs text-muted-foreground">Es tu costo neto. El precio al cliente va más abajo.</p>
+        </div>
+        <div role="radiogroup" aria-label="Cómo cobra el hotel" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {HOTEL_PRICING_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={pricingMode === m.id}
+              onClick={() => changePricingMode(m.id)}
+              className={cn(
+                'rounded-lg border px-2 py-2 text-center text-xs font-medium transition-all',
+                pricingMode === m.id ? 'border-primary bg-primary/10 text-primary shadow-sm' : 'text-muted-foreground hover:border-primary/40 hover:text-foreground'
+              )}
+            >
+              <span className="block text-sm">{m.label}</span>
+              <span className="block text-[10px] font-normal opacity-80">{m.hint}</span>
+            </button>
+          ))}
+        </div>
+
+        {(pricingMode === 'noche' || pricingMode === 'combinado') && (
+          <div className="space-y-1.5">
+            <Label>Precio por noche ($)</Label>
+            <Input
+              type="number" min={0} inputMode="decimal"
+              value={item.pricePerNight || ''}
+              onChange={(e) => onChange({ pricePerNight: parseFloat(e.target.value) || 0 })}
+              placeholder="0"
+            />
+          </div>
+        )}
+        {(pricingMode === 'persona' || pricingMode === 'combinado') && (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Por adulto ($)</Label>
+              <Input
+                type="number" min={0} inputMode="decimal"
+                value={item.priceAdult || ''}
+                onChange={(e) => onChange({ priceAdult: parseFloat(e.target.value) || 0 })}
+                placeholder="0"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Por menor ($)</Label>
+              <Input
+                type="number" min={0} inputMode="decimal"
+                value={item.priceChild || ''}
+                onChange={(e) => onChange({ priceChild: parseFloat(e.target.value) || 0 })}
+                placeholder="0"
+                disabled={(item.numChildren || 0) === 0}
+              />
+            </div>
+          </div>
+        )}
+        {(pricingMode === 'total' || pricingMode === 'combinado') && (
+          <div className="space-y-1.5">
+            <Label className="flex items-center gap-1.5">
+              {pricingMode === 'total' ? 'Precio total de la habitación ($)' : 'Cargo fijo / paquete ($)'}
+              {pricingMode === 'combinado' && <span className="text-xs font-normal text-muted-foreground">(se suma a lo anterior)</span>}
+            </Label>
+            <Input
+              type="number" min={0} inputMode="decimal"
+              value={item.pricePackage || ''}
+              onChange={(e) => onChange({ pricePackage: parseFloat(e.target.value) || 0 })}
+              placeholder="Ej: 6000"
+            />
+          </div>
+        )}
       </div>
 
       {/* Número de Reservación (solo ventas) */}
@@ -1143,7 +1203,7 @@ function HotelForm({
         <div className="space-y-1.5">
           <Label className="flex items-center gap-1.5">
             <Hash className="w-3.5 h-3.5 text-muted-foreground" />
-            Número de Reservación
+            Número de reservación
           </Label>
           <Input
             value={item.reservationNumber || ''}
@@ -1183,7 +1243,7 @@ function HotelForm({
           </div>
         )}
         <div className="flex items-center justify-between pt-1 border-t">
-          <span className="text-sm font-medium">Total habitacion</span>
+          <span className="text-sm font-medium">Costo de la habitación</span>
           <span className="font-semibold text-lg">{formatCurrency(item.cost || 0)}</span>
         </div>
       </div>
@@ -1308,7 +1368,7 @@ function FlightForm({
 
       {/* Airline */}
       <div className="space-y-1.5">
-        <Label>Aerolinea</Label>
+        <Label>Aerolínea</Label>
         <Input
           value={item.airline || ''}
           onChange={(e) => onChange({ airline: e.target.value })}
@@ -1356,14 +1416,14 @@ function FlightForm({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Hora Salida</Label>
+              <Label>Hora de salida</Label>
               <TimePicker
                 value={item.departureTime}
                 onChange={(d) => onChange({ departureTime: d })}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Hora Llegada</Label>
+              <Label>Hora de llegada</Label>
               <TimePicker
                 value={item.arrivalTime}
                 onChange={(d) => onChange({ arrivalTime: d })}
@@ -1390,14 +1450,14 @@ function FlightForm({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Hora Salida Regreso</Label>
+              <Label>Hora de salida (regreso)</Label>
               <TimePicker
                 value={item.returnDepartureTime}
                 onChange={(d) => onChange({ returnDepartureTime: d })}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Hora Llegada Regreso</Label>
+              <Label>Hora de llegada (regreso)</Label>
               <TimePicker
                 value={item.returnArrivalTime}
                 onChange={(d) => onChange({ returnArrivalTime: d })}
@@ -1473,7 +1533,7 @@ function TourForm({
 
       {/* Price per person */}
       <div className="space-y-1.5">
-        <Label>Precio por Persona ($)</Label>
+        <Label>Precio por persona ($)</Label>
         <Input
           type="number" min={0}
           value={item.pricePerPerson || ''}
@@ -1568,14 +1628,14 @@ function TransportForm({
         )}
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label>Hora Salida</Label>
+            <Label>Hora de salida</Label>
             <TimePicker
               value={item.departureTime}
               onChange={(d) => onChange({ departureTime: d })}
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Hora Llegada</Label>
+            <Label>Hora de llegada</Label>
             <TimePicker
               value={item.arrivalTime}
               onChange={(d) => onChange({ arrivalTime: d })}
@@ -1592,14 +1652,14 @@ function TransportForm({
           </p>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Hora Salida Regreso</Label>
+              <Label>Hora de salida (regreso)</Label>
               <TimePicker
                 value={item.returnDepartureTime}
                 onChange={(d) => onChange({ returnDepartureTime: d })}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Hora Llegada Regreso</Label>
+              <Label>Hora de llegada (regreso)</Label>
               <TimePicker
                 value={item.returnArrivalTime}
                 onChange={(d) => onChange({ returnArrivalTime: d })}
@@ -1645,6 +1705,38 @@ function TransportForm({
 }
 
 /** Costo, precio de venta y ganancia del servicio (comun a todos los tipos). */
+/** Costo, venta y ganancia del servicio que se esta capturando (pie del modal). */
+function DraftTotals({ item, isNew }: { item: BookingItemData; isNew: boolean }) {
+  const cost = item.cost || 0;
+  // Nuevo sin precio de venta: se agrega a costo (igual que handleConfirm)
+  const sale = hasSalePrice(item) ? Number(item.salePrice) || 0 : isNew ? cost : null;
+  const profit = sale !== null ? sale - cost : null;
+  return (
+    <div className="grid grid-cols-3 gap-2 text-center">
+      <div className="rounded-lg bg-muted/50 px-2 py-1.5">
+        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Costo</p>
+        <p className="truncate text-sm font-semibold tabular-nums">{formatCurrency(cost)}</p>
+      </div>
+      <div className="rounded-lg bg-muted/50 px-2 py-1.5">
+        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Venta</p>
+        <p className="truncate text-sm font-semibold tabular-nums">{sale !== null ? formatCurrency(sale) : '—'}</p>
+      </div>
+      <div
+        className={cn(
+          'rounded-lg px-2 py-1.5',
+          profit === null ? 'bg-muted/50' : profit < 0 ? 'bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
+        )}
+      >
+        <p className="text-[10px] font-medium uppercase tracking-wide opacity-80">Ganancia</p>
+        <p className="truncate text-sm font-semibold tabular-nums">
+          {profit !== null ? formatCurrency(profit) : '—'}
+          {profit !== null && cost > 0 && <span className="ml-1 text-[10px] font-medium">{((profit / cost) * 100).toFixed(0)}%</span>}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function SalePriceSection({
   item,
   isNew,

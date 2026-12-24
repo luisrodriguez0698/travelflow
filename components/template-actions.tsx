@@ -13,7 +13,8 @@ import {
   ResponsiveDialogHeader as DialogHeader,
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
-import { LayoutTemplate, BookmarkPlus, Loader2, Search, Hotel, Plane, MapPin, Bus } from 'lucide-react';
+import { LayoutTemplate, BookmarkPlus, Loader2, Search, Hotel, Plane, MapPin, Bus, ChevronDown } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from '@/lib/toast';
 import type { BookingItemData } from '@/components/booking-items-form';
 import { templateItemsToFormItems, type PackageTemplateSummary, type TemplateItem } from '@/lib/package-template';
@@ -72,11 +73,14 @@ export function TemplateActions({
   totalPrice,
   notes,
   onApply,
+  variant = 'buttons',
 }: {
   items: BookingItemData[];
   totalPrice: number;
   notes: string;
   onApply: (data: AppliedTemplate) => void;
+  /** menu: un solo boton «Plantillas» con las dos opciones (menos ruido en el encabezado) */
+  variant?: 'buttons' | 'menu';
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -134,6 +138,31 @@ export function TemplateActions({
 
   return (
     <>
+      {variant === 'menu' ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" className="gap-1.5">
+              <LayoutTemplate className="h-4 w-4" /> Plantillas <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuItem onSelect={() => setPickerOpen(true)} className="items-start gap-2.5 py-2">
+              <LayoutTemplate className="mt-0.5 h-4 w-4 text-blue-500" />
+              <span>
+                <span className="block font-medium">Usar una plantilla</span>
+                <span className="block text-xs text-muted-foreground">Carga un paquete ya armado</span>
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setSaveOpen(true)} disabled={items.length === 0} className="items-start gap-2.5 py-2">
+              <BookmarkPlus className="mt-0.5 h-4 w-4 text-blue-500" />
+              <span>
+                <span className="block font-medium">Guardar como plantilla</span>
+                <span className="block text-xs text-muted-foreground">{items.length === 0 ? 'Primero agrega un servicio' : 'Para reutilizar este paquete'}</span>
+              </span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
       <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
         <Button type="button" variant="outline" size="sm" onClick={() => setPickerOpen(true)} className="gap-1.5 min-w-0">
           <LayoutTemplate className="w-4 h-4 shrink-0" />
@@ -154,6 +183,7 @@ export function TemplateActions({
           <span className="hidden sm:inline">Guardar como plantilla</span>
         </Button>
       </div>
+      )}
 
       {/* Picker */}
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>

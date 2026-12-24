@@ -8,7 +8,6 @@ import { useFormDraft } from '@/lib/use-form-draft';
 import { DraftStatus } from '@/components/form-draft';
 import { useRouter, useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Label } from '@/components/ui/label';
@@ -27,7 +26,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import {
-  Plus, Pencil, Loader2, Save, ArrowLeft, Check, ChevronsUpDown, Plane,
+  Plus, Pencil, Loader2, ArrowLeft, Check, ChevronsUpDown,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
@@ -41,6 +40,7 @@ import { planChangeError, planError, planStartFromFirstDue } from '@/lib/payment
 import { saleTotalFromItems } from '@/lib/booking-pricing';
 import { EditingPresence } from '@/components/editing-presence';
 import { CommissionCostNote } from '@/components/commission-cost-note';
+import { FormStep, MoreDetails, NightsBadge, OptionalTag, PaymentTypePicker, SaleSummary } from '@/components/sales/sale-form-parts';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
 interface Season { id: string; name: string; color: string; }
@@ -309,7 +309,7 @@ export default function EditSalePage() {
         const data = await res.json();
         toast.error(data.error || 'Error al guardar cliente');
       }
-    } catch { toast.error('Error de conexion'); }
+    } catch { toast.error('Error de conexión'); }
     finally { setSavingInline(false); }
   };
 
@@ -319,63 +319,83 @@ export default function EditSalePage() {
     );
   }
 
+  const selectedClient = clients.find((c) => c.id === formData.clientId);
+  const missing = [
+    !formData.clientId && 'cliente',
+    formData.totalPrice <= 0 && 'precio de venta',
+    formData.paymentType === 'CREDIT' && formData.totalPrice > 0 && formData.downPayment >= formData.totalPrice && 'anticipo menor al total',
+    planChangeIssue && 'revisar el plan de pagos',
+  ].filter(Boolean) as string[];
+  const step3Done = formData.totalPrice > 0 && !missing.some((m) => m !== 'cliente');
+  const summaryProps = {
+    itemsCount: bookingItems.length,
+    netCost,
+    total: formData.totalPrice,
+    paymentType: formData.paymentType,
+    downPayment: formData.downPayment,
+    numberOfPayments: formData.numberOfPayments,
+    frequency: formData.paymentFrequency,
+    clientName: selectedClient?.fullName,
+    missing,
+    actionLabel: 'Guardar cambios',
+    onAction: () => handleSave(),
+    saving,
+  };
+
   return (
-    <div className="space-y-4 pb-8">
+    <div className="mx-auto w-full max-w-7xl space-y-5 pb-8">
       <PendingSaveBanner queued={saveLater.queued} what="venta" onCancel={saveLater.cancel} />
-      {/* Page header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link href="/sales">
-            <Button variant="ghost" size="icon"><ArrowLeft className="w-5 h-5" /></Button>
+            <Button variant="ghost" size="icon" aria-label="Volver a ventas"><ArrowLeft className="w-5 h-5" /></Button>
           </Link>
           <div>
-            <h1 className="text-xl font-bold">Editar Venta</h1>
-            <p className="text-xs text-muted-foreground">Modifica la informacion y los servicios del paquete</p>
+            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Editar venta</h1>
+            <p className="text-xs text-muted-foreground">Cambia lo que necesites. Solo lo marcado con <span className="text-red-500">*</span> es obligatorio.</p>
             <DraftStatus savedAt={draft.savedAt} />
           </div>
         </div>
-        <Button onClick={handleSave} disabled={saving} variant="gradient">
-          {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-          Guardar Cambios
-        </Button>
       </div>
 
       {/* Tiempo real: avisa si alguien mas edita este registro */}
-
       <EditingPresence resource={`sales:${saleId}`} noun="esta venta" />
 
-
-      {/* Two-column layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-6 items-start">
-
-        {/* ── LEFT COLUMN ── */}
-        <div className="space-y-5">
-
-          {/* Card 1: Client, Dates */}
-          <Card className="p-5 space-y-4">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cliente y Fechas</p>
-
-            {/* Client */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-5">
+          {/* ① Cliente y viaje */}
+          <FormStep n={1} title="Cliente y viaje" description="¿Para quién es y cuándo viaja?" done={!!formData.clientId}>
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5">Cliente * <FormHint k="client" /></Label>
               <div className="flex gap-2">
                 <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" role="combobox" data-empty={!formData.clientId} className="flex-1 justify-between font-normal">
-                      {formData.clientId ? clients.find(c => c.id === formData.clientId)?.fullName || 'Selecciona un cliente' : 'Selecciona un cliente'}
+                    <Button variant="outline" role="combobox" data-empty={!formData.clientId} className="h-11 flex-1 justify-between font-normal">
+                      {selectedClient ? (
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                            {selectedClient.fullName.trim().charAt(0).toUpperCase()}
+                          </span>
+                          <span className="truncate">{selectedClient.fullName}</span>
+                          {selectedClient.phone && <span className="hidden truncate text-xs text-muted-foreground sm:inline">· {selectedClient.phone}</span>}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">Busca o elige un cliente</span>
+                      )}
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
                     <Command>
-                      <CommandInput placeholder="Buscar cliente..." />
+                      <CommandInput placeholder="Buscar por nombre o teléfono…" />
                       <CommandList>
                         <CommandEmpty>No se encontraron clientes.</CommandEmpty>
                         <CommandGroup>
                           {clients.map(c => (
                             <CommandItem key={c.id} value={`${c.fullName} ${c.phone}`} onSelect={() => { setFormData(p => ({ ...p, clientId: c.id })); setClientComboOpen(false); }}>
                               <Check className={cn('mr-2 h-4 w-4', formData.clientId === c.id ? 'opacity-100' : 'opacity-0')} />
-                              {c.fullName} — {c.phone}
+                              <span className="truncate">{c.fullName}</span>
+                              {c.phone && <span className="ml-auto pl-2 text-xs text-muted-foreground">{c.phone}</span>}
                             </CommandItem>
                           ))}
                         </CommandGroup>
@@ -383,66 +403,91 @@ export default function EditSalePage() {
                     </Command>
                   </PopoverContent>
                 </Popover>
-                <Button type="button" variant="outline" size="icon" title="Editar cliente" disabled={!formData.clientId}
+                <Button type="button" variant="outline" size="icon" className="h-11 w-11" title="Editar cliente" aria-label="Editar cliente" disabled={!formData.clientId}
                   onClick={() => { const c = clients.find(c => c.id === formData.clientId); if (c) { setEditingClientId(c.id); setNewClient({ fullName: c.fullName, phone: c.phone || '', email: c.email || '' }); setShowClientModal(true); } }}>
                   <Pencil className="w-4 h-4" />
                 </Button>
-                <Button type="button" variant="outline" size="icon" title="Nuevo cliente"
+                <Button type="button" variant="outline" className="h-11 gap-1.5" title="Nuevo cliente"
                   onClick={() => { setEditingClientId(null); setNewClient({ fullName: '', phone: '', email: '' }); setShowClientModal(true); }}>
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Nuevo</span>
                 </Button>
               </div>
             </div>
 
             <AgentSelect module="ventas" value={sellerId} onChange={setSellerId} autoSelectMe={false} />
 
-            {/* Dates */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="flex items-center gap-1.5">Fecha de Salida <FormHint k="dates" /></Label>
-                <DatePicker
-                  value={formData.departureDate || undefined}
-                  maxDate={formData.returnDate || undefined}
-                  onChange={(date) => setFormData(p => ({
-                    ...p,
-                    departureDate: date || null,
-                    returnDate: date && p.returnDate && date > p.returnDate ? null : p.returnDate,
-                  }))}
-                />
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-1.5">Fecha de salida <OptionalTag /> <FormHint k="dates" /></Label>
+                  <DatePicker
+                    value={formData.departureDate || undefined}
+                    maxDate={formData.returnDate || undefined}
+                    onChange={(date) => setFormData(p => ({
+                      ...p,
+                      departureDate: date || null,
+                      returnDate: date && p.returnDate && date > p.returnDate ? null : p.returnDate,
+                    }))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-1.5">Fecha de regreso <OptionalTag /></Label>
+                  <DatePicker
+                    value={formData.returnDate || undefined}
+                    minDate={formData.departureDate || undefined}
+                    disabled={!formData.departureDate}
+                    placeholder={formData.departureDate ? undefined : 'Primero elige la salida'}
+                    onChange={(date) => setFormData(p => ({ ...p, returnDate: date || null }))}
+                  />
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label>Fecha de Regreso</Label>
-                <DatePicker
-                  value={formData.returnDate || undefined}
-                  minDate={formData.departureDate || undefined}
-                  disabled={!formData.departureDate}
-                  placeholder={formData.departureDate ? undefined : 'Primero selecciona salida'}
-                  onChange={(date) => setFormData(p => ({ ...p, returnDate: date || null }))}
-                />
-              </div>
+              <NightsBadge from={formData.departureDate} to={formData.returnDate} />
             </div>
-          </Card>
+          </FormStep>
 
-          {/* Card 2: Pricing */}
-          <Card className="p-5 space-y-4">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Precios y Pagos</p>
+          {/* ② Servicios */}
+          <FormStep
+            n={2}
+            title="Servicios del paquete"
+            description="Hospedaje, vuelos, tours y transporte. Si los agregas, el precio se calcula solo."
+            optional
+            done={bookingItems.length > 0}
+            aside={<FormHint k="services" side="bottom" />}
+          >
+            <BookingItemsForm
+              items={bookingItems}
+              onChange={(newItems) => {
+                setBookingItems(newItems);
+                const cost = newItems.reduce((s, i) => s + (i.cost || 0), 0);
+                if (saleTotalFromItems(newItems) === null && cost > 0 && formData.totalPrice < cost) setFormData(p => ({ ...p, totalPrice: cost }));
+              }}
+              destinations={destinations}
+              suppliers={suppliers}
+              isSale={true}
+            />
+          </FormStep>
 
-            {/* Sale Price + Profit */}
-            <div className="grid grid-cols-2 gap-4">
+          {/* ③ Cobro */}
+          <FormStep n={3} title="Precio y cobro" description="Cuánto paga el cliente y cómo." done={step3Done}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label className="flex items-center gap-1.5">Precio de Venta ($) * <FormHint k="price" /></Label>
-                <Input
-                  type="number"
-                  value={formData.totalPrice || ''}
-                  onChange={(e) => setFormData(p => ({ ...p, totalPrice: parseFloat(e.target.value) || 0 }))}
-                  onBlur={() => { if (servicesTotal === null && netCost > 0 && formData.totalPrice < netCost) setFormData(p => ({ ...p, totalPrice: netCost })); }}
-                  readOnly={servicesTotal !== null}
-                  className={`text-lg font-semibold ${servicesTotal !== null ? 'bg-muted/60 cursor-not-allowed' : ''}`}
-                  placeholder="0"
-                  min={netCost || 0}
-                />
+                <Label className="flex items-center gap-1.5">Precio de venta * <FormHint k="price" /></Label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg font-semibold text-muted-foreground">$</span>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    value={formData.totalPrice || ''}
+                    onChange={(e) => setFormData(p => ({ ...p, totalPrice: parseFloat(e.target.value) || 0 }))}
+                    onBlur={() => { if (servicesTotal === null && netCost > 0 && formData.totalPrice < netCost) setFormData(p => ({ ...p, totalPrice: netCost })); }}
+                    readOnly={servicesTotal !== null}
+                    className={cn('h-12 pl-7 text-xl font-semibold tabular-nums', servicesTotal !== null && 'cursor-not-allowed bg-muted/60')}
+                    placeholder="0"
+                    min={netCost || 0}
+                  />
+                </div>
                 {servicesTotal !== null ? (
-                  <p className="text-xs text-muted-foreground">Suma del precio de venta de cada servicio (edítalo en cada servicio)</p>
+                  <p className="text-xs text-muted-foreground">Es la suma de los servicios. Para cambiarlo, edita el precio de cada servicio.</p>
                 ) : (
                   netCost > 0 && formData.totalPrice < netCost && <p className="text-xs text-red-500">No puede ser menor al costo neto</p>
                 )}
@@ -450,22 +495,19 @@ export default function EditSalePage() {
               {netCost > 0 && formData.totalPrice > 0 && (
                 <div className="space-y-2">
                   <Label className="flex items-center gap-1.5">Ganancia <FormHint k="profit" /></Label>
-                  <div className={`flex items-center h-10 px-3 rounded-md border font-semibold text-lg ${profit >= 0 ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' : 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800'}`}>
-                    ${profit.toLocaleString('es-MX')}
+                  <div className={cn('flex h-12 items-center justify-between rounded-md border px-3', profit >= 0 ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-400' : 'border-red-200 bg-red-50 text-red-600 dark:border-red-800 dark:bg-red-950/20 dark:text-red-400')}>
+                    <span className="text-xl font-semibold tabular-nums">${profit.toLocaleString('es-MX')}</span>
+                    <span className="text-xs font-medium">{profitPercent.toFixed(1)}%</span>
                   </div>
-                  <p className={`text-xs font-medium ${profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>Margen: {profitPercent.toFixed(1)}%</p>
+                  <p className="text-xs text-muted-foreground">Costo neto ${netCost.toLocaleString('es-MX')}</p>
                 </div>
               )}
             </div>
             <CommissionCostNote totalPrice={formData.totalPrice} netCost={netCost} />
 
-            {/* Payment Type */}
             <div className="space-y-2">
-              <Label className="flex items-center gap-1.5">Tipo de Pago * <FormHint k="paymentType" /></Label>
-              <Select value={formData.paymentType} onValueChange={(v: 'CASH' | 'CREDIT') => setFormData(p => ({ ...p, paymentType: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="CASH">Contado</SelectItem><SelectItem value="CREDIT">Credito</SelectItem></SelectContent>
-              </Select>
+              <Label className="flex items-center gap-1.5">Tipo de pago * <FormHint k="paymentType" /></Label>
+              <PaymentTypePicker value={formData.paymentType} onChange={(v) => setFormData(p => ({ ...p, paymentType: v }))} />
             </div>
 
             {/* Ya hay abonos: el plan nuevo los reacomoda (o no se puede guardar) */}
@@ -485,35 +527,35 @@ export default function EditSalePage() {
               </div>
             )}
 
-            {/* Credit options */}
             {formData.paymentType === 'CREDIT' && (
-              <div className="space-y-4">
+              <div className="space-y-4 rounded-xl border border-dashed bg-muted/20 p-4 animate-in fade-in slide-in-from-top-1">
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Anticipo <FormHint k="downPayment" /></Label><Input type="number" min={0} value={formData.downPayment || ''} onChange={(e) => setFormData(p => ({ ...p, downPayment: parseFloat(e.target.value) || 0 }))} /></div>
-                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Numero de Pagos <FormHint k="numberOfPayments" /></Label><Input type="number" min={1} max={24} value={formData.numberOfPayments} onChange={(e) => setFormData(p => ({ ...p, numberOfPayments: Math.min(24, Math.max(1, parseInt(e.target.value) || 1)) }))} /></div>
+                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Anticipo <FormHint k="downPayment" /></Label><Input type="number" inputMode="decimal" min={0} value={formData.downPayment || ''} placeholder="0" onChange={(e) => setFormData(p => ({ ...p, downPayment: parseFloat(e.target.value) || 0 }))} /></div>
+                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Número de pagos <FormHint k="numberOfPayments" /></Label><Input type="number" inputMode="numeric" min={1} max={24} value={formData.numberOfPayments} onChange={(e) => setFormData(p => ({ ...p, numberOfPayments: Math.min(24, Math.max(1, parseInt(e.target.value) || 1)) }))} /></div>
                 </div>
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-1.5">Frecuencia de Pagos <FormHint k="frequency" /></Label>
-                  <Select value={formData.paymentFrequency} onValueChange={(v: 'QUINCENAL' | 'MENSUAL' | 'PERSONALIZADO') => setFormData(p => ({ ...p, paymentFrequency: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="QUINCENAL">Quincenal</SelectItem><SelectItem value="MENSUAL">Mensual</SelectItem><SelectItem value="PERSONALIZADO">Personalizado (fechas libres)</SelectItem></SelectContent>
-                  </Select>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label className="flex items-center gap-1.5">Frecuencia <FormHint k="frequency" /></Label>
+                    <Select value={formData.paymentFrequency} onValueChange={(v: 'QUINCENAL' | 'MENSUAL' | 'PERSONALIZADO') => setFormData(p => ({ ...p, paymentFrequency: v }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value="QUINCENAL">Quincenal</SelectItem><SelectItem value="MENSUAL">Mensual</SelectItem><SelectItem value="PERSONALIZADO">Personalizado (fechas libres)</SelectItem></SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="flex items-center gap-1.5">Primer pago <FormHint k="firstPayment" /></Label>
+                    <DatePicker
+                      value={formData.paymentStartDate || undefined}
+                      onChange={(date) => setFormData(p => ({ ...p, paymentStartDate: date || null }))}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-1.5">Fecha de primer pago <FormHint k="firstPayment" /></Label>
-                  <DatePicker
-                    value={formData.paymentStartDate || undefined}
-                    onChange={(date) => setFormData(p => ({ ...p, paymentStartDate: date || null }))}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {formData.paymentFrequency === 'QUINCENAL'
-                      ? 'Selecciona desde qué fecha inicia el plan quincenal (15 o fin de mes)'
-                      : formData.paymentFrequency === 'PERSONALIZADO'
-                        ? 'Solo sirve para sugerir fechas; en el plan de abajo eliges la fecha pactada de cada pago'
-                        : 'Selecciona el mes a partir del cual inicia el plan mensual'}
-                  </p>
-                </div>
-                {/* Plan de pagos (montos editables; sugerido por defecto) */}
+                <p className="text-xs text-muted-foreground">
+                  {formData.paymentFrequency === 'QUINCENAL'
+                    ? 'Desde qué fecha inicia el plan quincenal (15 o fin de mes).'
+                    : formData.paymentFrequency === 'PERSONALIZADO'
+                      ? 'Solo sirve para sugerir fechas; abajo eliges la fecha pactada de cada pago.'
+                      : 'El mes a partir del cual inicia el plan mensual.'}
+                </p>
                 {formData.totalPrice > 0 && formData.numberOfPayments > 0 && (
                   <PaymentPlanEditor
                     remaining={formData.totalPrice - (formData.downPayment || 0)}
@@ -530,67 +572,18 @@ export default function EditSalePage() {
                 )}
               </div>
             )}
-          </Card>
+          </FormStep>
 
-          {/* Card 3: Notes */}
-          <Card className="p-5 space-y-4">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Detalles Adicionales</p>
-            <div className="space-y-2">
-              <Label>Notas</Label>
-              <Textarea value={formData.notes} onChange={(e) => setFormData(p => ({ ...p, notes: e.target.value }))} placeholder="Notas adicionales..." rows={2} />
-            </div>
-          </Card>
+          <MoreDetails title="Notas" hint="Algo que el equipo deba saber de esta venta" defaultOpen={!!formData.notes}>
+            <Textarea value={formData.notes} onChange={(e) => setFormData(p => ({ ...p, notes: e.target.value }))} placeholder="Ej.: prefiere habitación en piso alto, viaja con mascota…" rows={3} />
+          </MoreDetails>
+
+          {/* Celular: total y boton siempre a la mano */}
+          <SaleSummary mode="mobile" {...summaryProps} />
         </div>
 
-        {/* ── RIGHT COLUMN: Services ── */}
-        <div className="lg:sticky lg:top-4">
-          <Card className="overflow-hidden border-2 border-blue-100 dark:border-blue-900/50">
-            <div className="p-4 border-b bg-gradient-to-br from-blue-50 to-cyan-50 dark:from-blue-950/30 dark:to-cyan-950/30">
-              <div className="flex items-center gap-2 mb-1">
-                <Plane className="w-5 h-5 text-blue-500" />
-                <h2 className="font-semibold text-sm">Servicios del Paquete</h2>
-                <FormHint k="services" side="bottom" />
-              </div>
-              <p className="text-[11px] text-muted-foreground">Agrega hospedaje, vuelos, tours y otros servicios</p>
-              {(netCost > 0 || formData.totalPrice > 0) && (
-                <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5">
-                  {netCost > 0 && (
-                    <div>
-                      <p className="flex items-center gap-1 text-[10px] text-muted-foreground uppercase tracking-wide font-medium">Costo neto <FormHint k="netCost" /></p>
-                      <p className="font-semibold text-sm">${netCost.toLocaleString('es-MX')}</p>
-                    </div>
-                  )}
-                  {formData.totalPrice > 0 && (
-                    <div>
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-medium">Precio venta</p>
-                      <p className="font-semibold text-sm text-emerald-600 dark:text-emerald-400">${formData.totalPrice.toLocaleString('es-MX')}</p>
-                    </div>
-                  )}
-                  {netCost > 0 && formData.totalPrice > 0 && (
-                    <div className="col-span-2 border-t pt-1.5 mt-0.5">
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-medium">Ganancia</p>
-                      <p className={`font-semibold text-sm ${profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
-                        ${profit.toLocaleString('es-MX')} ({profitPercent.toFixed(1)}%)
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="p-4 lg:max-h-[calc(100vh-340px)] lg:overflow-y-auto">
-              <BookingItemsForm
-                items={bookingItems}
-                onChange={(newItems) => {
-                  setBookingItems(newItems);
-                  const cost = newItems.reduce((s, i) => s + (i.cost || 0), 0);
-                  if (saleTotalFromItems(newItems) === null && cost > 0 && formData.totalPrice < cost) setFormData(p => ({ ...p, totalPrice: cost }));
-                }}
-                destinations={destinations}
-                suppliers={suppliers}
-                isSale={true}
-              />
-            </div>
-          </Card>
+        <div className="hidden lg:sticky lg:top-20 lg:block">
+          <SaleSummary mode="desktop" {...summaryProps} />
         </div>
       </div>
 
@@ -598,17 +591,17 @@ export default function EditSalePage() {
       <Dialog open={showClientModal} onOpenChange={(open) => { setShowClientModal(open); if (!open) { setEditingClientId(null); setNewClient({ fullName: '', phone: '', email: '' }); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editingClientId ? 'Editar Cliente' : 'Nuevo Cliente'}</DialogTitle>
-            <DialogDescription>{editingClientId ? 'Modifica los datos del cliente' : 'Crea un cliente rapidamente'}</DialogDescription>
+            <DialogTitle>{editingClientId ? 'Editar cliente' : 'Nuevo cliente'}</DialogTitle>
+            <DialogDescription>{editingClientId ? 'Modifica los datos del cliente' : 'Créalo rápido sin salir de la venta'}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2"><Label>Nombre completo *</Label><Input value={newClient.fullName} onChange={(e) => setNewClient(p => ({ ...p, fullName: e.target.value }))} placeholder="Nombre completo" /></div>
-            <div className="space-y-2"><Label>Telefono</Label><PhoneInput value={newClient.phone} onChange={(v) => setNewClient(p => ({ ...p, phone: v }))} /></div>
-            <div className="space-y-2"><Label>Email</Label><Input value={newClient.email} onChange={(e) => setNewClient(p => ({ ...p, email: e.target.value }))} placeholder="Email (opcional)" /></div>
+            <div className="space-y-2"><Label>Teléfono</Label><PhoneInput value={newClient.phone} onChange={(v) => setNewClient(p => ({ ...p, phone: v }))} /></div>
+            <div className="space-y-2"><Label>Correo <OptionalTag /></Label><Input value={newClient.email} onChange={(e) => setNewClient(p => ({ ...p, email: e.target.value }))} placeholder="Email (opcional)" /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowClientModal(false)}>Cancelar</Button>
-            <Button onClick={handleSaveClient} disabled={savingInline}>{savingInline && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{editingClientId ? 'Guardar Cambios' : 'Crear Cliente'}</Button>
+            <Button onClick={handleSaveClient} disabled={savingInline}>{savingInline && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{editingClientId ? 'Guardar cambios' : 'Crear cliente'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
