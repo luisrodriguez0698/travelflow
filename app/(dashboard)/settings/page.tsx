@@ -340,7 +340,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10">
         <SectionNav
           items={sections}
           active={active}

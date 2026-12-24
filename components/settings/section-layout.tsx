@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { CircleDot } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -24,10 +24,10 @@ export function useActiveSection(ids: string[], fallback: string, aliases: Recor
 
   const resolve = useCallback(
     (raw: string | null | undefined) => {
-      const id = raw ? aliases[raw] ?? raw : '';
+      const id = raw ? (aliases[raw] ?? raw) : '';
       return ids.includes(id) ? id : null;
     },
-    [key]
+    [key],
   );
 
   useEffect(() => {
@@ -79,11 +79,26 @@ export function SectionNav({ items, active, onSelect, dirtyIds = [], tour, heade
     return acc;
   }, []);
 
+  // En celular, mantiene visible la pestaña activa dentro de la fila deslizable
+  const stripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = stripRef.current;
+    const btn = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !btn || strip.clientWidth === 0) return;
+    const left = btn.offsetLeft - strip.offsetLeft;
+    if (left < strip.scrollLeft || left + btn.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo({ left: Math.max(0, left - 16), behavior: 'smooth' });
+    }
+  }, [active]);
+
   return (
-    <nav data-tour={tour} aria-label="Secciones" className="lg:sticky lg:top-20 lg:self-start">
+    <nav data-tour={tour} aria-label="Secciones" className="min-w-0 lg:sticky lg:top-20 lg:self-start">
       {header}
       {/* Celular / tableta: fila deslizable */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden">
+      <div
+        ref={stripRef}
+        className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
+      >
         {items.map((item) => {
           const on = item.id === active;
           const Icon = item.icon;
@@ -97,7 +112,7 @@ export function SectionNav({ items, active, onSelect, dirtyIds = [], tour, heade
                 'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors',
                 on
                   ? 'border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/25'
-                  : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:text-foreground',
               )}
             >
               <Icon className="h-4 w-4" />
@@ -127,14 +142,14 @@ export function SectionNav({ items, active, onSelect, dirtyIds = [], tour, heade
                         'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-all',
                         on
                           ? 'bg-primary/10 font-semibold text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.18)]'
-                          : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                          : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                       )}
                     >
                       {on && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-primary" />}
                       <span
                         className={cn(
                           'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
-                          on ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/30' : 'bg-muted text-muted-foreground group-hover:text-foreground'
+                          on ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/30' : 'bg-muted text-muted-foreground group-hover:text-foreground',
                         )}
                       >
                         <Icon className="h-4 w-4" />
@@ -143,9 +158,7 @@ export function SectionNav({ items, active, onSelect, dirtyIds = [], tour, heade
                         <span className="block truncate">{item.label}</span>
                         {item.hint && <span className="block truncate text-[11px] font-normal text-muted-foreground">{item.hint}</span>}
                       </span>
-                      {dirtyIds.includes(item.id) && (
-                        <CircleDot className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Cambios sin guardar" />
-                      )}
+                      {dirtyIds.includes(item.id) && <CircleDot className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Cambios sin guardar" />}
                     </button>
                   </li>
                 );
