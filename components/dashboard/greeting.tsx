@@ -2,9 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { CalendarClock, PlaneTakeoff, AlertCircle, Sparkles } from 'lucide-react';
 import { PlaneMascot } from '@/components/plane-mascot';
+import { useSeason } from '@/components/seasonal';
+import { seasonShort, seasonYear } from '@/lib/seasonal-messages';
+
+// La postal (y html-to-image) solo se descarga cuando alguien la abre
+const SeasonCardDialog = dynamic(() => import('./season-card').then((m) => m.SeasonCardDialog), { ssr: false });
 
 // Frases sin genero gramatical (no sabemos el genero de cada persona y
 // adivinarlo por el nombre puede equivocarse). Cambian cada dia.
@@ -28,11 +34,17 @@ export function DashboardGreeting({
   paymentsDueToday,
   departuresToday,
   overdueCount,
+  agencyId,
+  agencyName,
+  agencyLogo,
 }: {
   firstName: string | null;
   paymentsDueToday: number;
   departuresToday: number;
   overdueCount: number;
+  agencyId: string;
+  agencyName: string;
+  agencyLogo: string | null;
 }) {
   // La hora del dispositivo (no la del servidor), calculada al montar
   const [now, setNow] = useState<Date | null>(null);
@@ -45,7 +57,32 @@ export function DashboardGreeting({
 
   const greet = now ? greetingFor(now.getHours()) : null;
   const dayIndex = now ? Math.floor(now.getTime() / 86_400_000) : 0;
-  const phrase = PHRASES[dayIndex % PHRASES.length];
+
+  // Temporada: Pilo trae un mensaje para la agencia (con su nombre) y una postal para compartir
+  const season = useSeason();
+  const year = season && now ? seasonYear(season.id, now) : 0;
+  const cardKey = season ? `niix:season-card:${season.id}:${year}` : '';
+  const [cardOpen, setCardOpen] = useState(false);
+  const [cardSeen, setCardSeen] = useState(true);
+  useEffect(() => {
+    if (!cardKey) return;
+    try {
+      setCardSeen(localStorage.getItem(cardKey) === '1');
+    } catch {
+      setCardSeen(false);
+    }
+  }, [cardKey]);
+  const openCard = () => {
+    setCardOpen(true);
+    setCardSeen(true);
+    try {
+      localStorage.setItem(cardKey, '1');
+    } catch {
+      /* modo privado */
+    }
+  };
+
+  const phrase = season ? seasonShort(season.id, agencyName) : PHRASES[dayIndex % PHRASES.length];
   const allClear = paymentsDueToday === 0 && departuresToday === 0 && overdueCount === 0;
 
   const chips = [
@@ -77,7 +114,16 @@ export function DashboardGreeting({
         transition={{ type: 'spring', stiffness: 160, damping: 14 }}
         className="shrink-0"
       >
-        <PlaneMascot size={64} mood={mood} className="sm:w-[76px] sm:h-[55px]" />
+        {season ? (
+          <button type="button" onClick={openCard} className="relative block rounded-2xl transition-transform hover:scale-105 active:scale-95" aria-label="Ver el mensaje de Pilo">
+            <PlaneMascot size={64} mood={cardSeen ? mood : 'wave'} className="sm:w-[76px] sm:h-[55px]" />
+            {!cardSeen && (
+              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[11px] shadow-md ring-2 ring-background animate-bounce">💌</span>
+            )}
+          </button>
+        ) : (
+          <PlaneMascot size={64} mood={mood} className="sm:w-[76px] sm:h-[55px]" />
+        )}
       </motion.div>
 
       <div className="min-w-0">
@@ -111,6 +157,15 @@ export function DashboardGreeting({
           transition={{ delay: 0.3 }}
           className="flex flex-wrap gap-2 mt-2.5"
         >
+          {season && (
+            <button
+              type="button"
+              onClick={openCard}
+              className={`inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 via-fuchsia-500 to-indigo-500 px-3 py-1 text-xs font-semibold text-white shadow-sm shadow-fuchsia-500/30 transition-transform hover:scale-[1.03] active:scale-95 ${cardSeen ? '' : 'animate-pulse'}`}
+            >
+              💌 {cardSeen ? 'Ver tu postal de temporada' : 'Pilo tiene un mensaje para ti'}
+            </button>
+          )}
           {allClear ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 px-3 py-1 text-xs font-medium">
               <Sparkles className="w-3.5 h-3.5" /> Todo al día por hoy
@@ -128,6 +183,18 @@ export function DashboardGreeting({
           )}
         </motion.div>
       </div>
+
+      {season && cardOpen && (
+        <SeasonCardDialog
+          open={cardOpen}
+          onOpenChange={setCardOpen}
+          season={season.id}
+          year={year}
+          agencyId={agencyId}
+          agencyName={agencyName}
+          agencyLogo={agencyLogo}
+        />
+      )}
     </div>
   );
 }
