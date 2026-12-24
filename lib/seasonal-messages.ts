@@ -119,12 +119,48 @@ export function seasonYear(season: SeasonId, date: Date): number {
 
 const fill = (text: string, agency: string) => text.replace(/\{agencia\}/g, agency || 'tu agencia');
 
-/** Mensaje de la agencia para esa temporada; offset = "otro mensaje". */
-export function seasonMessage(season: SeasonId, audience: CardAudience, agencyId: string, agency: string, year: number, offset = 0): string {
+/** Mensaje de la agencia para esa temporada: fijo por agencia y año (el siguiente año cambia). */
+export function seasonMessage(season: SeasonId, audience: CardAudience, agencyId: string, agency: string, year: number): string {
   const list = SEASON_COPY[season][audience];
-  const index = (hash(`${agencyId}|${season}|${year}|${audience}`) + offset) % list.length;
-  return fill(list[index], agency);
+  return fill(list[hash(`${agencyId}|${season}|${year}|${audience}`) % list.length], agency);
 }
+
+// ── Fin de año: resumen del año + deseo tipo galleta de la suerte ──
+
+/** Temporadas que cierran el año: la postal del equipo lleva su resumen. */
+export const RECAP_SEASONS: SeasonId[] = ['navidad', 'anio-nuevo'];
+
+/** Año que se resume: en Navidad el que corre; en año nuevo, el que acaba de terminar. */
+export const recapYearFor = (season: SeasonId, year: number) => (season === 'anio-nuevo' ? year - 1 : year);
+
+export interface SeasonRecap {
+  year: number;
+  trips: number;
+  clients: number;
+  destinations: number;
+  topDestination: string | null;
+}
+
+const FORTUNES = [
+  'que tu agenda se llene de salidas y tu bandeja de clientes felices.',
+  'que cada cotización que mandes regrese con un "¡sí, lo quiero!".',
+  'que los vuelos salgan a tiempo y las maletas lleguen completas.',
+  'que tus clientes regresen con fotos increíbles… y te recomienden con todos.',
+  'que este año descubras destinos nuevos para enamorar a tus viajeros.',
+  'que tus metas despeguen y aterricen justo donde las soñaste.',
+  'que haya muchas lunas de miel, viajes en familia y aventuras por organizar.',
+  'que los pagos lleguen puntuales y las reservaciones sobren.',
+  'que el próximo viaje que organices sea también el tuyo.',
+  'que cada día de trabajo se sienta como el primer día de vacaciones.',
+];
+
+/** Deseo para el año que viene: uno por agencia y año (como galleta de la suerte). */
+export function seasonFortune(agencyId: string, nextYear: number): string {
+  return `Para ${nextYear}, ${FORTUNES[hash(`${agencyId}|fortune|${nextYear}`) % FORTUNES.length]}`;
+}
+
+/** El resumen solo se usa si hubo actividad: sin ventas queda el mensaje normal. */
+export const hasRecap = (recap: SeasonRecap | null | undefined): recap is SeasonRecap => !!recap && recap.trips > 0;
 
 export function seasonShort(season: SeasonId, agency: string): string {
   return fill(SEASON_COPY[season].short, agency);

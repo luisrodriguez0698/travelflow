@@ -32,16 +32,15 @@ test('isSeasonId solo acepta temporadas conocidas', () => {
   assert.equal(isSeasonId(null), false);
 });
 
-import { SEASON_COPY, seasonMessage, seasonShort, seasonYear } from '../lib/seasonal-messages';
+import { SEASON_COPY, hasRecap, recapYearFor, seasonFortune, seasonMessage, seasonShort, seasonYear } from '../lib/seasonal-messages';
 
 test('mensajes de temporada con el nombre de la agencia', () => {
   const msg = seasonMessage('navidad', 'team', 'agencia-1', 'ENTRE NUBES', 2026);
   assert.ok(msg.includes('ENTRE NUBES'));
   assert.ok(!msg.includes('{agencia}'));
   assert.equal(seasonShort('navidad', 'ENTRE NUBES'), '¡Felices fiestas, equipo de ENTRE NUBES! 🎄');
-  // Estable para la misma agencia; "otro mensaje" cambia
+  // Fijo para la misma agencia y año
   assert.equal(seasonMessage('navidad', 'team', 'agencia-1', 'X', 2026), seasonMessage('navidad', 'team', 'agencia-1', 'X', 2026));
-  assert.notEqual(seasonMessage('navidad', 'team', 'agencia-1', 'X', 2026, 0), seasonMessage('navidad', 'team', 'agencia-1', 'X', 2026, 1));
 });
 
 test('la postal para clientes nunca habla como Pilo ni NIIX', () => {
@@ -54,4 +53,15 @@ test('año nuevo: el 31 de diciembre ya celebra el siguiente año', () => {
   assert.equal(seasonYear('anio-nuevo', new Date(Date.UTC(2026, 11, 31, 18))), 2027);
   assert.equal(seasonYear('anio-nuevo', new Date(Date.UTC(2027, 0, 1, 18))), 2027);
   assert.equal(seasonYear('navidad', new Date(Date.UTC(2026, 11, 24, 18))), 2026);
+});
+
+test('fin de año: resumen y deseo de galleta de la suerte', () => {
+  assert.equal(recapYearFor('navidad', 2026), 2026);
+  assert.equal(recapYearFor('anio-nuevo', 2027), 2026);
+  assert.equal(hasRecap(null), false);
+  assert.equal(hasRecap({ year: 2026, trips: 0, clients: 0, destinations: 0, topDestination: null }), false);
+  assert.equal(hasRecap({ year: 2026, trips: 3, clients: 2, destinations: 1, topDestination: 'Cancún' }), true);
+  const fortune = seasonFortune('agencia-1', 2027);
+  assert.ok(fortune.startsWith('Para 2027, '));
+  assert.equal(seasonFortune('agencia-1', 2027), fortune);
 });

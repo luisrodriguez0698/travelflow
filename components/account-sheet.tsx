@@ -34,6 +34,19 @@ import { APP_VERSION_LABEL } from "@/lib/app-version";
 // Panel de "Mi cuenta" en celular: sale por la derecha al tocar el avatar.
 // Pocas opciones, agrupadas y grandes para el dedo (no un menu apretado).
 
+// Logo de la agencia (se pide una vez por sesion de la pagina, al abrir el panel)
+let logoCache: Promise<string | null> | null = null;
+function loadAgencyLogo(): Promise<string | null> {
+  logoCache ??= fetch("/api/tenant/branding")
+    .then((r) => (r.ok ? (r.json() as Promise<{ logoUrl?: string | null }>) : null))
+    .then((d) => d?.logoUrl ?? null)
+    .catch(() => {
+      logoCache = null; // reintenta la proxima vez
+      return null;
+    });
+  return logoCache;
+}
+
 export function AccountSheet({
   open,
   onOpenChange,
@@ -56,7 +69,17 @@ export function AccountSheet({
   const { plan } = usePlan();
   const [sound, setSound] = useState(true);
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [logo, setLogo] = useState<string | null>(null);
+  const [logoShown, setLogoShown] = useState(false);
   useEffect(() => setSound(chatSoundEnabled()), [open]);
+  useEffect(() => {
+    if (!open || logo) return;
+    let alive = true;
+    void loadAgencyLogo().then((url) => alive && setLogo(url));
+    return () => {
+      alive = false;
+    };
+  }, [open, logo]);
 
   const close = () => onOpenChange(false);
   const name = user?.name || user?.email || "";
@@ -96,7 +119,22 @@ export function AccountSheet({
           <SheetTitle className="sr-only">Mi cuenta</SheetTitle>
 
           {/* Quien soy */}
-          <div className="relative border-b bg-gradient-to-br from-blue-500/10 via-transparent to-cyan-500/10 px-5 pb-5 pt-6">
+          <div className="relative isolate overflow-hidden border-b bg-gradient-to-br from-blue-500/10 via-transparent to-cyan-500/10 px-5 pb-5 pt-6">
+            {/* Logo de la agencia de fondo, suave (solo si tiene) */}
+            {logo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logo}
+                alt=""
+                aria-hidden
+                onLoad={() => setLogoShown(true)}
+                onError={() => setLogoShown(false)}
+                className={cn(
+                  "pointer-events-none absolute -right-6 top-1/2 -z-10 h-40 w-40 -translate-y-1/2 select-none object-contain transition-opacity duration-500",
+                  logoShown ? "opacity-[0.13] dark:opacity-20" : "opacity-0"
+                )}
+              />
+            )}
             <button
               type="button"
               onClick={close}

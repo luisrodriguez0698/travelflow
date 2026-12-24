@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { getFontEmbedCSS, toPng } from 'html-to-image';
-import { Copy, Download, Loader2, RefreshCw, Share2 } from 'lucide-react';
+import { Copy, Download, Loader2, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ResponsiveDialog as Dialog,
@@ -15,7 +15,7 @@ import { PlaneMascot } from '@/components/plane-mascot';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import type { SeasonId } from '@/lib/seasonal';
-import { seasonMessage, seasonTitle, type CardAudience } from '@/lib/seasonal-messages';
+import { RECAP_SEASONS, hasRecap, recapYearFor, seasonFortune, seasonMessage, seasonTitle, type CardAudience, type SeasonRecap } from '@/lib/seasonal-messages';
 
 // Postal de temporada: Pilo le manda un mensaje a la agencia (para el equipo)
 // y la agencia tiene una postal lista para sus clientes. Se exporta a PNG
@@ -125,6 +125,126 @@ const fileSlug = (s: string) =>
     .replace(/^_|_$/g, '')
     .toLowerCase();
 
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+interface PostcardProps {
+  season: SeasonId;
+  year: number;
+  audience: CardAudience;
+  agencyName: string;
+  logo: string | null;
+  message: string;
+  /** Solo en la postal del equipo de fin de año (con actividad). */
+  recap?: SeasonRecap | null;
+  fortune?: string;
+}
+
+/** La postal en si (es lo que se exporta a imagen). */
+export const SeasonPostcard = forwardRef<HTMLDivElement, PostcardProps>(function SeasonPostcard(
+  { season, year, audience, agencyName, logo, message, recap, fortune },
+  ref,
+) {
+  const theme = THEMES[season];
+  const team = audience === 'team';
+  const withRecap = team && hasRecap(recap);
+  const name = agencyName || 'tu agencia';
+
+  return (
+    <div
+      ref={ref}
+      className="relative shrink-0 overflow-hidden rounded-[28px] shadow-xl"
+      style={{ width: CARD_W, height: CARD_H, background: theme.bg, color: theme.ink, fontFamily: 'inherit' }}
+    >
+      {DECO_SPOTS.map((spot, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="absolute select-none leading-none"
+          style={{ top: `${spot.top}%`, left: `${spot.left}%`, fontSize: spot.size, opacity: spot.opacity, transform: `rotate(${spot.rotate}deg)` }}
+        >
+          {theme.deco[i % theme.deco.length]}
+        </span>
+      ))}
+
+      <div className={cn('relative flex h-full flex-col items-center px-6 text-center', withRecap ? 'pb-5 pt-5' : 'pb-6 pt-6')}>
+        <span className="rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wider" style={{ background: theme.pill }}>
+          {LABEL[season]} {year}
+        </span>
+
+        <div className={cn('flex items-center justify-center', withRecap ? 'mt-2 h-[72px]' : 'mt-3 h-[96px]')}>
+          {team ? (
+            <PlaneMascot size={withRecap ? 100 : 132} mood="happy" />
+          ) : logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo} alt="" className="max-h-[88px] max-w-[180px] rounded-2xl bg-white object-contain p-2 shadow-lg" />
+          ) : (
+            <span className="text-[64px] leading-none">{theme.deco[4]}</span>
+          )}
+        </div>
+
+        {team && (
+          <p className={cn('font-medium', withRecap ? 'mt-1 text-[11px]' : 'mt-2 text-[12px]')} style={{ color: theme.sub }}>
+            Para el equipo de {name}
+          </p>
+        )}
+        <h2 className={cn('mt-1 font-extrabold leading-[1.1] tracking-tight', withRecap ? 'text-[24px]' : 'text-[27px]')}>
+          {withRecap ? `Tu ${recap.year} en viajes` : seasonTitle(season, year)}
+        </h2>
+
+        {withRecap ? (
+          <>
+            <div className="mt-3 grid w-full grid-cols-3 gap-2">
+              {[
+                [recap.trips, plural(recap.trips, 'viaje', 'viajes')],
+                [recap.clients, plural(recap.clients, 'cliente', 'clientes')],
+                [recap.destinations, plural(recap.destinations, 'destino', 'destinos')],
+              ].map(([value, label]) => (
+                <div key={String(label)} className="rounded-2xl py-2" style={{ background: theme.pill }}>
+                  <p className="text-[22px] font-extrabold leading-none">{Number(value).toLocaleString('es-MX')}</p>
+                  <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: theme.sub }}>
+                    {label}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {recap.topDestination && (
+              <p className="mt-2.5 text-[12px]" style={{ color: theme.sub }}>
+                ⭐ Destino estrella:{' '}
+                <span className="font-bold" style={{ color: theme.ink }}>
+                  {recap.topDestination}
+                </span>
+              </p>
+            )}
+            {fortune && (
+              <div className="mt-2.5 w-full rounded-2xl px-3 py-2 text-[12px] leading-snug" style={{ background: theme.pill }}>
+                <span className="mr-1">🥠</span>
+                {fortune}
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="mt-3 text-[14px] leading-relaxed" style={{ color: theme.sub }}>
+            {message}
+          </p>
+        )}
+
+        <div className="mt-auto pt-3">
+          {team ? (
+            <>
+              <p className="text-[13px] font-semibold">Con cariño, Pilo ✈️</p>
+              <p className="text-[11px]" style={{ color: theme.sub }}>
+                y todo el equipo de NIIX · niix.mx
+              </p>
+            </>
+          ) : (
+            <p className="text-[15px] font-bold tracking-tight">{name}</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export function SeasonCardDialog({
   open,
   onOpenChange,
@@ -143,9 +263,11 @@ export function SeasonCardDialog({
   agencyLogo: string | null;
 }) {
   const [audience, setAudience] = useState<CardAudience>('team');
-  const [offset, setOffset] = useState(0);
   const [logo, setLogo] = useState<string | null>(null);
   const [busy, setBusy] = useState<'png' | 'share' | null>(null);
+  // Resumen del año (fin de año): undefined = cargando, null = no aplica o sin datos
+  const recapSeason = RECAP_SEASONS.includes(season);
+  const [recap, setRecap] = useState<SeasonRecap | null | undefined>(recapSeason ? undefined : null);
   const cardRef = useRef<HTMLDivElement>(null);
   const fontCss = useRef<Promise<string> | null>(null);
 
@@ -158,11 +280,25 @@ export function SeasonCardDialog({
     };
   }, [open, agencyLogo, logo]);
 
-  const theme = THEMES[season];
-  const title = seasonTitle(season, year);
-  const message = seasonMessage(season, audience, agencyId, agencyName, year, offset);
+  useEffect(() => {
+    if (!open || !recapSeason || recap !== undefined) return;
+    let alive = true;
+    fetch(`/api/season-recap?year=${recapYearFor(season, year)}`)
+      .then((r) => (r.ok ? (r.json() as Promise<SeasonRecap>) : null))
+      .catch(() => null)
+      .then((data) => alive && setRecap(data));
+    return () => {
+      alive = false;
+    };
+  }, [open, recapSeason, recap, season, year]);
+
   const team = audience === 'team';
   const name = agencyName || 'tu agencia';
+  const title = seasonTitle(season, year);
+  const message = seasonMessage(season, audience, agencyId, agencyName, year);
+  const withRecap = team && hasRecap(recap);
+  const fortune = withRecap ? seasonFortune(agencyId, recap.year + 1) : undefined;
+  const loading = team && recap === undefined;
 
   const render = async () => {
     const node = cardRef.current;
@@ -205,7 +341,11 @@ export function SeasonCardDialog({
         setBusy(null);
         return download();
       }
-      const text = team ? `¡Pilo de NIIX nos mandó esta postal! ✈️ ${title}` : message;
+      const text = !team
+        ? message
+        : withRecap
+          ? `¡Pilo de NIIX nos mandó nuestro ${recap.year} en viajes! ✈️`
+          : `¡Pilo de NIIX nos mandó esta postal! ✈️ ${title}`;
       await navigator.share({ files: [file], text });
     } catch (error) {
       if ((error as Error)?.name !== 'AbortError') toast.error('No se pudo compartir. Prueba con Descargar.');
@@ -255,91 +395,43 @@ export function SeasonCardDialog({
           ))}
         </div>
 
-        {/* La postal (esto es lo que se exporta) */}
         <div className="flex justify-center">
-          <div
-            ref={cardRef}
-            className="relative shrink-0 overflow-hidden rounded-[28px] shadow-xl"
-            style={{ width: CARD_W, height: CARD_H, background: theme.bg, color: theme.ink, fontFamily: 'inherit' }}
-          >
-            {DECO_SPOTS.map((spot, i) => (
-              <span
-                key={i}
-                aria-hidden
-                className="absolute select-none leading-none"
-                style={{
-                  top: `${spot.top}%`,
-                  left: `${spot.left}%`,
-                  fontSize: spot.size,
-                  opacity: spot.opacity,
-                  transform: `rotate(${spot.rotate}deg)`,
-                }}
-              >
-                {theme.deco[i % theme.deco.length]}
-              </span>
-            ))}
-
-            <div className="relative flex h-full flex-col items-center px-7 pb-6 pt-6 text-center">
-              <span className="rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wider" style={{ background: theme.pill }}>
-                {LABEL[season]} {year}
-              </span>
-
-              <div className="mt-3 flex h-[96px] items-center justify-center">
-                {team ? (
-                  <PlaneMascot size={132} mood="happy" />
-                ) : logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={logo} alt="" className="max-h-[88px] max-w-[180px] rounded-2xl bg-white object-contain p-2 shadow-lg" />
-                ) : (
-                  <span className="text-[64px] leading-none">{theme.deco[4]}</span>
-                )}
-              </div>
-
-              {team && (
-                <p className="mt-2 text-[12px] font-medium" style={{ color: theme.sub }}>
-                  Para el equipo de {name}
-                </p>
-              )}
-              <h2 className="mt-1 text-[27px] font-extrabold leading-[1.1] tracking-tight">{title}</h2>
-              <p className="mt-3 text-[14px] leading-relaxed" style={{ color: theme.sub }}>
-                {message}
-              </p>
-
-              <div className="mt-auto pt-3">
-                {team ? (
-                  <>
-                    <p className="text-[13px] font-semibold">Con cariño, Pilo ✈️</p>
-                    <p className="text-[11px]" style={{ color: theme.sub }}>
-                      y todo el equipo de NIIX · niix.mx
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-[15px] font-bold tracking-tight">{name}</p>
-                )}
-              </div>
+          {loading ? (
+            <div
+              className="flex shrink-0 items-center justify-center rounded-[28px]"
+              style={{ width: CARD_W, height: CARD_H, background: THEMES[season].bg }}
+              aria-label="Preparando tu postal"
+            >
+              <Loader2 className="h-8 w-8 animate-spin text-white/80" />
             </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="flex-1" onClick={() => setOffset((o) => o + 1)}>
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Otro mensaje
-          </Button>
-          {!team && (
-            <Button variant="outline" className="flex-1" onClick={() => void copyText()}>
-              <Copy className="mr-2 h-4 w-4" />
-              Copiar texto
-            </Button>
+          ) : (
+            <SeasonPostcard
+              ref={cardRef}
+              season={season}
+              year={year}
+              audience={audience}
+              agencyName={agencyName}
+              logo={logo}
+              message={message}
+              recap={recap}
+              fortune={fortune}
+            />
           )}
         </div>
+
+        {!team && (
+          <Button variant="outline" onClick={() => void copyText()}>
+            <Copy className="mr-2 h-4 w-4" />
+            Copiar texto
+          </Button>
+        )}
         <div className="flex gap-2">
-          <Button className="flex-1" variant={isTouch() ? 'outline' : 'default'} disabled={!!busy} onClick={() => void download()}>
+          <Button className="flex-1" variant={isTouch() ? 'outline' : 'default'} disabled={!!busy || loading} onClick={() => void download()}>
             {busy === 'png' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
             Descargar
           </Button>
           {isTouch() && (
-            <Button className="flex-1" disabled={!!busy} onClick={() => void share()}>
+            <Button className="flex-1" disabled={!!busy || loading} onClick={() => void share()}>
               {busy === 'share' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}
               Compartir
             </Button>

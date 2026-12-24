@@ -106,83 +106,96 @@ export function DashboardGreeting({
     },
   ].filter(Boolean) as { href: string; icon: typeof CalendarClock; label: string; className: string }[];
 
+  // Pilo: mas chico en celular (el saludo no se amontona)
+  const mascotClass = 'h-[38px] w-[52px] sm:h-[55px] sm:w-[76px]';
+
   return (
-    <div className="flex items-center gap-3 sm:gap-4">
-      <motion.div
-        initial={{ x: -40, opacity: 0, rotate: -10 }}
-        animate={{ x: 0, opacity: 1, rotate: 0 }}
-        transition={{ type: 'spring', stiffness: 160, damping: 14 }}
-        className="shrink-0"
-      >
-        {season ? (
-          <button type="button" onClick={openCard} className="relative block rounded-2xl transition-transform hover:scale-105 active:scale-95" aria-label="Ver el mensaje de Pilo">
-            <PlaneMascot size={64} mood={cardSeen ? mood : 'wave'} className="sm:w-[76px] sm:h-[55px]" />
-            {!cardSeen && (
-              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[11px] shadow-md ring-2 ring-background animate-bounce">💌</span>
-            )}
-          </button>
-        ) : (
-          <PlaneMascot size={64} mood={mood} className="sm:w-[76px] sm:h-[55px]" />
-        )}
-      </motion.div>
-
-      <div className="min-w-0">
-        <motion.h1
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="text-2xl sm:text-3xl font-bold text-foreground leading-tight"
-        >
-          {greet ? (
-            <>
-              {greet.text}
-              {firstName ? `, ${firstName}` : ''} <span aria-hidden>{greet.emoji}</span>
-            </>
-          ) : (
-            <>¡Hola{firstName ? `, ${firstName}` : ''}!</>
-          )}
-        </motion.h1>
-        <motion.p
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="text-muted-foreground mt-0.5"
-        >
-          {phrase}
-        </motion.p>
-
+    <div>
+      <div className="flex items-center gap-3 sm:gap-4">
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="flex flex-wrap gap-2 mt-2.5"
+          initial={{ x: -40, opacity: 0, rotate: -10 }}
+          animate={{ x: 0, opacity: 1, rotate: 0 }}
+          transition={{ type: 'spring', stiffness: 160, damping: 14 }}
+          className="shrink-0"
         >
-          {season && (
+          {season ? (
             <button
               type="button"
               onClick={openCard}
-              className={`inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 via-fuchsia-500 to-indigo-500 px-3 py-1 text-xs font-semibold text-white shadow-sm shadow-fuchsia-500/30 transition-transform hover:scale-[1.03] active:scale-95 ${cardSeen ? '' : 'animate-pulse'}`}
+              className="relative block rounded-2xl transition-transform hover:scale-105 active:scale-95"
+              aria-label="Ver el mensaje de Pilo"
             >
-              💌 {cardSeen ? 'Ver tu postal de temporada' : 'Pilo tiene un mensaje para ti'}
+              <PlaneMascot size={64} mood={cardSeen ? mood : 'wave'} className={mascotClass} />
+              {!cardSeen && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[11px] shadow-md ring-2 ring-background animate-bounce">
+                  💌
+                </span>
+              )}
             </button>
-          )}
-          {allClear ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 px-3 py-1 text-xs font-medium">
-              <Sparkles className="w-3.5 h-3.5" /> Todo al día por hoy
-            </span>
           ) : (
-            chips.map((c) => (
-              <Link
-                key={c.label}
-                href={c.href}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-transform hover:scale-[1.03] active:scale-95 ${c.className}`}
-              >
-                <c.icon className="w-3.5 h-3.5" /> {c.label}
-              </Link>
-            ))
+            <PlaneMascot size={64} mood={mood} className={mascotClass} />
           )}
         </motion.div>
+
+        <div className="min-w-0">
+          <motion.h1
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="text-xl sm:text-3xl font-bold text-foreground leading-tight"
+          >
+            {greet ? (
+              <>
+                {greet.text}
+                {firstName ? `, ${firstName}` : ''} <span aria-hidden>{greet.emoji}</span>
+              </>
+            ) : (
+              <>¡Hola{firstName ? `, ${firstName}` : ''}!</>
+            )}
+          </motion.h1>
+          <motion.p
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="text-sm sm:text-base leading-snug text-muted-foreground mt-0.5"
+          >
+            {phrase}
+          </motion.p>
+        </div>
       </div>
+
+      {/* Avisos: en celular una fila deslizable a lo ancho; en computadora alineados con el texto */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.3 }}
+        className="-mx-3 mt-2.5 flex gap-2 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pl-[92px] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap"
+      >
+        {season && (
+          <button
+            type="button"
+            onClick={openCard}
+            className={`inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 via-fuchsia-500 to-indigo-500 px-3 py-1 text-xs font-semibold text-white shadow-sm shadow-fuchsia-500/30 transition-transform hover:scale-[1.03] active:scale-95 ${cardSeen ? '' : 'animate-pulse'}`}
+          >
+            💌 {cardSeen ? 'Ver tu postal de temporada' : 'Pilo tiene un mensaje para ti'}
+          </button>
+        )}
+        {allClear ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 px-3 py-1 text-xs font-medium">
+            <Sparkles className="w-3.5 h-3.5" /> Todo al día por hoy
+          </span>
+        ) : (
+          chips.map((c) => (
+            <Link
+              key={c.label}
+              href={c.href}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-transform hover:scale-[1.03] active:scale-95 ${c.className}`}
+            >
+              <c.icon className="w-3.5 h-3.5" /> {c.label}
+            </Link>
+          ))
+        )}
+      </motion.div>
 
       {season && cardOpen && (
         <SeasonCardDialog
