@@ -52,6 +52,9 @@ const PUBLIC_PATHS = [
   '/demo', // entra a la agencia de demostracion (solo lectura)
 ];
 
+/** APIs que siguen respondiendo en el dominio viejo de Railway (el resto da 403). */
+const RAILWAY_DOMAIN_API_ALLOWED = ['/api/billing/webhook', '/api/meta/webhook', '/api/health'];
+
 /** Lo unico que se puede abrir con la cuenta de la agencia bloqueada (pausada, sin pago). */
 const BLOCKED_ALLOWED = ['/cuenta', '/api/billing/', '/admin', '/api/admin/', '/session-refresh', '/api/version', '/profile', '/api/profile', '/api/account/export'];
 
@@ -80,20 +83,28 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
   const hostname = (req.headers.get('host') ?? '').split(':')[0]; // strip port
   const { pathname } = req.nextUrl;
 
-  // ── Dominio viejo de Railway → dominio propio (niix.mx). Solo paginas: las APIs
-  // siguen respondiendo ahi (webhooks de Stripe/Meta y pestañas ya abiertas)
-  // hasta que se actualicen. Los links ya enviados (/v/, /c/, /evento/) llegan al nuevo.
+  // ── Dominio viejo de Railway (*.up.railway.app): no pasa por Cloudflare, asi que
+  // no debe servir la app. Las paginas redirigen a niix.mx (los links ya enviados
+  // llegan al nuevo) y las APIs se rechazan, para que nadie se salte la proteccion
+  // de Cloudflare entrando directo. Solo quedan los webhooks (los protege su firma,
+  // por si alguno sigue apuntando aqui) y el indicador de salud.
   if (
     hostname.endsWith('.up.railway.app') &&
     hostname !== APP_HOSTNAME &&
     APP_HOSTNAME !== 'localhost' &&
-    !APP_HOSTNAME.endsWith('.up.railway.app') &&
-    !pathname.startsWith('/api/') &&
-    !pathname.startsWith('/_next/') &&
-    (req.method === 'GET' || req.method === 'HEAD')
+    !APP_HOSTNAME.endsWith('.up.railway.app')
   ) {
-    const url = new URL(`${pathname}${req.nextUrl.search}`, `https://${APP_HOSTNAME}`);
-    return NextResponse.redirect(url, 308);
+    if (pathname.startsWith('/_next/')) return NextResponse.next();
+    if (pathname.startsWith('/api/')) {
+      const allowed = RAILWAY_DOMAIN_API_ALLOWED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+      if (allowed) return NextResponse.next();
+      return NextResponse.json({ error: `Usa https://${APP_HOSTNAME}` }, { status: 403 });
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const url = new URL(`${pathname}${req.nextUrl.search}`, `https://${APP_HOSTNAME}`);
+      return NextResponse.redirect(url, 308);
+    }
+    return new NextResponse(null, { status: 403 });
   }
 
   // ── 0. Portal del cliente: funciona en el dominio del SaaS y en el de la agencia
