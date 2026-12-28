@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ClipboardPaste, Copy, Download, Loader2, MapPinned, Pencil, Plus } from 'lucide-react';
+import { ClipboardPaste, Copy, Download, LayoutTemplate, Loader2, MapPinned, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ResponsiveDialog as Dialog,
@@ -14,6 +14,7 @@ import { toast } from '@/lib/toast';
 import { emptyItinerary, isItineraryEmpty, itineraryToText, sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
 import { ItineraryView } from './itinerary-view';
 import { ItineraryEditor, PasteItineraryDialog } from './itinerary-editor';
+import { UseItineraryTemplateDialog } from './itinerary-templates';
 
 // Pestaña "Itinerario" del detalle de la venta: se ve como lo vera el cliente,
 // se edita en un dialogo y se descarga en PDF (aparte del estado de cuenta).
@@ -33,6 +34,7 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
   const itinerary = sanitizeItinerary(sale.itinerary);
   const [editing, setEditing] = useState(false);
   const [pasting, setPasting] = useState(false);
+  const [pickingTpl, setPickingTpl] = useState(false);
   const [draft, setDraft] = useState<Itinerary | null>(itinerary);
   const [saving, setSaving] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -114,6 +116,10 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
                 <ClipboardPaste className="mr-2 h-4 w-4" />
                 Pegar itinerario
               </Button>
+              <Button variant="outline" onClick={() => setPickingTpl(true)}>
+                <LayoutTemplate className="mr-2 h-4 w-4" />
+                Usar plantilla
+              </Button>
               <Button variant="outline" onClick={openEditor}>
                 <Plus className="mr-2 h-4 w-4" />
                 Escribirlo día por día
@@ -179,6 +185,15 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
       <PasteItineraryDialog
         open={pasting}
         onOpenChange={setPasting}
+        hasCurrent={false}
+        onApply={(next) => {
+          setDraft(next);
+          setEditing(true);
+        }}
+      />
+      <UseItineraryTemplateDialog
+        open={pickingTpl}
+        onOpenChange={setPickingTpl}
         hasCurrent={false}
         onApply={(next) => {
           setDraft(next);

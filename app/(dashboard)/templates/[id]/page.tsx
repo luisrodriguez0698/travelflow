@@ -188,7 +188,7 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
               </p>
               <p className="mt-1 text-xs text-muted-foreground">Se copia a la venta al usar la plantilla; ahí puedes ajustarlo solo para ese viaje.</p>
             </div>
-            <ItineraryEditor value={itinerary} onChange={setItinerary} />
+            <ItineraryEditor value={itinerary} onChange={setItinerary} canSaveTemplate={false} />
           </Card>
         </div>
 

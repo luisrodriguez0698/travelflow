@@ -3,7 +3,26 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { AlertTriangle, ArrowDown, ArrowUp, Check, ClipboardPaste, Copy, ListChecks, MapPinned, Plus, ScrollText, Sparkles, Trash2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ClipboardPaste,
+  Copy,
+  LayoutTemplate,
+  ListChecks,
+  MapPinned,
+  Plus,
+  Save,
+  ScrollText,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { SaveItineraryTemplateDialog, UseItineraryTemplateDialog } from './itinerary-templates';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -79,6 +98,7 @@ export function ItineraryEditor({
   departureDate,
   hasAgencyPolicies,
   compact = false,
+  canSaveTemplate = true,
 }: {
   value: Itinerary | null;
   onChange: (next: Itinerary | null) => void;
@@ -87,11 +107,15 @@ export function ItineraryEditor({
   hasAgencyPolicies?: boolean;
   /** Sin la tarjeta de estado vacio grande (p. ej. dentro de un dialogo). */
   compact?: boolean;
+  /** "Guardar como plantilla" (no aplica dentro de la propia pagina de la plantilla). */
+  canSaveTemplate?: boolean;
 }) {
   const it = value ?? emptyItinerary();
   const ranges = dayRanges(it.days);
   const [section, setSection] = useState<Section>('days');
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [useTplOpen, setUseTplOpen] = useState(false);
+  const [saveTplOpen, setSaveTplOpen] = useState(false);
   const [focusDay, setFocusDay] = useState<number | null>(null);
 
   const set = (patch: Partial<Itinerary>) => onChange({ ...it, ...patch });
@@ -139,6 +163,10 @@ export function ItineraryEditor({
               <ClipboardPaste className="mr-2 h-4 w-4" />
               Pegar itinerario
             </Button>
+            <Button type="button" variant="outline" onClick={() => setUseTplOpen(true)}>
+              <LayoutTemplate className="mr-2 h-4 w-4" />
+              Usar plantilla
+            </Button>
             <Button type="button" variant="outline" onClick={addDay}>
               <Plus className="mr-2 h-4 w-4" />
               Escribirlo día por día
@@ -147,6 +175,7 @@ export function ItineraryEditor({
           <p className="mt-3 text-xs text-muted-foreground">¿Ya lo tienes en un PDF o Word? Cópialo y pégalo: lo acomodamos por días.</p>
         </div>
         <PasteItineraryDialog open={pasteOpen} onOpenChange={setPasteOpen} hasCurrent={false} onApply={(next) => onChange(next)} />
+        <UseItineraryTemplateDialog open={useTplOpen} onOpenChange={setUseTplOpen} hasCurrent={false} onApply={(next) => onChange(next)} />
       </>
     );
   }
@@ -173,6 +202,28 @@ export function ItineraryEditor({
             <ClipboardPaste className="mr-2 h-4 w-4" />
             Pegar itinerario
           </Button>
+          {/* Itinerarios guardados (viven en Plantillas) */}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" className="h-11 flex-1 rounded-xl sm:flex-none">
+                <LayoutTemplate className="mr-2 h-4 w-4" />
+                Plantillas
+                <ChevronDown className="ml-1.5 h-3.5 w-3.5 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem className="cursor-pointer" onSelect={() => setUseTplOpen(true)}>
+                <LayoutTemplate className="mr-2 h-4 w-4" />
+                Usar una plantilla
+              </DropdownMenuItem>
+              {canSaveTemplate && (
+                <DropdownMenuItem className="cursor-pointer" disabled={empty} onSelect={() => setSaveTplOpen(true)}>
+                  <Save className="mr-2 h-4 w-4" />
+                  Guardar como plantilla
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             type="button"
             variant="ghost"
@@ -283,6 +334,8 @@ export function ItineraryEditor({
       )}
 
       <PasteItineraryDialog open={pasteOpen} onOpenChange={setPasteOpen} hasCurrent={!empty} onApply={(next) => onChange(next)} />
+      <UseItineraryTemplateDialog open={useTplOpen} onOpenChange={setUseTplOpen} hasCurrent={!empty} onApply={(next) => onChange(next)} />
+      {canSaveTemplate && <SaveItineraryTemplateDialog open={saveTplOpen} onOpenChange={setSaveTplOpen} itinerary={value} />}
     </div>
   );
 }

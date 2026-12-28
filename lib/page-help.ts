@@ -36,7 +36,8 @@ const HELP: Record<string, PageHelp> = {
     title: 'Cotizaciones',
     intro: 'Las propuestas que le mandas a tus clientes, antes de que paguen.',
     points: [
-      'Dentro de una cotización, <b>Link para el cliente</b> le manda una página bonita con «Quiero apartar».',
+      '<b>Presentar</b> la muestra a pantalla completa frente a tu cliente: destino, hotel con fotos, itinerario y al final el precio.',
+      '<b>Link para el cliente</b> le manda una página bonita con «Quiero apartar» (también como presentación). Ambos están en el menú ⋯ de cada cotización.',
       'Cuando acepte, <b>conviértela en venta</b> sin volver a capturar.',
       'Pasa el mouse por el folio para ver si ya la abrió.',
     ],
@@ -45,7 +46,11 @@ const HELP: Record<string, PageHelp> = {
   '/templates': {
     title: 'Plantillas',
     intro: 'Paquetes armados que vendes seguido, para cotizar o vender en segundos.',
-    points: ['Con <b>Crear venta</b> o <b>Crear cotización</b> se abre el formulario ya lleno.', 'También puedes guardar una plantilla desde una venta o cotización.'],
+    points: [
+      'Con <b>Crear venta</b> o <b>Crear cotización</b> se abre el formulario ya lleno.',
+      'También guardas itinerarios: en el itinerario de una venta o cotización usa <b>Plantillas → Guardar como plantilla</b>. Aquí aparecen como «Solo itinerario».',
+      'Para reutilizarlo, en cualquier itinerario toca <b>Usar plantilla</b>. Busca por nombre y filtra por destino o por contenido.',
+    ],
     tour: 'templates',
   },
   '/sales': {

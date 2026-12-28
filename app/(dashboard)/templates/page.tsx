@@ -28,16 +28,19 @@ import { CreatorHistoryButton } from '@/components/record-history';
 import { RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 
-type Content = 'all' | 'itinerary' | 'flight' | 'tour';
+type Content = 'all' | 'itinerary' | 'itinerary-only' | 'flight' | 'tour';
 type Sort = 'recent' | 'name' | 'price-asc' | 'price-desc';
 const CONTENT: { value: Content; label: string }[] = [
   { value: 'all', label: 'Todas' },
   { value: 'itinerary', label: 'Con itinerario' },
+  { value: 'itinerary-only', label: 'Solo itinerario' },
   { value: 'flight', label: 'Con vuelo' },
   { value: 'tour', label: 'Con tours' },
 ];
 
 const itineraryDays = (t: PackageTemplateSummary) => totalDays(sanitizeItinerary(t.itinerary));
+/** Guardada desde un editor de itinerario: sin servicios ni precio. */
+const isItineraryOnly = (t: PackageTemplateSummary) => t.items.length === 0 && itineraryDays(t) > 0;
 const hasType = (t: PackageTemplateSummary, type: string) => t.items.some((i) => i.type === type);
 
 const formatCurrency = (n: number) =>
@@ -69,6 +72,7 @@ export default function TemplatesPage() {
     const list = templates.filter((t) => {
       if (destFilter.length && !(t.destinations ?? []).some((d) => destFilter.includes(d.id))) return false;
       if (content === 'itinerary') return itineraryDays(t) > 0;
+      if (content === 'itinerary-only') return isItineraryOnly(t);
       if (content === 'flight') return hasType(t, 'FLIGHT');
       if (content === 'tour') return hasType(t, 'TOUR');
       return true;
@@ -254,6 +258,12 @@ export default function TemplatesPage() {
                   </div>
                 )}
 
+                {isItineraryOnly(t) ? (
+                  <p className="rounded-lg bg-violet-50/70 p-2.5 text-xs text-violet-800 dark:bg-violet-950/30 dark:text-violet-200">
+                    <b>Solo itinerario</b>: sin servicios ni precio. Úsalo desde cualquier itinerario con «Usar plantilla», o crea una venta y agrega los servicios.
+                  </p>
+                ) : (
+                <>
                 <TemplateItemsSummary items={t.items} />
 
                 <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/50 p-2.5 text-center">
@@ -272,6 +282,8 @@ export default function TemplatesPage() {
                     </p>
                   </div>
                 </div>
+                </>
+                )}
 
                 <div className="flex flex-wrap gap-2 mt-auto">
                   <PermissionGate module="ventas">
