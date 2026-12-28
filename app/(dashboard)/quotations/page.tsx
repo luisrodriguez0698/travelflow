@@ -27,7 +27,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Plus, Search, Pencil, Trash2, FileText, Loader2, Eye, Check, ChevronsUpDown, ShoppingCart, ChevronDown, DollarSign, X, Filter, Hotel, UserPlus, Plane, MapPin } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, FileText, Loader2, Eye, Check, ChevronsUpDown, ShoppingCart, ChevronDown, DollarSign, X, Filter, Hotel, UserPlus, Plane, MapPin, Presentation, Link2 } from 'lucide-react';
+import { RowActions, type RowAction } from '@/components/row-actions';
+import { QuoteLinkDialog } from '@/components/quote-link-dialog';
+import { QuotePresentationOverlay } from '@/components/presentation/present-quote';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { PeriodSelect, SortableHead, SortSelect, useListSort } from '@/components/list-controls';
 import { DateRange } from 'react-day-picker';
@@ -176,6 +179,35 @@ export default function QuotationsPage() {
   const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
   const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null);
   const [deletingQuotation, setDeletingQuotation] = useState<Quotation | null>(null);
+  // Presentacion (pantalla completa encima de la lista) y link del cliente desde el menu de cada fila
+  const [presentingId, setPresentingId] = useState<string | null>(null);
+  const [linkQuoteId, setLinkQuoteId] = useState<string | null>(null);
+  const rowActions = (q: Quotation, withView: boolean): RowAction[] => [
+    { label: 'Ver detalle', icon: Eye, href: `/quotations/${q.id}`, hidden: !withView },
+    { label: 'Presentar', icon: Presentation, onSelect: () => setPresentingId(q.id) },
+    { label: 'Link para el cliente', icon: Link2, onSelect: () => setLinkQuoteId(q.id) },
+    { label: 'Editar', icon: Pencil, href: `/quotations/${q.id}/edit`, hidden: !can('cotizaciones', 'edit'), separator: true },
+    {
+      label: 'Convertir a venta',
+      icon: ShoppingCart,
+      hidden: !(can('cotizaciones', 'edit') && can('ventas', 'create')),
+      onSelect: () => {
+        setConvertingQuotation(q);
+        setIsConvertModalOpen(true);
+      },
+    },
+    {
+      label: 'Eliminar',
+      icon: Trash2,
+      destructive: true,
+      separator: true,
+      hidden: !can('cotizaciones', 'delete'),
+      onSelect: () => {
+        setDeletingQuotation(q);
+        setIsDeleteModalOpen(true);
+      },
+    },
+  ];
   const [convertingQuotation, setConvertingQuotation] = useState<Quotation | null>(null);
   const [convertBankAccountId, setConvertBankAccountId] = useState('');
   const [convertNote, setConvertNote] = useState('');
@@ -845,18 +877,13 @@ export default function QuotationsPage() {
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-1">
+                  <Button size="sm" variant="outline" className="gap-1.5 text-indigo-600 dark:text-indigo-300" onClick={() => setPresentingId(q.id)}>
+                    <Presentation className="w-4 h-4" />Presentar
+                  </Button>
                   <Link href={`/quotations/${q.id}`}>
                     <Button size="sm" variant="outline"><Eye className="w-4 h-4 mr-1" />Ver</Button>
                   </Link>
-                  {can('cotizaciones', 'edit') && (<Link href={`/quotations/${q.id}/edit`}>
-                    <Button size="sm" variant="outline"><Pencil className="w-4 h-4" /></Button>
-                  </Link>)}
-                  {can('cotizaciones', 'edit') && can('ventas', 'create') && (<Button size="sm" variant="outline" className="text-green-600 hover:text-green-700" onClick={() => { setConvertingQuotation(q); setIsConvertModalOpen(true); }}>
-                    <ShoppingCart className="w-4 h-4" />
-                  </Button>)}
-                  {can('cotizaciones', 'delete') && (<Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={() => { setDeletingQuotation(q); setIsDeleteModalOpen(true); }}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>)}
+                  <RowActions actions={rowActions(q, false)} />
                 </div>
               </div>
             ))}
@@ -915,19 +942,11 @@ export default function QuotationsPage() {
                     <CreatorHistoryButton entity="quotations" entityId={q.id} creatorName={q.creatorName} />
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Link href={`/quotations/${q.id}`}>
-                        <Button size="sm" variant="outline" title="Ver detalle"><Eye className="w-4 h-4" /></Button>
-                      </Link>
-                      {can('cotizaciones', 'edit') && (<Link href={`/quotations/${q.id}/edit`}>
-                        <Button size="sm" variant="outline" title="Editar"><Pencil className="w-4 h-4" /></Button>
-                      </Link>)}
-                      {can('cotizaciones', 'edit') && can('ventas', 'create') && (<Button size="sm" variant="outline" className="text-green-600 hover:text-green-700" onClick={() => { setConvertingQuotation(q); setIsConvertModalOpen(true); }} title="Convertir a venta">
-                        <ShoppingCart className="w-4 h-4" />
-                      </Button>)}
-                      {can('cotizaciones', 'delete') && (<Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={() => { setDeletingQuotation(q); setIsDeleteModalOpen(true); }} title="Eliminar">
-                        <Trash2 className="w-4 h-4" />
-                      </Button>)}
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button size="sm" variant="outline" title="Presentar al cliente" className="text-indigo-600 dark:text-indigo-300" onClick={() => setPresentingId(q.id)}>
+                        <Presentation className="w-4 h-4" />
+                      </Button>
+                      <RowActions actions={rowActions(q, true)} />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -1589,6 +1608,9 @@ export default function QuotationsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {presentingId && <QuotePresentationOverlay quoteId={presentingId} onClose={() => setPresentingId(null)} />}
+      {linkQuoteId && <QuoteLinkDialog quoteId={linkQuoteId} open onOpenChange={(open) => !open && setLinkQuoteId(null)} />}
     </div>
   );
 }

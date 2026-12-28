@@ -7,6 +7,7 @@ import confetti from 'canvas-confetti';
 import { CalendarDays, Check, ChevronDown, Clock, Eye, FileText, Loader2, MessageCircle, PenLine, Phone, Play, Sparkles, Users, Wallet, X } from 'lucide-react';
 import { ItineraryView } from '@/components/itinerary/itinerary-view';
 import { isItineraryEmpty } from '@/lib/itinerary';
+import { useBackToClose } from '@/hooks/use-back-to-close';
 import { daysUntil } from '@/lib/fixed-expense-rules';
 import type { QuoteData } from '@/lib/client-portal';
 import { cn } from '@/lib/utils';
@@ -44,6 +45,8 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
   const [hasSignature, setHasSignature] = useState(false);
   const pad = useRef<SignaturePadHandle>(null);
   const [presenting, setPresenting] = useState(false);
+  // "Atras" en el celular cierra la presentacion (no sale de la cotizacion)
+  const closePresentation = useBackToClose(presenting, () => setPresenting(false));
   // ?ver=presentacion: el link abre directo en modo presentacion
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('ver') === 'presentacion') setPresenting(true);
@@ -141,9 +144,9 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
           mode="client"
           accepted={accepted}
           contactHref={doubtsLink}
-          onClose={() => setPresenting(false)}
+          onClose={closePresentation}
           onAccept={() => {
-            setPresenting(false);
+            closePresentation();
             setSignOpen(true);
           }}
         />

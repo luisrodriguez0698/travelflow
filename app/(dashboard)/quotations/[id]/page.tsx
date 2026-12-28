@@ -40,7 +40,6 @@ import {
   Plane,
   MapPinned,
   Package,
-  Presentation,
   Pencil,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -61,6 +60,7 @@ import { BackButton, useCrumbLabel } from '@/components/nav-trail';
 import { EntityIcon } from '@/components/entity-link';
 import { QuoteAcceptanceCard, type QuoteAcceptanceInfo } from '@/components/quote-acceptance-card';
 import { ItineraryView } from '@/components/itinerary/itinerary-view';
+import { PresentQuoteButton } from '@/components/presentation/present-quote';
 import { isItineraryEmpty, sanitizeItinerary } from '@/lib/itinerary';
 
 interface PaymentPlan {
@@ -354,13 +354,8 @@ export default function QuotationDetailPage() {
             autoOpen={sendIntent.open}
             conversationId={sendIntent.conversation}
           />
-          {/* Presentacion a pantalla completa para mostrarla frente al cliente */}
-          <Link href={`/presentar/${quotation.id}`}>
-            <Button variant="outline" className="w-full gap-2 border-indigo-300 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-700 dark:text-indigo-300 dark:hover:bg-indigo-950/30">
-              <Presentation className="h-4 w-4" />
-              Presentar
-            </Button>
-          </Link>
+          {/* Presentacion a pantalla completa (encima de la pagina) para mostrarla frente al cliente */}
+          <PresentQuoteButton quoteId={quotation.id} />
           <QuoteLinkButton quoteId={quotation.id} />
           {can('cotizaciones', 'edit') && can('ventas', 'create') && (<Button
             onClick={() => setShowConvertDialog(true)}

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Sparkles } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import { SnowDrift } from '@/components/snow-drift';
 import {
   SEASONAL_CHANGE_EVENT,
   SEASONS,
@@ -326,36 +327,13 @@ export function SeasonalBackdropToggle({ className }: { className?: string }) {
 }
 
 /**
- * Nieve acumulada sobre el borde de una tarjeta (solo en temporada de nieve y con el fondo encendido).
- * Se pone dentro de un contenedor con position: relative. Mas montoncito en las esquinas, delgada al centro.
+ * Nieve acumulada encima de una tarjeta (solo en temporada de nieve y con el fondo
+ * activo). Crece poco a poco, se limpia al pasar el mouse y se pueden lanzar bolitas.
+ * El contenedor debe ser relative (la tarjeta recorta lo que sale de su borde).
  */
-export function SnowCap({ className }: { className?: string }) {
+export function SnowCap({ className, max, radius }: { className?: string; max?: number; radius?: number }) {
   const season = useSeason();
   const on = useSeasonalBackdrop();
-  const id = useId().replace(/:/g, '');
   if (!season || season.particle !== 'snow' || !on) return null;
-  const top =
-    'M0 15 C3 7 13 3.5 24 4.5 C34 1.5 47 3 53 8.5 C63 6.5 75 8 86 10.5 C122 10 160 11.5 200 11 C240 10.5 280 11.5 312 10 C322 7.5 333 5.5 343 7 C353 2.5 367 2 377 5.5 C389 4.5 398 9 400 15';
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 400 20"
-      preserveAspectRatio="none"
-      className={cn('pointer-events-none absolute -top-[10px] left-3 z-10 h-5 w-[calc(100%-1.5rem)] drop-shadow-[0_2px_2px_rgba(15,23,42,0.16)]', className)}
-    >
-      <defs>
-        <linearGradient id={`${id}-snow`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="70%" stopColor="#f4f7fb" />
-          <stop offset="100%" stopColor="#dfe7f0" />
-        </linearGradient>
-      </defs>
-      {/* Montoncito: mas alto en las esquinas, delgado al centro */}
-      <path d={`${top} L400 20 L0 20 Z`} fill={`url(#${id}-snow)`} />
-      {/* Orilla con sombra azulada: se ve tambien sobre tarjetas blancas */}
-      <path d={top} fill="none" stroke="#b9c7d6" strokeWidth="1" vectorEffect="non-scaling-stroke" strokeLinecap="round" />
-      {/* Brillos */}
-      <path d="M20 7.5 C29 5.6 39 5.8 46 8.5 M348 6 C357 4.4 367 4.6 372 7" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-    </svg>
-  );
+  return <SnowDrift className={className} max={max} radius={radius} />;
 }

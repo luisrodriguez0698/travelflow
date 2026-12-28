@@ -120,10 +120,7 @@ export function DashboardGreeting({
       setCardSeen(false);
     }
   }, [cardKey]);
-  // La primera vez el sobre espera a que lo abran; despues se abre solito
-  const [firstOpen, setFirstOpen] = useState(false);
   const openCard = () => {
-    setFirstOpen(!cardSeen);
     setCardOpen(true);
     setCardSeen(true);
     try {
@@ -277,7 +274,6 @@ export function DashboardGreeting({
           agencyId={agencyId}
           agencyName={agencyName}
           agencyLogo={agencyLogo}
-          waitForTap={firstOpen}
         />
       )}
     </div>

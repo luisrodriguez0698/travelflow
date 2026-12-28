@@ -112,10 +112,11 @@ const ENVELOPES: Record<SeasonId, { back: string; front: string; side: string; f
 };
 
 /**
- * Sobre que se abre: la solapa gira, sale la carta y vuelan adornos. onOpened
- * avisa cuando termina para mostrar la postal. Con "reducir movimiento" se abre directo.
+ * Sobre que se abre cuando lo tocan: se rompe el sello, la solapa gira despacio, sale
+ * la carta y vuelan adornos. onOpened avisa al terminar para mostrar la postal.
+ * Con "reducir movimiento" se abre directo.
  */
-function Envelope({ season, to, waitForTap, onOpened }: { season: SeasonId; to: string; waitForTap: boolean; onOpened: () => void }) {
+function Envelope({ season, to, onOpened }: { season: SeasonId; to: string; onOpened: () => void }) {
   const env = ENVELOPES[season];
   const deco = THEMES[season].deco;
   const reduce = useReducedMotion();
@@ -126,24 +127,17 @@ function Envelope({ season, to, waitForTap, onOpened }: { season: SeasonId; to: 
   const open = () => {
     if (opening) return;
     setOpening(true);
-    setTimeout(() => setFlapBehind(true), 260); // a media vuelta la solapa pasa detras de la carta
+    setTimeout(() => setFlapBehind(true), 800); // a media vuelta la solapa pasa detras de la carta
     setTimeout(() => {
       if (!done.current) {
         done.current = true;
         onOpened();
       }
-    }, 1500);
+    }, 3000);
   };
 
   useEffect(() => {
-    if (reduce) {
-      onOpened();
-      return;
-    }
-    if (!waitForTap) {
-      const t = setTimeout(open, 450);
-      return () => clearTimeout(t);
-    }
+    if (reduce) onOpened();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -169,7 +163,7 @@ function Envelope({ season, to, waitForTap, onOpened }: { season: SeasonId; to: 
           style={{ zIndex: 2 }}
           initial={false}
           animate={opening ? { y: '-58%' } : { y: '0%' }}
-          transition={{ delay: 0.45, duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ delay: 1.15, duration: 1.3, ease: [0.22, 1, 0.36, 1] }}
         >
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Para</span>
           <span className="line-clamp-1 text-sm font-bold text-slate-800">{to}</span>
@@ -187,14 +181,14 @@ function Envelope({ season, to, waitForTap, onOpened }: { season: SeasonId; to: 
           style={{ zIndex: flapBehind ? 1 : 5, background: env.flap, clipPath: 'polygon(0 0, 100% 0, 50% 100%)' }}
           initial={false}
           animate={opening ? { rotateX: 180 } : { rotateX: 0 }}
-          transition={{ duration: 0.55, ease: [0.4, 0, 0.2, 1] }}
+          transition={{ delay: 0.35, duration: 0.9, ease: [0.4, 0, 0.2, 1] }}
         />
         {/* Sello */}
         <motion.span
           className="absolute left-1/2 top-[58%] flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-lg shadow-lg ring-4 ring-white/25"
           style={{ zIndex: 6, background: env.seal }}
-          animate={opening ? { scale: 0, opacity: 0 } : { scale: [1, 1.08, 1] }}
-          transition={opening ? { duration: 0.2 } : { duration: 1.6, repeat: Infinity }}
+          animate={opening ? { scale: [1, 1.25, 0], opacity: [1, 1, 0] } : { scale: [1, 1.08, 1] }}
+          transition={opening ? { duration: 0.4, times: [0, 0.4, 1] } : { duration: 1.6, repeat: Infinity }}
         >
           {env.mark}
         </motion.span>
@@ -208,7 +202,7 @@ function Envelope({ season, to, waitForTap, onOpened }: { season: SeasonId; to: 
                 style={{ zIndex: 7 }}
                 initial={{ x: 0, y: 0, opacity: 0, scale: 0.4 }}
                 animate={{ x: (i - 3) * 34 + (i % 2 ? 8 : -8), y: -90 - (i % 3) * 22, opacity: [0, 1, 0], scale: [0.4, 1.1, 0.8], rotate: (i - 3) * 14 }}
-                transition={{ delay: 0.5 + i * 0.05, duration: 1.1, ease: 'easeOut' }}
+                transition={{ delay: 1.3 + i * 0.08, duration: 1.5, ease: 'easeOut' }}
               >
                 {deco[i % deco.length]}
               </motion.span>
@@ -390,7 +384,6 @@ export function SeasonCardDialog({
   agencyId,
   agencyName,
   agencyLogo,
-  waitForTap = false,
   years = 0,
 }: {
   open: boolean;
@@ -400,8 +393,6 @@ export function SeasonCardDialog({
   agencyId: string;
   agencyName: string;
   agencyLogo: string | null;
-  /** Primera vez: el sobre espera a que lo toquen (si no, se abre solito). */
-  waitForTap?: boolean;
   /** Aniversario de la agencia: los años que cumple. */
   years?: number;
 }) {
@@ -534,7 +525,7 @@ export function SeasonCardDialog({
           </DialogHeader>
 
           {!opened ? (
-            <Envelope season={season} to={name} waitForTap={waitForTap} onOpened={() => setOpened(true)} />
+            <Envelope season={season} to={name} onOpened={() => setOpened(true)} />
           ) : (
             <motion.div className="flex flex-col gap-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
               {/* Para quien es la postal */}

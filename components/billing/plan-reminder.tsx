@@ -54,7 +54,7 @@ export function PlanReminder() {
   return (
     // Envuelto: la tarjeta recorta lo que sale de su borde y la nieve va encimita
     <div className="relative">
-    <SnowCap />
+    <SnowCap radius={16} />
     <motion.div
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
