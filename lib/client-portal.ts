@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { sanitizeItinerary } from './itinerary';
 import type { Prisma } from '@prisma/client';
 import { prismaBase } from './prisma';
 import { getFileUrl } from './s3';
@@ -205,6 +206,8 @@ export async function loadPortalData(bookingId: string) {
         ? null
         : suggestedPayment(b.payments.map((p) => ({ paymentNumber: p.paymentNumber, dueDate: p.dueDate.toISOString(), amount: p.amount, paidAmount: p.paidAmount || 0 }))),
     passengers: b.passengers.map((p) => ({ name: p.name, type: p.type, isHolder: p.isHolder })),
+    // Itinerario dia por dia (validado de nuevo: solo texto plano)
+    itinerary: sanitizeItinerary(b.itinerary),
     ...services,
     accounts: await depositAccounts(b.tenantId),
   };

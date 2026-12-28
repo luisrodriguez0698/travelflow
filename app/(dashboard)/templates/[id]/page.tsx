@@ -8,13 +8,15 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { ArrowLeft, Loader2, Save, LayoutTemplate } from 'lucide-react';
+import { ArrowLeft, Loader2, Save, LayoutTemplate, MapPinned } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { BookingItemsForm, BookingItemData } from '@/components/booking-items-form';
 import { saleTotalFromItems } from '@/lib/booking-pricing';
 import { templateItemsToFormItems } from '@/lib/package-template';
 import { PageSkeleton } from '@/components/skeletons';
 import { checkRequired } from '@/lib/required-fields';
+import { ItineraryEditor } from '@/components/itinerary/itinerary-editor';
+import { sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
 
 interface Season { id: string; name: string; color: string; }
 interface Destination { id: string; name: string; description: string; season?: Season | null; }
@@ -30,6 +32,7 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [items, setItems] = useState<BookingItemData[]>([]);
+  const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   const [form, setForm] = useState({ name: '', description: '', totalPrice: 0, notes: '' });
 
   useEffect(() => {
@@ -54,6 +57,7 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
             notes: template.notes || '',
           });
           setItems(templateItemsToFormItems(template.items || []));
+          setItinerary(sanitizeItinerary(template.itinerary));
         }
       })
       .catch(() => toast.error('Error al cargar datos'))
@@ -79,7 +83,7 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
       const res = await fetch(isNew ? '/api/templates' : `/api/templates/${params.id}`, {
         method: isNew ? 'POST' : 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, items }),
+        body: JSON.stringify({ ...form, items, itinerary }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -175,6 +179,16 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
                 rows={3}
               />
             </div>
+          </Card>
+
+          <Card className="p-5 space-y-4">
+            <div>
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <MapPinned className="h-4 w-4 text-cyan-500" /> Itinerario
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">Se copia a la venta al usar la plantilla; ahí puedes ajustarlo solo para ese viaje.</p>
+            </div>
+            <ItineraryEditor value={itinerary} onChange={setItinerary} />
           </Card>
         </div>
 

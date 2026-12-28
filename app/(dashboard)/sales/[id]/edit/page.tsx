@@ -41,6 +41,8 @@ import { saleTotalFromItems } from '@/lib/booking-pricing';
 import { EditingPresence } from '@/components/editing-presence';
 import { CommissionCostNote } from '@/components/commission-cost-note';
 import { FormStep, MoreDetails, NightsBadge, OptionalTag, PaymentTypePicker, SaleSummary } from '@/components/sales/sale-form-parts';
+import { ItineraryEditor } from '@/components/itinerary/itinerary-editor';
+import { isItineraryEmpty, sanitizeItinerary, totalDays, type Itinerary } from '@/lib/itinerary';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
 interface Season { id: string; name: string; color: string; }
@@ -86,6 +88,8 @@ export default function EditSalePage() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [bookingItems, setBookingItems] = useState<BookingItemData[]>([]);
+  // Itinerario dia por dia (opcional)
+  const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormData);
 
   const [clientComboOpen, setClientComboOpen] = useState(false);
@@ -147,6 +151,7 @@ export default function EditSalePage() {
           paymentStartDate: null,
           notes: sale.notes || '',
         });
+        setItinerary(sanitizeItinerary(sale.itinerary));
         if (Array.isArray(sale.items) && sale.items.length > 0) {
           setBookingItems(sale.items.map((item: any) => ({
             ...item,
@@ -188,7 +193,7 @@ export default function EditSalePage() {
   const profitPercent = netCost > 0 ? ((profit / netCost) * 100) : 0;
 
   // Borrador de la edicion: si se cae el internet o se cierra la pestaña, los cambios no se pierden
-  const editValue = useMemo(() => ({ formData, bookingItems, sellerId, paymentAmounts, paymentDates }), [formData, bookingItems, sellerId, paymentAmounts, paymentDates]);
+  const editValue = useMemo(() => ({ formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates }), [formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates]);
   const editBaseline = useRef<string | null>(null);
   if (!loading && editBaseline.current === null) editBaseline.current = JSON.stringify(editValue);
   const draft = useFormDraft({
@@ -198,6 +203,7 @@ export default function EditSalePage() {
     restore: (d) => {
       setFormData({ ...initialFormData, ...d.formData });
       setBookingItems(Array.isArray(d.bookingItems) ? d.bookingItems : []);
+      if (d.itinerary !== undefined) setItinerary(sanitizeItinerary(d.itinerary));
       setSellerId(d.sellerId ?? null);
       setPaymentAmounts(d.paymentAmounts ?? null);
       setPaymentDates(d.paymentDates ?? null);
@@ -251,6 +257,7 @@ export default function EditSalePage() {
           downPayment: formData.downPayment,
           numberOfPayments: formData.numberOfPayments,
           notes: formData.notes || null,
+          itinerary,
           paymentFrequency: formData.paymentFrequency,
           paymentStartDate: formData.paymentStartDate?.toISOString() || null,
           items: bookingItems.map((item, idx) => ({
@@ -329,6 +336,7 @@ export default function EditSalePage() {
   const step3Done = formData.totalPrice > 0 && !missing.some((m) => m !== 'cliente');
   const summaryProps = {
     itemsCount: bookingItems.length,
+    itineraryDays: totalDays(itinerary),
     netCost,
     total: formData.totalPrice,
     paymentType: formData.paymentType,
@@ -572,6 +580,17 @@ export default function EditSalePage() {
                 )}
               </div>
             )}
+          </FormStep>
+
+          {/* ④ Itinerario */}
+          <FormStep
+            n={4}
+            title="Itinerario"
+            description="Día por día, qué incluye y qué no. Lo verá tu cliente en su link y en el PDF del itinerario."
+            optional
+            done={!isItineraryEmpty(itinerary)}
+          >
+            <ItineraryEditor value={itinerary} onChange={setItinerary} departureDate={formData.departureDate} />
           </FormStep>
 
           <MoreDetails title="Notas" hint="Algo que el equipo deba saber de esta venta" defaultOpen={!!formData.notes}>

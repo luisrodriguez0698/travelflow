@@ -6,6 +6,7 @@ import { resolveAgent } from '@/lib/booking-agent';
 import { findInitialPayment, initialPaymentAmount, INITIAL_PAYMENT_REFS } from '@/lib/initial-payment';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/get-tenant';
+import { itineraryForDb } from '@/lib/itinerary-db';
 import { publishToTenant } from '@/lib/realtime';
 import { SaleRemovalError, deleteSaleWithMoney } from '@/lib/sale-removal';
 
@@ -254,6 +255,8 @@ export async function PUT(
         downPayment: body.downPayment || 0,
         numberOfPayments: body.numberOfPayments || 1,
         notes: body.notes || null,
+        // Sin itinerario en el cuerpo (clientes viejos) se conserva el que habia
+        ...(body.itinerary !== undefined && { itinerary: itineraryForDb(body.itinerary) }),
         saleDate: body.saleDate ? new Date(body.saleDate) : existing.saleDate,
         status: body.status || existing.status,
         supplierId: body.supplierId || null,
@@ -437,6 +440,10 @@ export async function PATCH(
     }
     if (body.notes !== undefined) {
       updateData.notes = body.notes || null;
+    }
+    // Itinerario editado desde el detalle de la venta (pestaña Itinerario)
+    if (body.itinerary !== undefined) {
+      updateData.itinerary = itineraryForDb(body.itinerary);
     }
 
     const updated = await prisma.booking.update({

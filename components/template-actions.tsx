@@ -20,11 +20,14 @@ import type { BookingItemData } from '@/components/booking-items-form';
 import { templateItemsToFormItems, type PackageTemplateSummary, type TemplateItem } from '@/lib/package-template';
 import { RowsSkeleton } from '@/components/skeletons';
 import { checkRequired } from '@/lib/required-fields';
+import { isItineraryEmpty, sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
 
 export interface AppliedTemplate {
   items: BookingItemData[];
   totalPrice: number;
   notes: string;
+  /** Itinerario de la plantilla (null si no trae). */
+  itinerary: Itinerary | null;
 }
 
 const formatCurrency = (n: number) =>
@@ -65,6 +68,7 @@ export function applyTemplate(t: PackageTemplateSummary): AppliedTemplate {
     items: templateItemsToFormItems(t.items),
     totalPrice: t.totalPrice,
     notes: t.notes || '',
+    itinerary: sanitizeItinerary(t.itinerary),
   };
 }
 
@@ -72,12 +76,15 @@ export function TemplateActions({
   items,
   totalPrice,
   notes,
+  itinerary = null,
   onApply,
   variant = 'buttons',
 }: {
   items: BookingItemData[];
   totalPrice: number;
   notes: string;
+  /** Itinerario actual del formulario: se guarda junto con la plantilla. */
+  itinerary?: Itinerary | null;
   onApply: (data: AppliedTemplate) => void;
   /** menu: un solo boton «Plantillas» con las dos opciones (menos ruido en el encabezado) */
   variant?: 'buttons' | 'menu';
@@ -104,6 +111,9 @@ export function TemplateActions({
     `${t.name} ${t.description || ''}`.toLowerCase().includes(search.trim().toLowerCase())
   );
 
+  // Se puede guardar con servicios o con solo el itinerario
+  const canSave = items.length > 0 || !isItineraryEmpty(itinerary);
+
   const handlePick = (t: PackageTemplateSummary) => {
     if (items.length > 0 && !window.confirm('Se reemplazarán los servicios que ya agregaste. ¿Continuar?')) return;
     onApply(applyTemplate(t));
@@ -122,7 +132,7 @@ export function TemplateActions({
       const res = await fetch('/api/templates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...saveForm, totalPrice, notes, items }),
+        body: JSON.stringify({ ...saveForm, totalPrice, notes, items, itinerary }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -153,11 +163,11 @@ export function TemplateActions({
                 <span className="block text-xs text-muted-foreground">Carga un paquete ya armado</span>
               </span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setSaveOpen(true)} disabled={items.length === 0} className="items-start gap-2.5 py-2">
+            <DropdownMenuItem onSelect={() => setSaveOpen(true)} disabled={!canSave} className="items-start gap-2.5 py-2">
               <BookmarkPlus className="mt-0.5 h-4 w-4 text-blue-500" />
               <span>
                 <span className="block font-medium">Guardar como plantilla</span>
-                <span className="block text-xs text-muted-foreground">{items.length === 0 ? 'Primero agrega un servicio' : 'Para reutilizar este paquete'}</span>
+                <span className="block text-xs text-muted-foreground">{!canSave ? 'Primero agrega un servicio o el itinerario' : 'Para reutilizar este paquete'}</span>
               </span>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -173,8 +183,8 @@ export function TemplateActions({
           variant="outline"
           size="sm"
           onClick={() => setSaveOpen(true)}
-          disabled={items.length === 0}
-          title={items.length === 0 ? 'Agrega al menos un servicio' : undefined}
+          disabled={!canSave}
+          title={!canSave ? 'Agrega al menos un servicio o el itinerario' : undefined}
           className="gap-1.5 min-w-0"
         >
           <BookmarkPlus className="w-4 h-4 shrink-0" />
@@ -248,8 +258,8 @@ export function TemplateActions({
               Guardar como plantilla
             </DialogTitle>
             <DialogDescription>
-              Se guardan {items.length} servicio{items.length !== 1 ? 's' : ''}, el precio y las notas. No se guardan
-              cliente, fechas ni pasajeros.
+              Se guardan {items.length} servicio{items.length !== 1 ? 's' : ''}, el precio, las notas{!isItineraryEmpty(itinerary) ? ' y el itinerario' : ''}. No se
+              guardan cliente, fechas ni pasajeros.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">

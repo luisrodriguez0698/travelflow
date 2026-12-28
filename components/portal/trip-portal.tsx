@@ -32,6 +32,7 @@ import { AnimatedNumber } from '@/components/animated-number';
 import { daysUntil } from '@/lib/fixed-expense-rules';
 import type { PortalData, PortalTrip } from '@/lib/client-portal';
 import { cn } from '@/lib/utils';
+import { ItineraryView } from '@/components/itinerary/itinerary-view';
 
 type Data = NonNullable<PortalData>;
 type Trip = Omit<PortalTrip, 'pinRequired'>;
@@ -645,6 +646,19 @@ export function TripPortal({ data, trips = [], currentToken = '', madeWith = nul
           <div id="como-pagar" className="scroll-mt-4">
             <DepositAccounts accounts={data.accounts} note="Al pagar, envíanos tu comprobante por WhatsApp para registrarlo y que tu barra avance 🚀" />
           </div>
+        )}
+
+        {/* Itinerario dia por dia (las politicas generales de la agencia van abajo, no se repiten) */}
+        {data.itinerary && (
+          <Reveal>
+            <ItineraryView
+              variant="portal"
+              itinerary={data.itinerary}
+              departureDate={data.departureDate}
+              returnDate={data.returnDate}
+              destination={data.destination}
+            />
+          </Reveal>
         )}
 
         <TripServices data={data} />

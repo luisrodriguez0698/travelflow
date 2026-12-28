@@ -46,6 +46,8 @@ import { planError } from '@/lib/payment-plan';
 import { saleTotalFromItems } from '@/lib/booking-pricing';
 import { CommissionCostNote } from '@/components/commission-cost-note';
 import { FormStep, MoreDetails, NightsBadge, OptionalTag, PaymentTypePicker, SaleSummary } from '@/components/sales/sale-form-parts';
+import { ItineraryEditor } from '@/components/itinerary/itinerary-editor';
+import { isItineraryEmpty, sanitizeItinerary, totalDays, type Itinerary } from '@/lib/itinerary';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
 interface Season { id: string; name: string; color: string; }
@@ -96,6 +98,8 @@ export default function NewSalePage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [bookingItems, setBookingItems] = useState<BookingItemData[]>([]);
   const [formData, setFormData] = useState<FormData>(initialFormData);
+  // Itinerario dia por dia (opcional)
+  const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   // Borrador automatico (se recupera si sales, recargas o cierras la pestaña)
   const [draftScope, setDraftScope] = useState<string | null>(null);
   const [fromChat, setFromChat] = useState(false);
@@ -139,9 +143,10 @@ export default function NewSalePage() {
     if (servicesTotal !== null) setFormData((p) => (p.totalPrice === servicesTotal ? p : { ...p, totalPrice: servicesTotal }));
   }, [servicesTotal]);
 
-  const handleApplyTemplate = ({ items, totalPrice, notes }: AppliedTemplate) => {
+  const handleApplyTemplate = ({ items, totalPrice, notes, itinerary: templateItinerary }: AppliedTemplate) => {
     const cost = items.reduce((sum, item) => sum + (item.cost || 0), 0);
     setBookingItems(items);
+    if (templateItinerary) setItinerary(templateItinerary);
     setFormData(p => ({ ...p, totalPrice: Math.max(totalPrice, cost), notes: notes || p.notes }));
   };
 
@@ -170,15 +175,16 @@ export default function NewSalePage() {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const draftValue = useMemo(() => ({ formData, bookingItems, sellerId, paymentAmounts, paymentDates, bankAccountId, bankAccountName, initialNote, initialMethod, supplierAllocations }), [formData, bookingItems, sellerId, paymentAmounts, paymentDates, bankAccountId, bankAccountName, initialNote, initialMethod, supplierAllocations]);
+  const draftValue = useMemo(() => ({ formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates, bankAccountId, bankAccountName, initialNote, initialMethod, supplierAllocations }), [formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates, bankAccountId, bankAccountName, initialNote, initialMethod, supplierAllocations]);
   const draft = useFormDraft({
     scope: draftScope,
     value: draftValue,
     allowRestore: !fromTemplate,
-    isEmpty: (d) => d.bookingItems.length === 0 && !d.formData.totalPrice && !d.formData.notes.trim() && !d.formData.departureDate,
+    isEmpty: (d) => d.bookingItems.length === 0 && !d.formData.totalPrice && !d.formData.notes.trim() && !d.formData.departureDate && isItineraryEmpty(d.itinerary),
     restore: (d) => {
       setFormData({ ...initialFormData, ...d.formData });
       setBookingItems(Array.isArray(d.bookingItems) ? d.bookingItems : []);
+      setItinerary(sanitizeItinerary(d.itinerary));
       setSellerId(d.sellerId ?? null);
       setPaymentAmounts(d.paymentAmounts ?? null);
       setPaymentDates(d.paymentDates ?? null);
@@ -256,6 +262,7 @@ export default function NewSalePage() {
           downPayment: formData.downPayment,
           numberOfPayments: formData.numberOfPayments,
           notes: formData.notes || null,
+          itinerary,
           paymentFrequency: formData.paymentFrequency,
           paymentStartDate: formData.paymentStartDate?.toISOString() || null,
           items: bookingItems.map((item, idx) => ({
@@ -359,7 +366,7 @@ export default function NewSalePage() {
         </div>
         <div data-tour="form-actions" className="flex flex-wrap items-center justify-end gap-2">
           {fromChat && <AiPrefillButton />}
-          <TemplateActions variant="menu" items={bookingItems} totalPrice={formData.totalPrice} notes={formData.notes} onApply={handleApplyTemplate} />
+          <TemplateActions variant="menu" items={bookingItems} totalPrice={formData.totalPrice} notes={formData.notes} itinerary={itinerary} onApply={handleApplyTemplate} />
         </div>
       </div>
 
@@ -581,6 +588,18 @@ export default function NewSalePage() {
             )}
           </FormStep>
 
+          {/* ④ Itinerario */}
+          <FormStep
+            n={4}
+            title="Itinerario"
+            description="Día por día, qué incluye y qué no. Lo verá tu cliente en su link y en el PDF del itinerario."
+            optional
+            done={!isItineraryEmpty(itinerary)}
+            tour="form-itinerary"
+          >
+            <ItineraryEditor value={itinerary} onChange={setItinerary} departureDate={formData.departureDate} />
+          </FormStep>
+
           <MoreDetails title="Notas" hint="Algo que el equipo deba saber de esta venta" defaultOpen={!!formData.notes}>
             <Textarea value={formData.notes} onChange={(e) => setFormData(p => ({ ...p, notes: e.target.value }))} placeholder="Ej.: prefiere habitación en piso alto, viaja con mascota…" rows={3} />
           </MoreDetails>
@@ -589,6 +608,7 @@ export default function NewSalePage() {
             <SaleSummary
               mode="mobile"
               itemsCount={bookingItems.length}
+              itineraryDays={totalDays(itinerary)}
               netCost={netCost}
               total={formData.totalPrice}
               paymentType={formData.paymentType}
@@ -607,6 +627,7 @@ export default function NewSalePage() {
           <SaleSummary
             mode="desktop"
             itemsCount={bookingItems.length}
+            itineraryDays={totalDays(itinerary)}
             netCost={netCost}
             total={formData.totalPrice}
             paymentType={formData.paymentType}

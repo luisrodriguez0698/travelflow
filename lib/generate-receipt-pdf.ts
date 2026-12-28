@@ -113,7 +113,7 @@ function formatCurrency(amount: number) {
   return `$${amount.toLocaleString('es-MX', { minimumFractionDigits: 2 })}`;
 }
 
-async function loadImageAsBase64(url: string): Promise<string | null> {
+export async function loadImageAsBase64(url: string): Promise<string | null> {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
@@ -130,7 +130,7 @@ async function loadImageAsBase64(url: string): Promise<string | null> {
 }
 
 /** Get real image dimensions and calculate scaled size that fits within a max box */
-function getScaledLogoDimensions(
+export function getScaledLogoDimensions(
   base64: string,
   maxWidth: number,
   maxHeight: number

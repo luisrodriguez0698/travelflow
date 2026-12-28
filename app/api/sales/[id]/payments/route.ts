@@ -264,6 +264,8 @@ export async function GET(
         },
         tenant: true,
         supplier: true,
+        // Para el PDF del itinerario (viajeros)
+        passengers: { select: { name: true, type: true, isHolder: true } },
         items: {
           include: { hotel: { include: { destination: { include: { season: true } } } }, destination: { include: { season: true } } },
           orderBy: { sortOrder: 'asc' },

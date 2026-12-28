@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireTenantId } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
 import { sanitizeTemplateItems, templateSchema } from '@/lib/package-template';
+import { itineraryForDb } from '@/lib/itinerary-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,7 @@ export async function PUT(
         totalPrice: parsed.data.totalPrice,
         notes: parsed.data.notes || null,
         items: sanitizeTemplateItems(parsed.data.items) as any,
+        ...(parsed.data.itinerary !== undefined && { itinerary: itineraryForDb(parsed.data.itinerary) }),
       },
     });
 

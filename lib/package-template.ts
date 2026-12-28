@@ -69,6 +69,7 @@ export interface PackageTemplateSummary {
   totalPrice: number;
   notes: string | null;
   items: TemplateItem[];
+  itinerary?: unknown;
   creatorName?: string | null;
   updatedAt: string;
 }
@@ -79,4 +80,5 @@ export const templateSchema = z.object({
   totalPrice: z.coerce.number().min(0).default(0),
   notes: z.string().trim().max(5000).nullable().optional(),
   items: z.array(z.unknown()).max(50, 'Máximo 50 servicios por plantilla'),
+  itinerary: z.unknown().optional(),
 });

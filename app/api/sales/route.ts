@@ -5,6 +5,7 @@ import { withIdempotency } from '@/lib/idempotency';
 import { saleTotalFromItems, salePriceToStore } from '@/lib/booking-pricing';
 import { parsePaymentAmounts, planUpdateError, resolvePlanDates } from '@/lib/payment-plan';
 import { getSessionUser } from '@/lib/get-tenant';
+import { itineraryForDb } from '@/lib/itinerary-db';
 import { notifyActivity, formatMoney } from '@/lib/activity';
 import { checkGoalReached } from '@/lib/goals';
 import { addAutoTicketsForSale } from '@/lib/raffles';
@@ -210,6 +211,7 @@ async function createSale(request: NextRequest) {
         downPayment: body.downPayment || 0,
         numberOfPayments: body.paymentType === 'CASH' ? 0 : (body.numberOfPayments || 1),
         notes: body.notes || null,
+        ...(body.itinerary !== undefined && { itinerary: itineraryForDb(body.itinerary) }),
         saleDate: body.saleDate ? new Date(body.saleDate) : new Date(),
         status: body.paymentType === 'CASH' ? 'COMPLETED' : 'ACTIVE',
         supplierId: body.supplierId || null,

@@ -99,6 +99,7 @@ import { BackButton, useCrumbLabel } from '@/components/nav-trail';
 import { InfoHint } from '@/components/info-hint';
 import { checkRequired } from '@/lib/required-fields';
 import { CreateCashBoxButton } from '@/components/cash-box-button';
+import { SaleItineraryTab } from '@/components/itinerary/sale-itinerary-tab';
 
 interface PaymentPlan {
   id: string;
@@ -227,13 +228,16 @@ interface Sale extends QuoteAcceptanceInfo {
     serviceType: string;
   };
   items?: BookingItem[];
+  /** Itinerario dia por dia (lib/itinerary.ts) */
+  itinerary?: unknown;
+  passengers?: { name: string; type: string; isHolder?: boolean }[];
   reservationNumber?: string;
   creatorName?: string;
   paymentFrequency?: string;
 }
 
 // Pestañas de la venta: todo lo de la venta en un solo lugar
-const SALE_TABS = ['resumen', 'cobros', 'proveedores', 'documentos', 'historial'] as const;
+const SALE_TABS = ['resumen', 'cobros', 'proveedores', 'itinerario', 'documentos', 'historial'] as const;
 type SaleTab = (typeof SALE_TABS)[number];
 const isSaleTab = (v: string): v is SaleTab => (SALE_TABS as readonly string[]).includes(v);
 
@@ -791,6 +795,10 @@ export default function SaleDetailPage() {
               <Truck className="h-4 w-4" /> Proveedores
               {supplierPending > 0.01 && <span className="ml-0.5 h-2 w-2 rounded-full bg-orange-500" aria-label="Con saldo pendiente" />}
             </TabsTrigger>
+            <TabsTrigger value="itinerario" className="gap-1.5">
+              <MapPinned className="h-4 w-4" /> Itinerario
+              {!!(sale.itinerary as { days?: unknown[] } | null)?.days?.length && <span className="ml-0.5 h-2 w-2 rounded-full bg-cyan-500" aria-label="Con itinerario" />}
+            </TabsTrigger>
             <TabsTrigger value="documentos" className="gap-1.5">
               <FolderOpen className="h-4 w-4" /> Documentos
             </TabsTrigger>
@@ -805,6 +813,9 @@ export default function SaleDetailPage() {
             </p>
             <p>
               <b>Proveedores</b>: cuánto le debes a cada uno y <b>Pagar</b> ahí mismo (el punto naranja = aún les debes).
+            </p>
+            <p>
+              <b>Itinerario</b>: el día por día del viaje, qué incluye y qué no (sale en el link del cliente y en su propio PDF).
             </p>
             <p>
               <b>Documentos</b>: PDF, link para el cliente y reservaciones. <b>Historial</b>: quién cambió qué y cuándo.
@@ -1562,6 +1573,15 @@ export default function SaleDetailPage() {
 
         </TabsContent>
 
+        {/* ── Itinerario: dia por dia, incluye / no incluye y politicas ── */}
+        <TabsContent value="itinerario" className="mt-4">
+          <SaleItineraryTab
+            sale={sale}
+            canEdit={can('ventas', 'edit') && sale.status !== 'CANCELLED'}
+            onSaved={(itinerary) => setSale((prev) => (prev ? { ...prev, itinerary } : prev))}
+          />
+        </TabsContent>
+
         {/* ── Documentos ── */}
         <TabsContent value="documentos" className="mt-4">
           <div className="grid gap-4 md:grid-cols-2">
@@ -1583,6 +1603,22 @@ export default function SaleDetailPage() {
               <div className="mt-4">
                 <ClientLinkButton saleId={sale.id} />
               </div>
+            </Card>
+            <Card className="flex flex-col p-5 md:col-span-2 sm:flex-row sm:items-center sm:gap-4">
+              <div className="flex-1">
+                <p className="flex items-center gap-2 font-semibold">
+                  <MapPinned className="h-4 w-4 text-cyan-500" /> Itinerario
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {(sale.itinerary as { days?: unknown[] } | null)?.days?.length
+                    ? 'El día por día del viaje en un PDF aparte, listo para mandarlo.'
+                    : 'Agrega el día por día del viaje: sale en el link del cliente y en su propio PDF.'}
+                </p>
+              </div>
+              <Button variant="outline" className="mt-4 w-fit sm:mt-0" onClick={() => changeTab('itinerario')}>
+                <MapPinned className="mr-2 h-4 w-4" />
+                {(sale.itinerary as { days?: unknown[] } | null)?.days?.length ? 'Ver itinerario' : 'Agregar itinerario'}
+              </Button>
             </Card>
             <Card className="p-5 md:col-span-2">
               <p className="flex items-center gap-2 font-semibold">

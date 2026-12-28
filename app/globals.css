@@ -3,9 +3,13 @@
 @tailwind utilities;
 
 /* Safety net: no page should ever scroll sideways as a whole — only
-   explicitly scrollable containers (tables, carousels) may. */
+   explicitly scrollable containers (tables, carousels) may.
+   clip (no hidden): hidden convierte al body en un contenedor de scroll que nunca
+   se mueve y rompe todo lo "sticky" (barra superior, total de la venta…).
+   Navegadores viejos sin clip se quedan con hidden. */
 html, body {
   overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100vw;
 }
 
@@ -330,8 +334,9 @@ html {
   -webkit-tap-highlight-color: transparent; /* sin destello gris al tocar en iOS */
   -webkit-text-size-adjust: 100%;
 }
-/* OJO: no usar overscroll-behavior en body. Como html/body tienen overflow-x:hidden,
-   el body es un contenedor de scroll y esa propiedad bloquea el scroll de la pagina. */
+/* OJO: no usar overscroll-behavior en body. En navegadores viejos (sin overflow-x:clip)
+   html/body quedan con overflow-x:hidden, el body es un contenedor de scroll y esa
+   propiedad bloquea el scroll de la pagina. */
 a,
 button,
 [role='button'],

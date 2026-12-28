@@ -180,6 +180,8 @@ export function MoreDetails({
 
 export interface SaleSummaryProps {
   itemsCount: number;
+  /** Dias del itinerario (0 = sin itinerario). */
+  itineraryDays?: number;
   netCost: number;
   total: number;
   paymentType: 'CASH' | 'CREDIT';
@@ -216,6 +218,7 @@ const FREQ: Record<SaleSummaryProps['frequency'], string> = {
 export function SaleSummary(props: SaleSummaryProps) {
   const {
     itemsCount,
+    itineraryDays = 0,
     netCost,
     total,
     paymentType,
@@ -252,6 +255,7 @@ export function SaleSummary(props: SaleSummaryProps) {
             <p className={cn('mt-1 text-3xl font-bold tabular-nums tracking-tight', total <= 0 && 'text-muted-foreground/50')}>{money(total)}</p>
             <p className="mt-1 truncate text-xs text-muted-foreground">
               {clientName ? clientName : 'Sin cliente'} · {itemsCount} {itemsCount === 1 ? 'servicio' : 'servicios'}
+              {itineraryDays > 0 && ` · ${itineraryDays} ${itineraryDays === 1 ? 'día' : 'días'}`}
             </p>
           </div>
 

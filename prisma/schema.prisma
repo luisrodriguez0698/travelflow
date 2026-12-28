@@ -362,6 +362,8 @@ model Booking {
   saleDate         DateTime @default(now())
   status           String   @default("ACTIVE") // ACTIVE, COMPLETED, CANCELLED
   notes            String?  @db.Text
+  // Itinerario dia por dia, incluye/no incluye y politicas del paquete (lib/itinerary.ts)
+  itinerary        Json?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -645,6 +647,7 @@ model PackageTemplate {
   totalPrice  Float    @default(0) // Precio de venta sugerido
   notes       String?  @db.Text
   items       Json     // BookingItemData[] sin fechas ni pasajeros
+  itinerary   Json?    // Itinerario de la plantilla (se copia a la venta al aplicarla)
   createdBy   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
