@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ClipboardPaste, Copy, Download, LayoutTemplate, Loader2, MapPinned, Pencil, Plus } from 'lucide-react';
+import { ClipboardPaste, Copy, Download, Library, Loader2, MapPinned, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ResponsiveDialog as Dialog,
@@ -14,7 +14,7 @@ import { toast } from '@/lib/toast';
 import { emptyItinerary, isItineraryEmpty, itineraryToText, sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
 import { ItineraryView } from './itinerary-view';
 import { ItineraryEditor, PasteItineraryDialog } from './itinerary-editor';
-import { UseItineraryTemplateDialog } from './itinerary-templates';
+import { ItineraryLibraryDialog } from './itinerary-templates';
 
 // Pestaña "Itinerario" del detalle de la venta: se ve como lo vera el cliente,
 // se edita en un dialogo y se descarga en PDF (aparte del estado de cuenta).
@@ -117,8 +117,8 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
                 Pegar itinerario
               </Button>
               <Button variant="outline" onClick={() => setPickingTpl(true)}>
-                <LayoutTemplate className="mr-2 h-4 w-4" />
-                Usar plantilla
+                <Library className="mr-2 h-4 w-4" />
+                Usar uno guardado
               </Button>
               <Button variant="outline" onClick={openEditor}>
                 <Plus className="mr-2 h-4 w-4" />
@@ -191,10 +191,9 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
           setEditing(true);
         }}
       />
-      <UseItineraryTemplateDialog
+      <ItineraryLibraryDialog
         open={pickingTpl}
         onOpenChange={setPickingTpl}
-        hasCurrent={false}
         onApply={(next) => {
           setDraft(next);
           setEditing(true);

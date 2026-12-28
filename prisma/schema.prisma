@@ -96,6 +96,7 @@ model Tenant {
   testimonials     Testimonial[]
   services         ServiceCatalog[]
   packageTemplates PackageTemplate[]
+  itineraryTemplates ItineraryTemplate[]
   activityNotifications ActivityNotification[]
   raffles          Raffle[]
   fixedExpenses    FixedExpense[]
@@ -303,6 +304,7 @@ model Destination {
   bookings     Booking[]
   hotels       Hotel[]
   bookingItems BookingItem[]
+  itineraryTemplates ItineraryTemplate[]
 
   @@index([tenantId])
   @@index([seasonId])
@@ -656,6 +658,26 @@ model PackageTemplate {
 
   @@index([tenantId])
   @@map("package_templates")
+}
+
+// Itinerarios guardados (biblioteca de la agencia): solo el dia por dia, incluye y
+// politicas, sin servicios ni precio. Se administran desde el editor de itinerario.
+model ItineraryTemplate {
+  id            String   @id @default(cuid())
+  tenantId      String
+  name          String
+  description   String?
+  destinationId String?
+  itinerary     Json
+  createdBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  destination Destination? @relation(fields: [destinationId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@map("itinerary_templates")
 }
 
 // Avisos de actividad en tiempo (casi) real: "nueva venta", "abono registrado",

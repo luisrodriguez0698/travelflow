@@ -48,8 +48,8 @@ const HELP: Record<string, PageHelp> = {
     intro: 'Paquetes armados que vendes seguido, para cotizar o vender en segundos.',
     points: [
       'Con <b>Crear venta</b> o <b>Crear cotización</b> se abre el formulario ya lleno.',
-      'También guardas itinerarios: en el itinerario de una venta o cotización usa <b>Plantillas → Guardar como plantilla</b>. Aquí aparecen como «Solo itinerario».',
-      'Para reutilizarlo, en cualquier itinerario toca <b>Usar plantilla</b>. Busca por nombre y filtra por destino o por contenido.',
+      'Filtra por <b>destino</b> o por lo que incluyen (itinerario, vuelo, tours) y ordénalas por nombre o precio.',
+      'Los <b>itinerarios guardados</b> (solo el día por día, sin servicios ni precio) viven en su propia biblioteca: ábrela desde cualquier itinerario con <b>Guardados</b>.',
     ],
     tour: 'templates',
   },
