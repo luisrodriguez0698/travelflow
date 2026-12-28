@@ -151,16 +151,19 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
 
       {/* Editar */}
       <Dialog open={editing} onOpenChange={(o) => !saving && setEditing(o)}>
-        <DialogContent className="sm:max-w-3xl">
-          <DialogHeader>
+        {/* Escritorio: encabezado y botones fijos, solo el contenido hace scroll (con aire abajo) */}
+        <DialogContent className="sm:max-w-3xl md:flex md:flex-col md:gap-0 md:overflow-hidden md:p-0">
+          <DialogHeader className="md:px-6 md:pb-4 md:pr-12 md:pt-6">
             <DialogTitle className="flex items-center gap-2">
               <MapPinned className="h-5 w-5 text-blue-500" />
               Itinerario del viaje
             </DialogTitle>
             <DialogDescription>Tu cliente lo verá en su link. Los cambios solo aplican a esta venta.</DialogDescription>
           </DialogHeader>
-          <ItineraryEditor value={draft} onChange={setDraft} departureDate={sale.departureDate} hasAgencyPolicies={!!sale.tenant?.policies} compact />
-          <div className="sticky bottom-0 -mx-4 -mb-6 flex flex-col-reverse gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:flex-row sm:justify-end md:-mx-6 md:px-6">
+          <div className="mt-4 md:mt-0 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:px-6 md:pb-8 md:pt-1">
+            <ItineraryEditor value={draft} onChange={setDraft} departureDate={sale.departureDate} hasAgencyPolicies={!!sale.tenant?.policies} compact />
+          </div>
+          <div className="sticky bottom-0 -mx-4 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t bg-card/95 px-4 pb-6 pt-3 backdrop-blur sm:flex-row sm:justify-end md:static md:m-0 md:rounded-b-lg md:bg-card md:px-6 md:py-4">
             <Button variant="outline" onClick={() => setEditing(false)} disabled={saving}>
               Cancelar
             </Button>

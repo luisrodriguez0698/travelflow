@@ -14,6 +14,7 @@ import {
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
 import { cn } from '@/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   dayDate,
   dayRanges,
@@ -42,8 +43,21 @@ function AutoTextarea({ className, value, ...props }: React.TextareaHTMLAttribut
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    const fit = () => {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    // Si cambia el ancho (girar el celular, abrir el dialogo) el texto se reacomoda
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== width) {
+        width = el.clientWidth;
+        fit();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [value]);
   return (
     <textarea
@@ -137,8 +151,8 @@ export function ItineraryEditor({
     );
   }
 
-  const tabs: { id: Section; label: string; icon: typeof MapPinned; count?: number }[] = [
-    { id: 'days', label: 'Día por día', icon: MapPinned, count: it.days.length },
+  const tabs: { id: Section; label: string; short?: string; icon: typeof MapPinned; count?: number }[] = [
+    { id: 'days', label: 'Día por día', short: 'Días', icon: MapPinned, count: it.days.length },
     { id: 'lists', label: 'Incluye', icon: ListChecks, count: it.includes.length + it.excludes.length },
     { id: 'policies', label: 'Políticas', icon: ScrollText },
   ];
@@ -185,7 +199,8 @@ export function ItineraryEditor({
             )}
           >
             <t.icon className="hidden h-4 w-4 sm:block" />
-            {t.label}
+            <span className="whitespace-nowrap sm:hidden">{t.short ?? t.label}</span>
+            <span className="hidden whitespace-nowrap sm:inline">{t.label}</span>
             {!!t.count && (
               <span className={cn('rounded-full px-1.5 text-[10px] font-bold', section === t.id ? 'bg-primary text-primary-foreground' : 'bg-background')}>
                 {t.count}
@@ -323,37 +338,36 @@ function DayCard({
         <span className={cn('font-extrabold leading-none', multi ? 'text-[11px]' : 'text-base')}>{rangeNumber(range)}</span>
       </span>
       <div className="group min-w-0 flex-1 rounded-2xl border bg-card p-3 shadow-sm transition-shadow focus-within:shadow-md focus-within:ring-1 focus-within:ring-primary/30 sm:p-4">
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
+        <div>
+          <div className="min-w-0">
             <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
               {date && (
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {format(date, "EEEE d 'de' MMM", { locale: es }).replace(/\./g, '')}
-                  {endDate && ` – ${format(endDate, "EEEE d 'de' MMM", { locale: es }).replace(/\./g, '')}`}
+                  {endDate
+                    ? `${format(date, 'EEE d', { locale: es })} – ${format(endDate, "EEE d 'de' MMM", { locale: es })}`.replace(/\./g, '')
+                    : format(date, "EEEE d 'de' MMM", { locale: es }).replace(/\./g, '')}
                 </p>
               )}
               {/* Cuantos dias abarca: "Días 4 al 6 · Playa libre" */}
-              <select
-                value={span}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  onChange({ span: n > 1 ? n : undefined });
-                }}
-                title="¿Cuántos días abarca?"
-                aria-label={`Cuántos días abarca el ${rangeLabel(range).toLowerCase()}`}
-                className={cn(
-                  'h-6 cursor-pointer rounded-full border-0 py-0 pl-2 pr-6 text-[11px] font-semibold outline-none ring-1 ring-inset transition-colors focus:ring-2 focus:ring-primary/40',
-                  multi
-                    ? 'bg-cyan-500/10 text-cyan-700 ring-cyan-500/30 dark:text-cyan-300'
-                    : 'bg-transparent text-muted-foreground ring-border hover:bg-muted',
-                )}
-              >
-                {Array.from({ length: Math.max(10, span) }, (_, k) => k + 1).map((n) => (
-                  <option key={n} value={n}>
-                    {n === 1 ? '1 día' : `${n} días`}
-                  </option>
-                ))}
-              </select>
+              <Select value={String(span)} onValueChange={(v) => onChange({ span: Number(v) > 1 ? Number(v) : undefined })}>
+                <SelectTrigger
+                  title="¿Cuántos días abarca?"
+                  aria-label={`Cuántos días abarca el ${rangeLabel(range).toLowerCase()}`}
+                  className={cn(
+                    'h-7 w-auto gap-1.5 rounded-full px-2.5 py-0 text-xs font-semibold focus:ring-offset-0 [&>svg]:h-3.5 [&>svg]:w-3.5',
+                    multi ? 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300' : 'bg-muted/70 text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: Math.max(10, span) }, (_, k) => k + 1).map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {n === 1 ? '1 día' : `${n} días`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <input
               ref={titleRef}
@@ -363,20 +377,6 @@ function DayCard({
               className="w-full bg-transparent text-base font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground/70"
               aria-label={`Título del ${rangeLabel(range).toLowerCase()}`}
             />
-          </div>
-          <div className="flex shrink-0 items-center opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-            <button type="button" className={iconBtn} onClick={() => onMove(-1)} disabled={index === 0} title="Subir" aria-label="Subir día">
-              <ArrowUp className="h-4 w-4" />
-            </button>
-            <button type="button" className={iconBtn} onClick={() => onMove(1)} disabled={index === total - 1} title="Bajar" aria-label="Bajar día">
-              <ArrowDown className="h-4 w-4" />
-            </button>
-            <button type="button" className={cn(iconBtn, 'hidden sm:flex')} onClick={onDuplicate} title="Duplicar" aria-label="Duplicar día">
-              <Copy className="h-4 w-4" />
-            </button>
-            <button type="button" className={cn(iconBtn, 'hover:text-destructive')} onClick={onRemove} title="Quitar" aria-label="Quitar día">
-              <Trash2 className="h-4 w-4" />
-            </button>
           </div>
         </div>
         <AutoTextarea
@@ -410,15 +410,32 @@ function DayCard({
               className="border-transparent bg-white/70 dark:bg-black/20"
             />
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setNoteOpen(true)}
-            className="mt-2 inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-medium text-muted-foreground hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
-          >
-            <Plus className="h-3.5 w-3.5" /> Nota importante
-          </button>
-        )}
+        ) : null}
+        <div className="mt-2 flex items-center gap-2">
+          {!noteOpen && (
+            <button
+              type="button"
+              onClick={() => setNoteOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-medium text-muted-foreground hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
+            >
+              <Plus className="h-3.5 w-3.5" /> Nota importante
+            </button>
+          )}
+          <div className="ml-auto flex shrink-0 items-center opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+            <button type="button" className={iconBtn} onClick={() => onMove(-1)} disabled={index === 0} title="Subir" aria-label="Subir día">
+              <ArrowUp className="h-4 w-4" />
+            </button>
+            <button type="button" className={iconBtn} onClick={() => onMove(1)} disabled={index === total - 1} title="Bajar" aria-label="Bajar día">
+              <ArrowDown className="h-4 w-4" />
+            </button>
+            <button type="button" className={cn(iconBtn, 'hidden sm:flex')} onClick={onDuplicate} title="Duplicar" aria-label="Duplicar día">
+              <Copy className="h-4 w-4" />
+            </button>
+            <button type="button" className={cn(iconBtn, 'hover:text-destructive')} onClick={onRemove} title="Quitar" aria-label="Quitar día">
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
       </div>
     </li>
   );
@@ -470,11 +487,14 @@ function ListEditor({
         {items.map((item, i) => (
           <li key={i} className="group flex items-start gap-2 rounded-lg px-1 hover:bg-muted/50">
             <Icon className={cn('mt-2.5 h-4 w-4 shrink-0', include ? 'text-emerald-500' : 'text-rose-400')} strokeWidth={2.5} />
-            <input
+            {/* Crece con el texto: los puntos largos se leen completos */}
+            <AutoTextarea
+              rows={1}
               value={item}
-              onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value.slice(0, LIMITS.item) : x)))}
+              onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value.replace(/\s*\n+\s*/g, ' ').slice(0, LIMITS.item) : x)))}
+              onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
               onBlur={(e) => !e.target.value.trim() && onChange(items.filter((_, j) => j !== i))}
-              className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
+              className="min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-2 focus-visible:ring-0 focus-visible:ring-offset-0"
               aria-label={`${title} ${i + 1}`}
             />
             <button
