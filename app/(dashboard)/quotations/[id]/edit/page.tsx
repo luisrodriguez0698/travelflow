@@ -39,6 +39,8 @@ import { AgentSelect } from '@/components/agent-select';
 import { PaymentPlanEditor } from '@/components/payment-plan-editor';
 import { planError } from '@/lib/payment-plan';
 import { saleTotalFromItems } from '@/lib/booking-pricing';
+import { ItineraryEditor } from '@/components/itinerary/itinerary-editor';
+import { sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
 import { EditingPresence } from '@/components/editing-presence';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
@@ -82,6 +84,7 @@ export default function EditQuotationPage() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [bookingItems, setBookingItems] = useState<BookingItemData[]>([]);
+  const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormData);
 
   const [clientComboOpen, setClientComboOpen] = useState(false);
@@ -133,6 +136,7 @@ export default function EditQuotationPage() {
           notes: quotation.notes || '',
           expirationDate: quotation.expirationDate ? new Date(quotation.expirationDate) : null,
         });
+        setItinerary(sanitizeItinerary(quotation.itinerary));
         if (Array.isArray(quotation.items) && quotation.items.length > 0) {
           setBookingItems(quotation.items.map((item: any) => ({
             ...item,
@@ -161,7 +165,7 @@ export default function EditQuotationPage() {
   const profitPercent = netCost > 0 ? ((profit / netCost) * 100) : 0;
 
   // Borrador de la edicion: si se cae el internet o se cierra la pestaña, los cambios no se pierden
-  const editValue = useMemo(() => ({ formData, bookingItems, sellerId, paymentAmounts, paymentDates }), [formData, bookingItems, sellerId, paymentAmounts, paymentDates]);
+  const editValue = useMemo(() => ({ formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates }), [formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates]);
   const editBaseline = useRef<string | null>(null);
   if (!loading && editBaseline.current === null) editBaseline.current = JSON.stringify(editValue);
   const draft = useFormDraft({
@@ -171,6 +175,7 @@ export default function EditQuotationPage() {
     restore: (d) => {
       setFormData({ ...initialFormData, ...d.formData });
       setBookingItems(Array.isArray(d.bookingItems) ? d.bookingItems : []);
+      setItinerary(sanitizeItinerary(d.itinerary));
       setSellerId(d.sellerId ?? null);
       setPaymentAmounts(d.paymentAmounts ?? null);
       setPaymentDates(d.paymentDates ?? null);
@@ -216,6 +221,7 @@ export default function EditQuotationPage() {
           downPayment: formData.downPayment,
           numberOfPayments: formData.numberOfPayments,
           notes: formData.notes || null,
+          itinerary,
           expirationDate: formData.expirationDate ? formData.expirationDate.toISOString() : null,
           paymentFrequency: formData.paymentFrequency,
           paymentStartDate: formData.paymentStartDate?.toISOString() || null,
@@ -494,6 +500,14 @@ export default function EditQuotationPage() {
               <DatePicker value={formData.expirationDate || undefined} onChange={(date) => setFormData(p => ({ ...p, expirationDate: date || null }))} />
               <p className="text-xs text-muted-foreground">Fecha hasta la cual esta cotizacion es valida</p>
             </div>
+          </Card>
+          {/* Card 4: Itinerario (opcional; sale en el link del cliente y en la presentacion) */}
+          <Card data-tour="form-itinerary" className="p-5 space-y-3">
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Itinerario <span className="normal-case font-normal">(opcional)</span></p>
+              <p className="text-xs text-muted-foreground mt-0.5">Lo que hará el cliente cada día. Se ve en su link y en la presentación.</p>
+            </div>
+            <ItineraryEditor value={itinerary} onChange={setItinerary} departureDate={formData.departureDate} />
           </Card>
         </div>
 

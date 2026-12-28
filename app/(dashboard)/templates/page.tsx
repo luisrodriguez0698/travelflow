@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -15,7 +15,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { LayoutTemplate, Plus, Search, Loader2, Pencil, Trash2, ShoppingCart, FileText } from 'lucide-react';
+import { LayoutTemplate, Plus, Search, Pencil, Trash2, ShoppingCart, FileText, MapPin, CalendarDays, ArrowUpDown } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { MultiSelectFilter } from '@/components/multi-select-filter';
+import { sanitizeItinerary, totalDays } from '@/lib/itinerary';
+import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
 import { PermissionGate } from '@/components/permission-gate';
 import { TemplateItemsSummary, templateNetCost } from '@/components/template-actions';
@@ -23,6 +27,18 @@ import type { PackageTemplateSummary } from '@/lib/package-template';
 import { CreatorHistoryButton } from '@/components/record-history';
 import { RowsSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
+
+type Content = 'all' | 'itinerary' | 'flight' | 'tour';
+type Sort = 'recent' | 'name' | 'price-asc' | 'price-desc';
+const CONTENT: { value: Content; label: string }[] = [
+  { value: 'all', label: 'Todas' },
+  { value: 'itinerary', label: 'Con itinerario' },
+  { value: 'flight', label: 'Con vuelo' },
+  { value: 'tour', label: 'Con tours' },
+];
+
+const itineraryDays = (t: PackageTemplateSummary) => totalDays(sanitizeItinerary(t.itinerary));
+const hasType = (t: PackageTemplateSummary, type: string) => t.items.some((i) => i.type === type);
 
 const formatCurrency = (n: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
@@ -32,6 +48,40 @@ export default function TemplatesPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<PackageTemplateSummary | null>(null);
+  const [destFilter, setDestFilter] = useState<string[]>([]);
+  const [content, setContent] = useState<Content>('all');
+  const [sort, setSort] = useState<Sort>('recent');
+
+  // Destinos disponibles (de los hoteles de cada plantilla), con cuantas hay de cada uno
+  const destOptions = useMemo(() => {
+    const map = new Map<string, { id: string; label: string; count: number }>();
+    for (const t of templates)
+      for (const d of t.destinations ?? []) {
+        const cur = map.get(d.id) ?? { id: d.id, label: d.name, count: 0 };
+        cur.count++;
+        map.set(d.id, cur);
+      }
+    return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  }, [templates]);
+
+  // Filtros y orden en el momento (sin volver a cargar)
+  const visible = useMemo(() => {
+    const list = templates.filter((t) => {
+      if (destFilter.length && !(t.destinations ?? []).some((d) => destFilter.includes(d.id))) return false;
+      if (content === 'itinerary') return itineraryDays(t) > 0;
+      if (content === 'flight') return hasType(t, 'FLIGHT');
+      if (content === 'tour') return hasType(t, 'TOUR');
+      return true;
+    });
+    const by: Record<Sort, (a: PackageTemplateSummary, b: PackageTemplateSummary) => number> = {
+      recent: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+      name: (a, b) => a.name.localeCompare(b.name, 'es'),
+      'price-asc': (a, b) => a.totalPrice - b.totalPrice,
+      'price-desc': (a, b) => b.totalPrice - a.totalPrice,
+    };
+    return [...list].sort(by[sort]);
+  }, [templates, destFilter, content, sort]);
+  const filtering = destFilter.length > 0 || content !== 'all';
 
   const fetchTemplates = useCallback(async () => {
     setLoading(true);
@@ -84,31 +134,85 @@ export default function TemplatesPage() {
         </Link>
       </div>
 
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input data-tour="page-filters" placeholder="Buscar plantilla..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10" />
+      <div data-tour="page-filters" className="space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input placeholder="Buscar plantilla..." value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 pl-10" />
+          </div>
+          {destOptions.length > 0 && (
+            <MultiSelectFilter options={destOptions} value={destFilter} onChange={setDestFilter} label="Destino" icon={MapPin} placeholder="Buscar destino…" />
+          )}
+          <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
+            <SelectTrigger className="h-9 w-full sm:w-52">
+              <div className="flex min-w-0 items-center gap-2">
+                <ArrowUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="truncate">
+                  <SelectValue />
+                </span>
+              </div>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recent">Más recientes</SelectItem>
+              <SelectItem value="name">Nombre (A → Z)</SelectItem>
+              <SelectItem value="price-asc">Precio: menor a mayor</SelectItem>
+              <SelectItem value="price-desc">Precio: mayor a menor</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {/* Categorias rapidas: en celular se deslizan a lo ancho */}
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {CONTENT.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              onClick={() => setContent(c.value)}
+              className={cn(
+                'shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                content === c.value ? 'border-transparent bg-foreground text-background' : 'bg-card text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
         <div className="flex justify-center py-12">
           <RowsSkeleton rows={3} />
         </div>
-      ) : templates.length === 0 ? (
+      ) : visible.length === 0 ? (
         <Card>
           <EmptyState
             icon={LayoutTemplate}
-            title={search ? 'Sin resultados' : 'Aún no hay plantillas'}
+            title={search || filtering ? 'Sin resultados' : 'Aún no hay plantillas'}
             description={
-              search
-                ? `No hay plantillas que coincidan con "${search}".`
+              search || filtering
+                ? search
+                  ? `No hay plantillas que coincidan con "${search}".`
+                  : 'Ninguna plantilla coincide con los filtros.'
                 : 'Guarda tus paquetes más vendidos y cotiza en segundos. Crea una aquí o usa «Guardar como plantilla» al capturar una venta o cotización.'
             }
-            action={search ? <Button variant="outline" onClick={() => setSearch('')}>Limpiar búsqueda</Button> : undefined}
+            action={
+              search || filtering ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch('');
+                    setDestFilter([]);
+                    setContent('all');
+                  }}
+                >
+                  Limpiar filtros
+                </Button>
+              ) : undefined
+            }
           />
         </Card>
       ) : (
         <div data-tour="page-list" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {templates.map((t) => {
+          {visible.map((t) => {
             const net = templateNetCost(t.items);
             const profit = t.totalPrice - net;
             return (
@@ -134,6 +238,21 @@ export default function TemplatesPage() {
                     </Button>
                   </div>
                 </div>
+
+                {((t.destinations?.length ?? 0) > 0 || itineraryDays(t) > 0) && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {t.destinations?.map((d) => (
+                      <span key={d.id} className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
+                        <MapPin className="h-3 w-3" /> {d.name}
+                      </span>
+                    ))}
+                    {itineraryDays(t) > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
+                        <CalendarDays className="h-3 w-3" /> Itinerario · {itineraryDays(t)} {itineraryDays(t) === 1 ? 'día' : 'días'}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <TemplateItemsSummary items={t.items} />
 

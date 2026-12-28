@@ -7,9 +7,9 @@ import { mexicoMonthDay, type SeasonId } from './seasonal';
 export type CardAudience = 'team' | 'clients';
 
 interface SeasonCopy {
-  /** Titulo grande de la postal. */
-  title: (year: number) => string;
-  /** Frase corta bajo el saludo del inicio. {agencia} = nombre de la agencia. */
+  /** Titulo grande de la postal (years: los que cumple la agencia en su aniversario). */
+  title: (year: number, years: number) => string;
+  /** Frase corta bajo el saludo del inicio. {agencia} = nombre de la agencia, {años} = "3 años". */
   short: string;
   /** De Pilo para el equipo de la agencia. */
   team: string[];
@@ -98,6 +98,20 @@ export const SEASON_COPY: Record<SeasonId, SeasonCopy> = {
       'Hay viajes que se hacen con el corazón. Hoy recordamos con cariño a quienes nos acompañan desde el recuerdo.',
     ],
   },
+  aniversario: {
+    title: (_year, years) => (years === 1 ? '¡Feliz primer aniversario!' : `¡Felices ${years} años!`),
+    short: '¡Felicidades por {años}, {agencia}! 🎉',
+    team: [
+      'Cada viaje que organizaron es parte de esta historia, {agencia}. Gracias por estos {años}: lo mejor todavía está por despegar.',
+      '{años} llevando sueños a todos lados. ¡Felicidades, equipo de {agencia}! Que vengan muchos aniversarios más y muchos viajeros felices.',
+      'Hoy celebramos {años} de {agencia}: de clientes que regresan, de destinos nuevos y de un equipo que hace que todo salga bien. ¡Felicidades!',
+    ],
+    clients: [
+      'Hoy cumplimos {años} y lo celebramos contigo. Gracias por confiarnos tus viajes y por dejarnos ser parte de tus mejores recuerdos. ¡Vamos por muchos más!',
+      '{años} haciendo realidad viajes increíbles gracias a ti. ¡Gracias por viajar con nosotros! Lo mejor está por venir ✈️',
+      'Celebramos {años} de historias, destinos y sonrisas. Nada de esto sería posible sin ti. ¡Gracias por elegirnos!',
+    ],
+  },
 };
 
 /** Hash pequeño y estable (cada agencia ve "su" mensaje). */
@@ -117,12 +131,13 @@ export function seasonYear(season: SeasonId, date: Date): number {
   return season === 'anio-nuevo' && month === 12 ? year + 1 : year;
 }
 
-const fill = (text: string, agency: string) => text.replace(/\{agencia\}/g, agency || 'tu agencia');
+const yearsText = (years: number) => `${years} ${years === 1 ? 'año' : 'años'}`;
+const fill = (text: string, agency: string, years = 0) => text.replace(/\{agencia\}/g, agency || 'tu agencia').replace(/\{años\}/g, yearsText(years));
 
 /** Mensaje de la agencia para esa temporada: fijo por agencia y año (el siguiente año cambia). */
-export function seasonMessage(season: SeasonId, audience: CardAudience, agencyId: string, agency: string, year: number): string {
+export function seasonMessage(season: SeasonId, audience: CardAudience, agencyId: string, agency: string, year: number, years = 0): string {
   const list = SEASON_COPY[season][audience];
-  return fill(list[hash(`${agencyId}|${season}|${year}|${audience}`) % list.length], agency);
+  return fill(list[hash(`${agencyId}|${season}|${year}|${audience}`) % list.length], agency, years);
 }
 
 // ── Fin de año: resumen del año + deseo tipo galleta de la suerte ──
@@ -162,10 +177,10 @@ export function seasonFortune(agencyId: string, nextYear: number): string {
 /** El resumen solo se usa si hubo actividad: sin ventas queda el mensaje normal. */
 export const hasRecap = (recap: SeasonRecap | null | undefined): recap is SeasonRecap => !!recap && recap.trips > 0;
 
-export function seasonShort(season: SeasonId, agency: string): string {
-  return fill(SEASON_COPY[season].short, agency);
+export function seasonShort(season: SeasonId, agency: string, years = 0): string {
+  return fill(SEASON_COPY[season].short, agency, years);
 }
 
-export function seasonTitle(season: SeasonId, year: number): string {
-  return SEASON_COPY[season].title(year);
+export function seasonTitle(season: SeasonId, year: number, years = 0): string {
+  return SEASON_COPY[season].title(year, years);
 }

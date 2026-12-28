@@ -6,6 +6,7 @@ import gsap from 'gsap';
 import { AlertCircle, BookUser, Building2, Check, ClipboardList, Eye, FileText, HandHeart, Luggage, MessageCircle, PlaneTakeoff, Star, UserPlus, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { SnowCap } from '@/components/seasonal';
 import { InfoHint } from '@/components/info-hint';
 import { WhatsAppConfirmDialog } from '@/components/whatsapp-confirm-dialog';
 import type { TodayKind, TodayTask } from '@/lib/dashboard-today';
@@ -143,6 +144,8 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
   }
 
   return (
+    <div className="relative">
+    <SnowCap />
     <Card className="p-4 sm:p-6">
       <div ref={root}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -245,5 +248,6 @@ export function TodayTasks({ tasks, more }: { tasks: TodayTask[]; more: number }
         onConfirm={() => confirm && sent(confirm)}
       />
     </Card>
+    </div>
   );
 }

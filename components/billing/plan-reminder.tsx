@@ -8,6 +8,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight, CalendarClock, HardDrive, Sparkles, Users, X } from 'lucide-react';
 import { formatBytes, formatMoney } from '@/lib/plans';
 import { cn } from '@/lib/utils';
+import { SnowCap } from '@/components/seasonal';
 import { PlanBadge } from './plan-badge';
 import { MiniBar, planCountdown, toneFor, usagePct, usePlanSummary } from './plan-usage';
 
@@ -51,6 +52,9 @@ export function PlanReminder() {
     : null;
 
   return (
+    // Envuelto: la tarjeta recorta lo que sale de su borde y la nieve va encimita
+    <div className="relative">
+    <SnowCap />
     <motion.div
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
@@ -145,5 +149,6 @@ export function PlanReminder() {
         )}
       </div>
     </motion.div>
+    </div>
   );
 }

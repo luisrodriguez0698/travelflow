@@ -163,7 +163,7 @@ export default async function DashboardPage() {
       where: { id: access.userId },
       select: {
         name: true,
-        tenant: { select: { id: true, name: true, logo: true, customDomain: true, customDomainVerifiedAt: true, googleReviewUrl: true, facebookReviewUrl: true } },
+        tenant: { select: { id: true, name: true, logo: true, anniversaryDate: true, customDomain: true, customDomainVerifiedAt: true, googleReviewUrl: true, facebookReviewUrl: true } },
       },
     }),
     prisma.booking.findMany({
@@ -310,6 +310,7 @@ export default async function DashboardPage() {
         agencyId={me?.tenant.id ?? access.tenantId}
         agencyName={agencyName}
         agencyLogo={me?.tenant.logo ?? null}
+        agencyAnniversary={me?.tenant.anniversaryDate ? me.tenant.anniversaryDate.toISOString().slice(0, 10) : null}
       />
 
       {/* Recordatorio del plan: proximo pago y uso (solo administradores) */}

@@ -33,8 +33,35 @@ export async function GET(request: NextRequest) {
       : [];
     const creatorMap = Object.fromEntries(creators.map((u) => [u.id, u.name || u.email]));
 
+    // Destinos de cada plantilla (de sus hoteles) para filtrar y agrupar en la lista
+    const itemsOf = (t: (typeof templates)[number]) => sanitizeTemplateItems(t.items);
+    const hotelIds = [...new Set(templates.flatMap((t) => itemsOf(t).map((i) => i.hotelId)).filter((v): v is string => typeof v === 'string'))];
+    const hotels = hotelIds.length
+      ? await prisma.hotel.findMany({ where: { tenantId, id: { in: hotelIds } }, select: { id: true, destinationId: true } })
+      : [];
+    const hotelDest = Object.fromEntries(hotels.map((h) => [h.id, h.destinationId]));
+    const destIdsOf = (t: (typeof templates)[number]) =>
+      [
+        ...new Set(
+          itemsOf(t)
+            .map((i) => (typeof i.destinationId === 'string' && i.destinationId) || (typeof i.hotelId === 'string' && hotelDest[i.hotelId]) || null)
+            .filter((v): v is string => !!v)
+        ),
+      ];
+    const destIds = [...new Set(templates.flatMap(destIdsOf))];
+    const destinations = destIds.length
+      ? await prisma.destination.findMany({ where: { tenantId, id: { in: destIds } }, select: { id: true, name: true } })
+      : [];
+    const destName = Object.fromEntries(destinations.map((d) => [d.id, d.name]));
+
     return NextResponse.json(
-      templates.map((t) => ({ ...t, creatorName: t.createdBy ? creatorMap[t.createdBy] || null : null }))
+      templates.map((t) => ({
+        ...t,
+        creatorName: t.createdBy ? creatorMap[t.createdBy] || null : null,
+        destinations: destIdsOf(t)
+          .filter((id) => destName[id])
+          .map((id) => ({ id, name: destName[id] })),
+      }))
     );
   } catch (error: any) {
     if (error.message === 'Unauthorized') {

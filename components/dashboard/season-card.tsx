@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { getFontEmbedCSS, toPng } from 'html-to-image';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Copy, Download, Loader2, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -33,6 +34,7 @@ const LABEL: Record<SeasonId, string> = {
   madres: '10 de mayo',
   patrias: 'Fiestas patrias',
   muertos: 'Día de Muertos',
+  aniversario: 'Aniversario',
 };
 
 const THEMES: Record<SeasonId, { bg: string; ink: string; sub: string; pill: string; deco: string[] }> = {
@@ -78,6 +80,13 @@ const THEMES: Record<SeasonId, { bg: string; ink: string; sub: string; pill: str
     pill: 'rgba(251,146,60,0.22)',
     deco: ['🌼', '🏵️', '🕯️', '✨', '🌼', '💀', '🏵️'],
   },
+  aniversario: {
+    bg: 'linear-gradient(160deg,#3b0764 0%,#7c2d12 55%,#d97706 100%)',
+    ink: '#ffffff',
+    sub: 'rgba(255,255,255,0.88)',
+    pill: 'rgba(251,191,36,0.24)',
+    deco: ['🎉', '✨', '🎈', '⭐', '🎊', '🥂', '✨'],
+  },
 };
 
 /** Donde va cada adorno (en %), fijo para que la postal siempre se vea igual. */
@@ -90,6 +99,132 @@ const DECO_SPOTS = [
   { top: 64, left: 3, size: 20, rotate: -6, opacity: 0.7 },
   { top: 88, left: 86, size: 16, rotate: 6, opacity: 0.6 },
 ];
+
+/** Colores del sobre por temporada (cuerpo, solapas, sello y lo que lleva el sello). */
+const ENVELOPES: Record<SeasonId, { back: string; front: string; side: string; flap: string; seal: string; mark: string }> = {
+  navidad: { back: '#7f1d1d', front: '#c62828', side: '#a91f1f', flap: '#dc3434', seal: '#f5c34b', mark: '❄️' },
+  'anio-nuevo': { back: '#1e1b4b', front: '#4338ca', side: '#3730a3', flap: '#5b5bd6', seal: '#f5c34b', mark: '✨' },
+  amor: { back: '#be185d', front: '#f472b6', side: '#ec4899', flap: '#f9a8d4', seal: '#e11d48', mark: '❤️' },
+  madres: { back: '#db2777', front: '#fbcfe8', side: '#f9a8d4', flap: '#fce7f3', seal: '#ec4899', mark: '🌸' },
+  patrias: { back: '#14532d', front: '#16a34a', side: '#15803d', flap: '#22c55e', seal: '#dc2626', mark: '🇲🇽' },
+  muertos: { back: '#7c2d12', front: '#ea580c', side: '#c2410c', flap: '#f97316', seal: '#7c3aed', mark: '🌼' },
+  aniversario: { back: '#78350f', front: '#f59e0b', side: '#d97706', flap: '#fbbf24', seal: '#be123c', mark: '🎉' },
+};
+
+/**
+ * Sobre que se abre: la solapa gira, sale la carta y vuelan adornos. onOpened
+ * avisa cuando termina para mostrar la postal. Con "reducir movimiento" se abre directo.
+ */
+function Envelope({ season, to, waitForTap, onOpened }: { season: SeasonId; to: string; waitForTap: boolean; onOpened: () => void }) {
+  const env = ENVELOPES[season];
+  const deco = THEMES[season].deco;
+  const reduce = useReducedMotion();
+  const [opening, setOpening] = useState(false);
+  const [flapBehind, setFlapBehind] = useState(false);
+  const done = useRef(false);
+
+  const open = () => {
+    if (opening) return;
+    setOpening(true);
+    setTimeout(() => setFlapBehind(true), 260); // a media vuelta la solapa pasa detras de la carta
+    setTimeout(() => {
+      if (!done.current) {
+        done.current = true;
+        onOpened();
+      }
+    }, 1500);
+  };
+
+  useEffect(() => {
+    if (reduce) {
+      onOpened();
+      return;
+    }
+    if (!waitForTap) {
+      const t = setTimeout(open, 450);
+      return () => clearTimeout(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="flex flex-col items-center gap-5 pb-4 pt-24">
+      <motion.button
+        type="button"
+        onClick={open}
+        aria-label="Abrir la carta"
+        className="relative aspect-[3/2] w-full max-w-[300px] cursor-pointer select-none rounded-xl outline-none [perspective:900px]"
+        animate={opening ? { y: 0, rotate: 0 } : { y: [0, -6, 0], rotate: [0, -1.5, 0, 1.5, 0] }}
+        transition={opening ? { duration: 0.3 } : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+        whileHover={opening ? undefined : { scale: 1.03 }}
+        whileTap={opening ? undefined : { scale: 0.97 }}
+      >
+        {/* Sombra */}
+        <span className="absolute -bottom-5 left-[12%] right-[12%] h-4 rounded-[50%] bg-black/25 blur-md" />
+        {/* Fondo del sobre */}
+        <span className="absolute inset-0 rounded-xl" style={{ background: env.back }} />
+        {/* La carta: sube al abrir */}
+        <motion.span
+          className="absolute left-[7%] right-[7%] top-[7%] flex h-[86%] flex-col items-center justify-start gap-1.5 rounded-lg bg-white px-3 pt-4 text-center shadow-md"
+          style={{ zIndex: 2 }}
+          initial={false}
+          animate={opening ? { y: '-58%' } : { y: '0%' }}
+          transition={{ delay: 0.45, duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Para</span>
+          <span className="line-clamp-1 text-sm font-bold text-slate-800">{to}</span>
+          <span className="text-2xl leading-none">{env.mark}</span>
+          <span className="mt-1 h-1 w-3/4 rounded-full bg-slate-200" />
+          <span className="h-1 w-2/3 rounded-full bg-slate-200" />
+        </motion.span>
+        {/* Bolsillo del frente: tres solapas en V (la carta queda adentro) */}
+        <span className="absolute inset-0 rounded-xl" style={{ zIndex: 3, background: env.side, clipPath: 'polygon(0 0, 50% 56%, 0 100%)' }} />
+        <span className="absolute inset-0 rounded-xl" style={{ zIndex: 3, background: env.side, clipPath: 'polygon(100% 0, 50% 56%, 100% 100%)' }} />
+        <span className="absolute inset-0 rounded-xl" style={{ zIndex: 4, background: env.front, clipPath: 'polygon(0 100%, 50% 48%, 100% 100%)' }} />
+        {/* Solapa de arriba: gira hacia atras */}
+        <motion.span
+          className="absolute inset-x-0 top-0 h-[58%] rounded-t-xl [transform-origin:top] [backface-visibility:visible]"
+          style={{ zIndex: flapBehind ? 1 : 5, background: env.flap, clipPath: 'polygon(0 0, 100% 0, 50% 100%)' }}
+          initial={false}
+          animate={opening ? { rotateX: 180 } : { rotateX: 0 }}
+          transition={{ duration: 0.55, ease: [0.4, 0, 0.2, 1] }}
+        />
+        {/* Sello */}
+        <motion.span
+          className="absolute left-1/2 top-[58%] flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-lg shadow-lg ring-4 ring-white/25"
+          style={{ zIndex: 6, background: env.seal }}
+          animate={opening ? { scale: 0, opacity: 0 } : { scale: [1, 1.08, 1] }}
+          transition={opening ? { duration: 0.2 } : { duration: 1.6, repeat: Infinity }}
+        >
+          {env.mark}
+        </motion.span>
+        {/* Adornos que salen volando al abrir */}
+        <AnimatePresence>
+          {opening &&
+            [0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <motion.span
+                key={i}
+                className="pointer-events-none absolute left-1/2 top-[30%] text-lg"
+                style={{ zIndex: 7 }}
+                initial={{ x: 0, y: 0, opacity: 0, scale: 0.4 }}
+                animate={{ x: (i - 3) * 34 + (i % 2 ? 8 : -8), y: -90 - (i % 3) * 22, opacity: [0, 1, 0], scale: [0.4, 1.1, 0.8], rotate: (i - 3) * 14 }}
+                transition={{ delay: 0.5 + i * 0.05, duration: 1.1, ease: 'easeOut' }}
+              >
+                {deco[i % deco.length]}
+              </motion.span>
+            ))}
+        </AnimatePresence>
+      </motion.button>
+      <motion.p
+        className="text-sm text-muted-foreground"
+        animate={opening ? { opacity: 0 } : { opacity: [0.6, 1, 0.6] }}
+        transition={opening ? { duration: 0.2 } : { duration: 2, repeat: Infinity }}
+      >
+        Toca el sobre para abrirlo
+      </motion.p>
+    </div>
+  );
+}
 
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
@@ -137,11 +272,13 @@ interface PostcardProps {
   /** Solo en la postal del equipo de fin de año (con actividad). */
   recap?: SeasonRecap | null;
   fortune?: string;
+  /** Aniversario: los años que cumple la agencia. */
+  years?: number;
 }
 
 /** La postal en si (es lo que se exporta a imagen). */
 export const SeasonPostcard = forwardRef<HTMLDivElement, PostcardProps>(function SeasonPostcard(
-  { season, year, audience, agencyName, logo, message, recap, fortune },
+  { season, year, audience, agencyName, logo, message, recap, fortune, years = 0 },
   ref,
 ) {
   const theme = THEMES[season];
@@ -173,7 +310,7 @@ export const SeasonPostcard = forwardRef<HTMLDivElement, PostcardProps>(function
 
         <div className={cn('flex items-center justify-center', withRecap ? 'mt-2 h-[72px]' : 'mt-3 h-[96px]')}>
           {team ? (
-            <PlaneMascot size={withRecap ? 100 : 132} mood="happy" />
+            <PlaneMascot size={withRecap ? 100 : 132} mood="happy" costume={season} />
           ) : logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logo} alt="" className="max-h-[88px] max-w-[180px] rounded-2xl bg-white object-contain p-2 shadow-lg" />
@@ -188,7 +325,7 @@ export const SeasonPostcard = forwardRef<HTMLDivElement, PostcardProps>(function
           </p>
         )}
         <h2 className={cn('mt-1 font-extrabold leading-[1.1] tracking-tight', withRecap ? 'text-[24px]' : 'text-[27px]')}>
-          {withRecap ? `Tu ${recap.year} en viajes` : seasonTitle(season, year)}
+          {withRecap ? `Tu ${recap.year} en viajes` : seasonTitle(season, year, years)}
         </h2>
 
         {withRecap ? (
@@ -253,6 +390,8 @@ export function SeasonCardDialog({
   agencyId,
   agencyName,
   agencyLogo,
+  waitForTap = false,
+  years = 0,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -261,8 +400,13 @@ export function SeasonCardDialog({
   agencyId: string;
   agencyName: string;
   agencyLogo: string | null;
+  /** Primera vez: el sobre espera a que lo toquen (si no, se abre solito). */
+  waitForTap?: boolean;
+  /** Aniversario de la agencia: los años que cumple. */
+  years?: number;
 }) {
   const [audience, setAudience] = useState<CardAudience>('team');
+  const [opened, setOpened] = useState(false);
   const [logo, setLogo] = useState<string | null>(null);
   const [busy, setBusy] = useState<'png' | 'share' | null>(null);
   // Resumen del año (fin de año): undefined = cargando, null = no aplica o sin datos
@@ -294,8 +438,8 @@ export function SeasonCardDialog({
 
   const team = audience === 'team';
   const name = agencyName || 'tu agencia';
-  const title = seasonTitle(season, year);
-  const message = seasonMessage(season, audience, agencyId, agencyName, year);
+  const title = seasonTitle(season, year, years);
+  const message = seasonMessage(season, audience, agencyId, agencyName, year, years);
   const withRecap = team && hasRecap(recap);
   const fortune = withRecap ? seasonFortune(agencyId, recap.year + 1) : undefined;
   const loading = team && recap === undefined;
@@ -366,75 +510,107 @@ export function SeasonCardDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[440px]">
-        <DialogHeader>
-          <DialogTitle>{team ? `Pilo tiene un mensaje para ${name} 💌` : 'Postal para tus clientes'}</DialogTitle>
-          <DialogDescription>
-            {team ? 'Descárgala o compártela con tu equipo y en tus redes.' : `Lista para publicar en tus redes, a nombre de ${name}.`}
-          </DialogDescription>
-        </DialogHeader>
+        {/* En celular la hoja no separa sus partes: el espacio va aqui (gap) */}
+        <div className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>
+              {!opened
+                ? season === 'aniversario'
+                  ? `¡Feliz aniversario, ${name}! 🎉`
+                  : `Pilo te mandó una carta 💌`
+                : team
+                  ? `Pilo tiene un mensaje para ${name} 💌`
+                  : 'Postal para tus clientes'}
+            </DialogTitle>
+            <DialogDescription>
+              {!opened
+                ? season === 'aniversario'
+                  ? 'Pilo te trajo una carta por tu aniversario. ¡Ábrela!'
+                  : `Es para ${name}. ¡Ábrela!`
+                : team
+                  ? 'Descárgala o compártela con tu equipo y en tus redes.'
+                  : `Lista para publicar en tus redes, a nombre de ${name}.`}
+            </DialogDescription>
+          </DialogHeader>
 
-        {/* Para quien es la postal */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-sm font-medium">
-          {(
-            [
-              ['team', 'Para tu equipo'],
-              ['clients', 'Para tus clientes'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setAudience(value)}
-              className={cn(
-                'rounded-lg px-3 py-1.5 transition-colors',
-                audience === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex justify-center">
-          {loading ? (
-            <div
-              className="flex shrink-0 items-center justify-center rounded-[28px]"
-              style={{ width: CARD_W, height: CARD_H, background: THEMES[season].bg }}
-              aria-label="Preparando tu postal"
-            >
-              <Loader2 className="h-8 w-8 animate-spin text-white/80" />
-            </div>
+          {!opened ? (
+            <Envelope season={season} to={name} waitForTap={waitForTap} onOpened={() => setOpened(true)} />
           ) : (
-            <SeasonPostcard
-              ref={cardRef}
-              season={season}
-              year={year}
-              audience={audience}
-              agencyName={agencyName}
-              logo={logo}
-              message={message}
-              recap={recap}
-              fortune={fortune}
-            />
-          )}
-        </div>
+            <motion.div className="flex flex-col gap-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
+              {/* Para quien es la postal */}
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-sm font-medium">
+                {(
+                  [
+                    ['team', 'Para tu equipo'],
+                    ['clients', 'Para tus clientes'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setAudience(value)}
+                    className={cn(
+                      'rounded-lg px-3 py-1.5 transition-colors',
+                      audience === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
-        {!team && (
-          <Button variant="outline" onClick={() => void copyText()}>
-            <Copy className="mr-2 h-4 w-4" />
-            Copiar texto
-          </Button>
-        )}
-        <div className="flex gap-2">
-          <Button className="flex-1" variant={isTouch() ? 'outline' : 'default'} disabled={!!busy || loading} onClick={() => void download()}>
-            {busy === 'png' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-            Descargar
-          </Button>
-          {isTouch() && (
-            <Button className="flex-1" disabled={!!busy || loading} onClick={() => void share()}>
-              {busy === 'share' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}
-              Compartir
-            </Button>
+              {/* La postal sale del sobre */}
+              <motion.div
+                className="flex justify-center"
+                initial={{ y: 40, scale: 0.9, opacity: 0 }}
+                animate={{ y: 0, scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 180, damping: 18 }}
+              >
+                {loading ? (
+                  <div
+                    className="flex shrink-0 items-center justify-center rounded-[28px]"
+                    style={{ width: CARD_W, height: CARD_H, background: THEMES[season].bg }}
+                    aria-label="Preparando tu postal"
+                  >
+                    <Loader2 className="h-8 w-8 animate-spin text-white/80" />
+                  </div>
+                ) : (
+                  <SeasonPostcard
+                    ref={cardRef}
+                    season={season}
+                    year={year}
+                    audience={audience}
+                    agencyName={agencyName}
+                    logo={logo}
+                    message={message}
+                    recap={recap}
+                    fortune={fortune}
+                    years={years}
+                  />
+                )}
+              </motion.div>
+
+              <div className="flex flex-col gap-2 pt-1">
+                {!team && (
+                  <Button variant="outline" className="w-full" onClick={() => void copyText()}>
+                    <Copy className="mr-2 h-4 w-4" />
+                    Copiar texto
+                  </Button>
+                )}
+                <div className="grid grid-cols-2 gap-2 [&>*:only-child]:col-span-2">
+                  <Button variant={isTouch() ? 'outline' : 'default'} disabled={!!busy || loading} onClick={() => void download()}>
+                    {busy === 'png' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                    Descargar
+                  </Button>
+                  {isTouch() && (
+                    <Button disabled={!!busy || loading} onClick={() => void share()}>
+                      {busy === 'share' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}
+                      Compartir
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </motion.div>
           )}
         </div>
       </DialogContent>

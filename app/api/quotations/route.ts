@@ -1,3 +1,4 @@
+import { itineraryForDb } from '@/lib/itinerary-db';
 import { NextRequest, NextResponse } from 'next/server';
 import { linkBookingToLead } from '@/lib/leads';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
@@ -173,6 +174,7 @@ async function createQuotation(request: NextRequest) {
         supplierDeadline: body.supplierDeadline ? new Date(body.supplierDeadline) : null,
         expirationDate: body.expirationDate ? new Date(body.expirationDate) : null,
         hotelId: body.hotelId || null,
+        ...(body.itinerary !== undefined && { itinerary: itineraryForDb(body.itinerary) }),
 
         createdBy: agent.agentId,
         paymentFrequency: body.paymentFrequency || 'QUINCENAL',

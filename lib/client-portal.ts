@@ -396,6 +396,8 @@ export async function loadQuoteData(bookingId: string) {
     acceptedAt: b.quoteAcceptedAt?.toISOString() ?? null,
     acceptedName: b.quoteAcceptedName ?? null,
     signed: Boolean(b.quoteSignature),
+    // Itinerario dia por dia (validado de nuevo: solo texto plano)
+    itinerary: sanitizeItinerary(b.itinerary),
     ...services,
     accounts: await depositAccounts(b.tenantId),
   };

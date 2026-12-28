@@ -2,7 +2,8 @@
 // Logica pura, sin React: decide que temporada aplica en una fecha dada
 // (hora del centro de México) para que sea facil de probar.
 
-export type SeasonId = 'navidad' | 'anio-nuevo' | 'amor' | 'madres' | 'patrias' | 'muertos';
+// 'aniversario' no tiene fechas fijas: es el aniversario de cada agencia (ver anniversaryYears)
+export type SeasonId = 'navidad' | 'anio-nuevo' | 'amor' | 'madres' | 'patrias' | 'muertos' | 'aniversario';
 
 export type ParticleKind = 'snow' | 'emoji' | 'confetti';
 
@@ -34,13 +35,20 @@ export const SEASONS: Record<SeasonId, SeasonTheme> = {
     colors: ['#16a34a', '#f8fafc', '#dc2626'],
   },
   muertos: { id: 'muertos', greeting: '¡Feliz Día de Muertos!', particle: 'emoji', emojis: ['🌼', '🏵️', '🕯️', '💀'] },
+  aniversario: {
+    id: 'aniversario',
+    greeting: '¡Feliz aniversario!',
+    particle: 'confetti',
+    colors: ['#fbbf24', '#f59e0b', '#f472b6', '#38bdf8', '#a78bfa'],
+  },
 };
 
 /** [mes, dia] inclusive. Si inicio > fin, el rango cruza el año (dic → ene). */
 const RANGES: { id: SeasonId; from: [number, number]; to: [number, number] }[] = [
   { id: 'anio-nuevo', from: [12, 31], to: [1, 2] },
   { id: 'navidad', from: [12, 1], to: [1, 6] },
-  { id: 'amor', from: [2, 10], to: [2, 14] },
+  // Todo febrero hasta el 14 (corazones); despues ya paso el dia
+  { id: 'amor', from: [2, 1], to: [2, 14] },
   { id: 'madres', from: [5, 6], to: [5, 10] },
   { id: 'patrias', from: [9, 13], to: [9, 16] },
   { id: 'muertos', from: [10, 28], to: [11, 2] },
@@ -67,6 +75,32 @@ export function seasonFor(date: Date): SeasonTheme | null {
   return null;
 }
 
+/** Dias que dura la carta de aniversario (el dia y los 2 siguientes, por si cae en fin de semana). */
+export const ANNIVERSARY_DAYS = 3;
+
+/**
+ * Años que cumple la agencia si su aniversario (YYYY-MM-DD, el que guardo en
+ * Configuracion) cae en esta fecha o en los dias siguientes; si no, null.
+ * Cada agencia tiene su fecha. Desde el primer año (no el dia que se fundo).
+ * Un 29 de febrero se celebra el 28 en años no bisiestos.
+ */
+export function anniversaryYears(anniversary: string | null | undefined, date: Date): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(anniversary ?? '');
+  if (!m) return null;
+  const [y0, m0, d0] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const year = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', year: 'numeric' }).format(date));
+  const [month, day] = mexicoMonthDay(date);
+  const today = Date.UTC(year, month - 1, day);
+  // El de este año y el del año pasado (si cae el 31 de diciembre, la ventana cruza el año)
+  for (const y of [year, year - 1]) {
+    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    const dd = m0 === 2 && d0 === 29 && !leap ? 28 : d0;
+    const diff = (today - Date.UTC(y, m0 - 1, dd)) / 86_400_000;
+    if (diff >= 0 && diff < ANNIVERSARY_DAYS) return y - y0 >= 1 ? y - y0 : null;
+  }
+  return null;
+}
+
 export function isSeasonId(value: string | null | undefined): value is SeasonId {
   return !!value && Object.prototype.hasOwnProperty.call(SEASONS, value);
 }
@@ -81,6 +115,27 @@ export function isSeasonalEnabled(): boolean {
   } catch {
     return true;
   }
+}
+
+/** Solo el fondo animado (nieve, corazones, confeti y la nieve sobre tarjetas). Pilo y la postal siguen. */
+const BACKDROP_KEY = 'niix:seasonal-backdrop-off';
+
+export function isSeasonalBackdropEnabled(): boolean {
+  try {
+    return localStorage.getItem(BACKDROP_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+export function setSeasonalBackdropEnabled(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(BACKDROP_KEY);
+    else localStorage.setItem(BACKDROP_KEY, '1');
+  } catch {
+    /* modo privado: no se guarda */
+  }
+  window.dispatchEvent(new Event(SEASONAL_CHANGE_EVENT));
 }
 
 export function setSeasonalEnabled(on: boolean) {

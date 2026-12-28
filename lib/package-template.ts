@@ -72,6 +72,8 @@ export interface PackageTemplateSummary {
   itinerary?: unknown;
   creatorName?: string | null;
   updatedAt: string;
+  /** Destinos de sus hoteles (para filtrar la lista). */
+  destinations?: { id: string; name: string }[];
 }
 
 export const templateSchema = z.object({

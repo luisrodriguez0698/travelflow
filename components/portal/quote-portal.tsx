@@ -1,15 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { CalendarDays, Check, ChevronDown, Clock, Eye, FileText, Loader2, MessageCircle, PenLine, Phone, Sparkles, Users, Wallet, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, Clock, Eye, FileText, Loader2, MessageCircle, PenLine, Phone, Play, Sparkles, Users, Wallet, X } from 'lucide-react';
+import { ItineraryView } from '@/components/itinerary/itinerary-view';
+import { isItineraryEmpty } from '@/lib/itinerary';
 import { daysUntil } from '@/lib/fixed-expense-rules';
 import type { QuoteData } from '@/lib/client-portal';
 import { cn } from '@/lib/utils';
 import { MadeWithNiix } from './made-with';
 import { SignaturePad, type SignaturePadHandle } from './signature-pad';
 import { DepositAccounts, Reveal, Section, TripServices, fmtDate, money, whatsappLink } from './trip-portal';
+
+// La presentacion (pantalla completa) solo se descarga si el cliente la abre
+const QuotePresentation = dynamic(() => import('@/components/presentation/quote-presentation').then((m) => m.QuotePresentation), { ssr: false });
 
 const FREQUENCY: Record<string, string> = { QUINCENAL: 'quincenales', MENSUAL: 'mensuales', PERSONALIZADO: '' };
 
@@ -37,6 +43,11 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
   const [signName, setSignName] = useState(data.clientName);
   const [hasSignature, setHasSignature] = useState(false);
   const pad = useRef<SignaturePadHandle>(null);
+  const [presenting, setPresenting] = useState(false);
+  // ?ver=presentacion: el link abre directo en modo presentacion
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('ver') === 'presentacion') setPresenting(true);
+  }, []);
 
   const cover = data.hotels.find((h) => h.images.length > 0)?.images[0] ?? null;
   const expiresIn = data.expirationDate ? daysUntil(data.expirationDate) : null;
@@ -124,6 +135,19 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
 
   return (
     <div className="min-h-[100dvh] bg-slate-50 text-slate-800">
+      {presenting && (
+        <QuotePresentation
+          data={data}
+          mode="client"
+          accepted={accepted}
+          contactHref={doubtsLink}
+          onClose={() => setPresenting(false)}
+          onAccept={() => {
+            setPresenting(false);
+            setSignOpen(true);
+          }}
+        />
+      )}
       {/* Aceptar con nombre y firma (la firma es opcional pero recomendada) */}
       <AnimatePresence>
         {signOpen && (
@@ -247,6 +271,16 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
                 </span>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => setPresenting(true)}
+              className="mt-6 inline-flex items-center gap-2.5 rounded-full bg-white py-2 pl-2 pr-5 text-sm font-bold text-slate-900 shadow-xl shadow-black/20 transition-transform hover:scale-[1.03] active:scale-[0.98]"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-sky-500 text-white">
+                <Play className="h-4 w-4 translate-x-px fill-current" />
+              </span>
+              Ver presentación de tu viaje
+            </button>
           </motion.div>
         </div>
       </header>
@@ -385,6 +419,12 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
         )}
 
         <TripServices data={data} />
+
+        {data.itinerary && !isItineraryEmpty(data.itinerary) && (
+          <Reveal>
+            <ItineraryView itinerary={data.itinerary} departureDate={data.departureDate} returnDate={data.returnDate} destination={data.destination} variant="portal" />
+          </Reveal>
+        )}
 
         {/* Plan de pagos */}
         {credit && (installments > 0 || data.downPayment > 0) && (

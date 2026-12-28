@@ -40,6 +40,8 @@ import {
   Plane,
   MapPinned,
   Package,
+  Presentation,
+  Pencil,
 } from 'lucide-react';
 import Link from 'next/link';
 import { format } from 'date-fns';
@@ -58,6 +60,8 @@ import { SupplierAllocation, useSupplierDebts, type AllocationValue } from '@/co
 import { BackButton, useCrumbLabel } from '@/components/nav-trail';
 import { EntityIcon } from '@/components/entity-link';
 import { QuoteAcceptanceCard, type QuoteAcceptanceInfo } from '@/components/quote-acceptance-card';
+import { ItineraryView } from '@/components/itinerary/itinerary-view';
+import { isItineraryEmpty, sanitizeItinerary } from '@/lib/itinerary';
 
 interface PaymentPlan {
   id: string;
@@ -129,6 +133,7 @@ interface Quotation extends QuoteAcceptanceInfo {
   status: string;
   notes?: string;
   expirationDate?: string;
+  itinerary?: unknown;
   client: {
     id: string;
     fullName: string;
@@ -349,6 +354,13 @@ export default function QuotationDetailPage() {
             autoOpen={sendIntent.open}
             conversationId={sendIntent.conversation}
           />
+          {/* Presentacion a pantalla completa para mostrarla frente al cliente */}
+          <Link href={`/presentar/${quotation.id}`}>
+            <Button variant="outline" className="w-full gap-2 border-indigo-300 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-700 dark:text-indigo-300 dark:hover:bg-indigo-950/30">
+              <Presentation className="h-4 w-4" />
+              Presentar
+            </Button>
+          </Link>
           <QuoteLinkButton quoteId={quotation.id} />
           {can('cotizaciones', 'edit') && can('ventas', 'create') && (<Button
             onClick={() => setShowConvertDialog(true)}
@@ -903,6 +915,27 @@ export default function QuotationDetailPage() {
           </Card>
         </>
       )}
+
+      {/* Itinerario (sale en el link del cliente y en la presentacion) */}
+      {(() => {
+        const itinerary = sanitizeItinerary(quotation.itinerary);
+        if (!itinerary || isItineraryEmpty(itinerary)) return null;
+        return (
+          <Card className="p-6">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h3 className="text-lg font-semibold">Itinerario</h3>
+              {can('cotizaciones', 'edit') && (
+                <Link href={`/quotations/${quotation.id}/edit`}>
+                  <Button variant="ghost" size="sm" className="gap-1.5">
+                    <Pencil className="h-3.5 w-3.5" /> Editar
+                  </Button>
+                </Link>
+              )}
+            </div>
+            <ItineraryView itinerary={itinerary} departureDate={quotation.departureDate} returnDate={quotation.returnDate} />
+          </Card>
+        );
+      })()}
 
       {/* Notes */}
       {quotation.notes && (

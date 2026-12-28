@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Eye, HandHeart, Link2, Loader2, MessageCircle, RefreshCw, Sparkles } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, HandHeart, Link2, Loader2, MessageCircle, Presentation, RefreshCw, Sparkles } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import {
   ResponsiveDialog as Dialog,
@@ -27,6 +28,10 @@ export interface QuoteShareInfo {
   destination: string | null;
 }
 
+// El link puede abrir directo en modo presentacion (se recuerda por dispositivo)
+const PRESENT_KEY = 'niix:quote-link-presentation';
+const withPresentation = (url: string, on: boolean) => (on ? `${url}${url.includes('?') ? '&' : '?'}ver=presentacion` : url);
+
 const when = (d: string) => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
 
 /**
@@ -38,17 +43,34 @@ export function QuoteLinkDialog({ quoteId, open, onOpenChange: setOpen }: { quot
   const { fill } = useMessageTemplates();
   // Mensaje de la plantilla "Enviar cotización" (Configuracion → Mensajes de WhatsApp)
   const quoteMessage = (i: QuoteShareInfo) =>
-    i.url
+    shareUrl
       ? fill('QUOTE_SEND', {
           nombre: i.clientName.split(/\s+/)[0] ?? '',
           destino: i.destination,
-          link: i.url,
+          link: shareUrl,
           fecha: i.expirationDate ? new Date(i.expirationDate).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : null,
         })
       : '';
   const [info, setInfo] = useState<QuoteShareInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [asPresentation, setAsPresentation] = useState(true);
+  useEffect(() => {
+    try {
+      setAsPresentation(localStorage.getItem(PRESENT_KEY) !== '0');
+    } catch {
+      /* modo privado */
+    }
+  }, []);
+  const togglePresentation = (on: boolean) => {
+    setAsPresentation(on);
+    try {
+      localStorage.setItem(PRESENT_KEY, on ? '1' : '0');
+    } catch {
+      /* modo privado */
+    }
+  };
+  const shareUrl = info?.url ? withPresentation(info.url, asPresentation) : null;
   const canEdit = can('cotizaciones', 'edit');
 
   const load = useCallback(async () => {
@@ -80,8 +102,8 @@ export function QuoteLinkDialog({ quoteId, open, onOpenChange: setOpen }: { quot
   };
 
   const copy = () => {
-    if (!info?.url) return;
-    navigator.clipboard?.writeText(info.url).then(() => {
+    if (!shareUrl) return;
+    navigator.clipboard?.writeText(shareUrl).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     });
@@ -135,14 +157,23 @@ export function QuoteLinkDialog({ quoteId, open, onOpenChange: setOpen }: { quot
               </p>
             )}
 
+            <label className="flex items-start gap-3 rounded-lg border p-3 cursor-pointer">
+              <Presentation className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">Que se abra como presentación</span>
+                <span className="block text-xs text-muted-foreground">Pantalla completa con fotos, itinerario y al final el precio. Puede cerrarla y ver todos los detalles.</span>
+              </span>
+              <Switch checked={asPresentation} onCheckedChange={togglePresentation} />
+            </label>
+
             <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-2 min-w-0">
-              <p className="flex-1 min-w-0 truncate font-mono text-xs px-1" title={info.url ?? ''}>
-                {info.url}
+              <p className="flex-1 min-w-0 truncate font-mono text-xs px-1" title={shareUrl ?? ''}>
+                {shareUrl}
               </p>
               <Button size="sm" variant="outline" onClick={copy} className="shrink-0" title="Copiar link">
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               </Button>
-              <a href={info.url ?? '#'} target="_blank" rel="noopener noreferrer" className="shrink-0">
+              <a href={shareUrl ?? '#'} target="_blank" rel="noopener noreferrer" className="shrink-0">
                 <Button size="sm" variant="outline" title="Ver como el cliente (tus visitas no cuentan)">
                   <ExternalLink className="w-3.5 h-3.5" />
                 </Button>

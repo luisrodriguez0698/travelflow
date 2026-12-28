@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { CalendarClock, PlaneTakeoff, AlertCircle, Sparkles } from 'lucide-react';
-import { PlaneMascot } from '@/components/plane-mascot';
-import { useSeason } from '@/components/seasonal';
+import { PILO_TRICK_MS, PILO_TRICKS, PlaneMascot, type PiloTrick } from '@/components/plane-mascot';
+import { SeasonalBackdropToggle, useSeason } from '@/components/seasonal';
+import { anniversaryYears, type SeasonId } from '@/lib/seasonal';
 import { seasonShort, seasonYear } from '@/lib/seasonal-messages';
 
 // La postal (y html-to-image) solo se descarga cuando alguien la abre
@@ -37,6 +38,7 @@ export function DashboardGreeting({
   agencyId,
   agencyName,
   agencyLogo,
+  agencyAnniversary,
 }: {
   firstName: string | null;
   paymentsDueToday: number;
@@ -45,6 +47,8 @@ export function DashboardGreeting({
   agencyId: string;
   agencyName: string;
   agencyLogo: string | null;
+  /** Aniversario de la agencia (YYYY-MM-DD) si lo guardo en Configuracion. */
+  agencyAnniversary: string | null;
 }) {
   // La hora del dispositivo (no la del servidor), calculada al montar
   const [now, setNow] = useState<Date | null>(null);
@@ -55,13 +59,57 @@ export function DashboardGreeting({
     return () => clearTimeout(t);
   }, []);
 
+  // Trucos de Pilo: guiña al entrar (una vez por sesion), de vez en cuando hace uno solo y al tocarlo otro
+  const [trick, setTrick] = useState<{ name: PiloTrick; key: number } | null>(null);
+  const trickBusy = useRef(false);
+  const lastTrick = useRef<PiloTrick | null>(null);
+  const playTrick = useCallback((name?: PiloTrick) => {
+    if (trickBusy.current) return;
+    const options = PILO_TRICKS.filter((t) => t !== lastTrick.current);
+    const pick = name ?? options[Math.floor(Math.random() * options.length)];
+    lastTrick.current = pick;
+    trickBusy.current = true;
+    setTrick({ name: pick, key: Date.now() });
+    setTimeout(() => {
+      trickBusy.current = false;
+      setTrick(null);
+    }, PILO_TRICK_MS[pick] + 150);
+  }, []);
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    try {
+      if (sessionStorage.getItem('niix:pilo-hello') !== '1') {
+        sessionStorage.setItem('niix:pilo-hello', '1');
+        timers.push(setTimeout(() => playTrick('wink'), 3900)); // despues de saludar con el ala
+      }
+    } catch {
+      /* sin sessionStorage */
+    }
+    // Cada ~minuto, si la pestaña esta a la vista, Pilo hace algo (sin molestar)
+    const every = setInterval(() => {
+      if (document.visibilityState === 'visible' && Math.random() < 0.6) playTrick();
+    }, 55_000);
+    return () => {
+      timers.forEach(clearTimeout);
+      clearInterval(every);
+    };
+  }, [playTrick]);
+
   const greet = now ? greetingFor(now.getHours()) : null;
   const dayIndex = now ? Math.floor(now.getTime() / 86_400_000) : 0;
 
-  // Temporada: Pilo trae un mensaje para la agencia (con su nombre) y una postal para compartir
+  // Temporada: Pilo trae un mensaje para la agencia (con su nombre) y una postal para compartir.
+  // El aniversario de la agencia (su propia fecha) gana sobre la temporada esos dias.
   const season = useSeason();
-  const year = season && now ? seasonYear(season.id, now) : 0;
-  const cardKey = season ? `niix:season-card:${season.id}:${year}` : '';
+  const years = now ? anniversaryYears(agencyAnniversary, now) : null;
+  const card: { id: SeasonId; year: number; years: number } | null = !now
+    ? null
+    : years
+      ? { id: 'aniversario', year: seasonYear('aniversario', now), years }
+      : season
+        ? { id: season.id, year: seasonYear(season.id, now), years: season.id === 'aniversario' ? 1 : 0 }
+        : null;
+  const cardKey = card ? `niix:season-card:${card.id}:${card.year}` : '';
   const [cardOpen, setCardOpen] = useState(false);
   const [cardSeen, setCardSeen] = useState(true);
   useEffect(() => {
@@ -72,7 +120,10 @@ export function DashboardGreeting({
       setCardSeen(false);
     }
   }, [cardKey]);
+  // La primera vez el sobre espera a que lo abran; despues se abre solito
+  const [firstOpen, setFirstOpen] = useState(false);
   const openCard = () => {
+    setFirstOpen(!cardSeen);
     setCardOpen(true);
     setCardSeen(true);
     try {
@@ -82,7 +133,7 @@ export function DashboardGreeting({
     }
   };
 
-  const phrase = season ? seasonShort(season.id, agencyName) : PHRASES[dayIndex % PHRASES.length];
+  const phrase = card ? seasonShort(card.id, agencyName, card.years) : PHRASES[dayIndex % PHRASES.length];
   const allClear = paymentsDueToday === 0 && departuresToday === 0 && overdueCount === 0;
 
   const chips = [
@@ -118,14 +169,22 @@ export function DashboardGreeting({
           transition={{ type: 'spring', stiffness: 160, damping: 14 }}
           className="shrink-0"
         >
-          {season ? (
+          {card ? (
             <button
               type="button"
-              onClick={openCard}
+              // Si aun no abre su mensaje, Pilo se lo entrega; si ya lo vio, hace un truco
+              onClick={() => (cardSeen ? playTrick() : openCard())}
               className="relative block rounded-2xl transition-transform hover:scale-105 active:scale-95"
-              aria-label="Ver el mensaje de Pilo"
+              aria-label={cardSeen ? 'Pilo' : 'Ver el mensaje de Pilo'}
             >
-              <PlaneMascot size={64} mood={cardSeen ? mood : 'wave'} className={mascotClass} />
+              <PlaneMascot
+                size={64}
+                mood={cardSeen ? mood : 'wave'}
+                className={mascotClass}
+                trick={trick?.name ?? null}
+                trickKey={trick?.key ?? 0}
+                costume={card.id === 'aniversario' ? 'aniversario' : null}
+              />
               {!cardSeen && (
                 <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[11px] shadow-md ring-2 ring-background animate-bounce">
                   💌
@@ -133,7 +192,14 @@ export function DashboardGreeting({
               )}
             </button>
           ) : (
-            <PlaneMascot size={64} mood={mood} className={mascotClass} />
+            <button
+              type="button"
+              onClick={() => playTrick()}
+              className="block rounded-2xl transition-transform hover:scale-105 active:scale-95"
+              aria-label="Pilo"
+            >
+              <PlaneMascot size={64} mood={mood} className={mascotClass} trick={trick?.name ?? null} trickKey={trick?.key ?? 0} />
+            </button>
           )}
         </motion.div>
 
@@ -171,13 +237,15 @@ export function DashboardGreeting({
         transition={{ delay: 0.3 }}
         className="-mx-3 mt-2.5 flex gap-2 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pl-[92px] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap"
       >
-        {season && (
+        {card && (
           <button
             type="button"
             onClick={openCard}
             className={`inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 via-fuchsia-500 to-indigo-500 px-3 py-1 text-xs font-semibold text-white shadow-sm shadow-fuchsia-500/30 transition-transform hover:scale-[1.03] active:scale-95 ${cardSeen ? '' : 'animate-pulse'}`}
           >
-            💌 {cardSeen ? 'Ver tu postal de temporada' : 'Pilo tiene un mensaje para ti'}
+            {card.id === 'aniversario'
+              ? `🎉 ${cardSeen ? 'Ver tu postal de aniversario' : '¡Pilo te trae algo por tu aniversario!'}`
+              : `💌 ${cardSeen ? 'Ver tu postal de temporada' : 'Pilo tiene un mensaje para ti'}`}
           </button>
         )}
         {allClear ? (
@@ -195,17 +263,21 @@ export function DashboardGreeting({
             </Link>
           ))
         )}
+        {/* Pausar o volver a poner la nieve/corazones del fondo */}
+        <SeasonalBackdropToggle />
       </motion.div>
 
-      {season && cardOpen && (
+      {card && cardOpen && (
         <SeasonCardDialog
           open={cardOpen}
           onOpenChange={setCardOpen}
-          season={season.id}
-          year={year}
+          season={card.id}
+          year={card.year}
+          years={card.years}
           agencyId={agencyId}
           agencyName={agencyName}
           agencyLogo={agencyLogo}
+          waitForTap={firstOpen}
         />
       )}
     </div>

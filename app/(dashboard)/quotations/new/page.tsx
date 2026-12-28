@@ -42,6 +42,8 @@ import { AgentSelect } from '@/components/agent-select';
 import { PaymentPlanEditor } from '@/components/payment-plan-editor';
 import { planError } from '@/lib/payment-plan';
 import { saleTotalFromItems } from '@/lib/booking-pricing';
+import { ItineraryEditor } from '@/components/itinerary/itinerary-editor';
+import { isItineraryEmpty, sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
 
 interface Client { id: string; fullName: string; phone: string | null; email?: string; }
 interface Season { id: string; name: string; color: string; }
@@ -84,6 +86,7 @@ export default function NewQuotationPage() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [bookingItems, setBookingItems] = useState<BookingItemData[]>([]);
+  const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormData);
   // Borrador automatico (se recupera si sales, recargas o cierras la pestaña)
   const [draftScope, setDraftScope] = useState<string | null>(null);
@@ -118,7 +121,8 @@ export default function NewQuotationPage() {
     if (servicesTotal !== null) setFormData((p) => (p.totalPrice === servicesTotal ? p : { ...p, totalPrice: servicesTotal }));
   }, [servicesTotal]);
 
-  const handleApplyTemplate = ({ items, totalPrice, notes }: AppliedTemplate) => {
+  const handleApplyTemplate = ({ items, totalPrice, notes, itinerary: templateItinerary }: AppliedTemplate) => {
+    if (templateItinerary) setItinerary(templateItinerary);
     const cost = items.reduce((sum, item) => sum + (item.cost || 0), 0);
     setBookingItems(items);
     setFormData(p => ({ ...p, totalPrice: Math.max(totalPrice, cost), notes: notes || p.notes }));
@@ -149,15 +153,16 @@ export default function NewQuotationPage() {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const draftValue = useMemo(() => ({ formData, bookingItems, sellerId, paymentAmounts, paymentDates }), [formData, bookingItems, sellerId, paymentAmounts, paymentDates]);
+  const draftValue = useMemo(() => ({ formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates }), [formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates]);
   const draft = useFormDraft({
     scope: draftScope,
     value: draftValue,
     allowRestore: !fromTemplate,
-    isEmpty: (d) => d.bookingItems.length === 0 && !d.formData.totalPrice && !d.formData.notes.trim() && !d.formData.departureDate,
+    isEmpty: (d) => d.bookingItems.length === 0 && !d.formData.totalPrice && !d.formData.notes.trim() && !d.formData.departureDate && isItineraryEmpty(d.itinerary),
     restore: (d) => {
       setFormData({ ...initialFormData, ...d.formData });
       setBookingItems(Array.isArray(d.bookingItems) ? d.bookingItems : []);
+      setItinerary(sanitizeItinerary(d.itinerary));
       setSellerId(d.sellerId ?? null);
       setPaymentAmounts(d.paymentAmounts ?? null);
       setPaymentDates(d.paymentDates ?? null);
@@ -209,6 +214,7 @@ export default function NewQuotationPage() {
           downPayment: formData.downPayment,
           numberOfPayments: formData.numberOfPayments,
           notes: formData.notes || null,
+          itinerary,
           expirationDate: formData.expirationDate ? formData.expirationDate.toISOString() : null,
           paymentFrequency: formData.paymentFrequency,
           paymentStartDate: formData.paymentStartDate?.toISOString() || null,
@@ -296,7 +302,7 @@ export default function NewQuotationPage() {
         </div>
         <div data-tour="form-actions" className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-end gap-2 w-full sm:w-auto">
           {fromChat && <AiPrefillButton />}
-          <TemplateActions items={bookingItems} totalPrice={formData.totalPrice} notes={formData.notes} onApply={handleApplyTemplate} />
+          <TemplateActions items={bookingItems} totalPrice={formData.totalPrice} notes={formData.notes} itinerary={itinerary} onApply={handleApplyTemplate} />
           <Button onClick={handleSave} disabled={saving} className="w-full sm:w-auto bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600">
             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
             Crear Cotizacion
@@ -487,6 +493,14 @@ export default function NewQuotationPage() {
               <DatePicker value={formData.expirationDate || undefined} onChange={(date) => setFormData(p => ({ ...p, expirationDate: date || null }))} />
               <p className="text-xs text-muted-foreground">Fecha hasta la cual esta cotizacion es valida</p>
             </div>
+          </Card>
+          {/* Card 4: Itinerario (opcional; sale en el link del cliente y en la presentacion) */}
+          <Card data-tour="form-itinerary" className="p-5 space-y-3">
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Itinerario <span className="normal-case font-normal">(opcional)</span></p>
+              <p className="text-xs text-muted-foreground mt-0.5">Lo que hará el cliente cada día. Se ve en su link y en la presentación.</p>
+            </div>
+            <ItineraryEditor value={itinerary} onChange={setItinerary} departureDate={formData.departureDate} />
           </Card>
         </div>
 

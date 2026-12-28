@@ -1,3 +1,4 @@
+import { itineraryForDb } from '@/lib/itinerary-db';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAccess, accessErrorResponse } from '@/lib/access';
 import { saleTotalFromItems, salePriceToStore } from '@/lib/booking-pricing';
@@ -172,6 +173,7 @@ export async function PUT(
         expirationDate: body.expirationDate ? new Date(body.expirationDate) : existing.expirationDate,
         hotelId: body.hotelId !== undefined ? (body.hotelId || null) : existing.hotelId,
         paymentFrequency: body.paymentFrequency || existing.paymentFrequency,
+        ...(body.itinerary !== undefined && { itinerary: itineraryForDb(body.itinerary) }),
       },
     });
 
