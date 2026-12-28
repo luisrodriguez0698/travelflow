@@ -92,7 +92,7 @@ export function sendToChat(
   return job.catch(() => undefined);
 }
 
-export function SendToChatButton({ kind, docId, clientId, buildPdf, autoOpen, conversationId, className }: Props) {
+export function SendToChatButton({ kind, docId, clientId, buildPdf, autoOpen, conversationId, className, shortLabel }: Props & { shortLabel?: string }) {
   const [open, setOpen] = useState(false);
   // Sin Bandeja (plan, permiso o numero conectado) no se muestra: quedan los botones de siempre (wa.me)
   const [enabled, setEnabled] = useState(false);
@@ -110,7 +110,14 @@ export function SendToChatButton({ kind, docId, clientId, buildPdf, autoOpen, co
     <>
       <Button variant="outline" onClick={() => setOpen(true)} className={cn('border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-900 dark:text-emerald-400 dark:hover:bg-emerald-950/40', className)}>
         <MessageCircle className="mr-2 h-4 w-4" />
-        Enviar por WhatsApp
+        {shortLabel ? (
+          <>
+            <span className="sm:hidden">{shortLabel}</span>
+            <span className="hidden sm:inline">Enviar por WhatsApp</span>
+          </>
+        ) : (
+          'Enviar por WhatsApp'
+        )}
       </Button>
       {open && (
         <SendDialog kind={kind} docId={docId} clientId={clientId} buildPdf={buildPdf} conversationId={conversationId} onClose={() => setOpen(false)} />

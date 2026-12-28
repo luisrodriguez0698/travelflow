@@ -250,13 +250,20 @@ export function SuggestPaymentRow({
 }
 
 /** Boton "Link para el cliente" (detalle de la venta). */
-export function ClientLinkButton({ saleId }: { saleId: string }) {
+export function ClientLinkButton({ saleId, className, shortLabel }: { saleId: string; className?: string; shortLabel?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="outline" onClick={() => setOpen(true)} className={className}>
         <Link2 className="w-4 h-4 mr-2" />
-        Link para el cliente
+        {shortLabel ? (
+          <>
+            <span className="sm:hidden">{shortLabel}</span>
+            <span className="hidden sm:inline">Link para el cliente</span>
+          </>
+        ) : (
+          'Link para el cliente'
+        )}
       </Button>
       <ClientLinkDialog saleId={saleId} open={open} onOpenChange={setOpen} />
     </>

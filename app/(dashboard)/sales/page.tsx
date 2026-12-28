@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
+import { ReservationCodes, reservationCodesOf } from '@/components/sales/reservation-codes';
 import { PageHeader } from '@/components/page-header';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -120,14 +121,6 @@ interface Sale {
   reservationNumber?: string | null;
   hotel?: { id: string; name: string } | null;
   items?: { type: string; reservationNumber?: string | null; hotel?: { id: string; name: string } | null }[];
-}
-
-/** Numeros de reservacion de la venta (de sus servicios o el general). */
-function reservationsOf(s: Sale): string[] {
-  const all = [...(s.items || []).map((i) => i.reservationNumber), s.reservationNumber]
-    .map((r) => (r ?? '').trim())
-    .filter(Boolean);
-  return [...new Set(all)];
 }
 
 /** Hoteles de la venta (de sus servicios o el general). */
@@ -845,9 +838,7 @@ export default function SalesPage() {
                       <EntityLink kind="sale" id={sale.id} showIcon className="font-mono text-xs text-blue-700 dark:text-blue-300">
                         {sale.id.slice(-8).toUpperCase()}
                       </EntityLink>
-                      {reservationsOf(sale).length > 0 && (
-                        <span className="font-mono text-xs font-semibold">Res. {reservationsOf(sale).join(', ')}</span>
-                      )}
+                      <ReservationCodes codes={reservationCodesOf(sale)} prefix="Res." />
                       <Badge variant={sale.paymentType === 'CASH' ? 'default' : 'secondary'}>
                         {sale.paymentType === 'CASH' ? 'Contado' : 'Crédito'}
                       </Badge>
@@ -923,14 +914,9 @@ export default function SalesPage() {
                   </TableCell>
                   <TableCell>
                     {(() => {
-                      const res = reservationsOf(sale);
-                      if (!res.length) return <span className="text-sm text-muted-foreground">—</span>;
-                      return (
-                        <span className="whitespace-nowrap font-mono text-xs font-semibold" title={res.join(', ')}>
-                          {res[0]}
-                          {res.length > 1 && <span className="ml-1 font-sans font-normal text-muted-foreground">+{res.length - 1}</span>}
-                        </span>
-                      );
+                      const codes = reservationCodesOf(sale);
+                      if (!codes.length) return <span className="text-sm text-muted-foreground">—</span>;
+                      return <ReservationCodes codes={codes} className="max-w-[11rem] whitespace-nowrap" />;
                     })()}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground whitespace-nowrap">

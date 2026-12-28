@@ -44,7 +44,6 @@ import {
   Package,
   TrendingUp,
   Info,
-  ShoppingCart,
   Pencil,
   MessageCircle,
   UserPlus,
@@ -55,7 +54,10 @@ import {
   ArrowRight,
   Link2,
   Ban,
+  MoreHorizontal,
 } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ReservationCodes } from '@/components/sales/reservation-codes';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import Link from 'next/link';
 import { format } from 'date-fns';
@@ -627,22 +629,15 @@ export default function SaleDetailPage() {
 
   return (
     <div className="space-y-5">
-      {/* Encabezado: de quien es la venta, a donde y en que va */}
-      <div data-tour="sale-header" className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
+      {/* Encabezado: de quien es la venta, a donde y en que va. El folio ya esta en la ruta de arriba. */}
+      <div data-tour="sale-header" className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="flex min-w-0 items-start gap-3 xl:min-w-[24rem] xl:flex-1">
           <BackButton fallback="/sales" fallbackLabel="Ventas" className="mt-1 shrink-0" />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-500/15 text-blue-600">
-                <ShoppingCart className="h-3.5 w-3.5" />
-              </span>
-              <span>
-                Venta <span className="font-mono">{folio}</span>
-              </span>
-              <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', statusPill.cls)}>{statusPill.label}</span>
-            </div>
-            <h1 className="mt-1 truncate text-2xl font-bold sm:text-3xl">{sale.client?.fullName || 'Venta'}</h1>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <span className={cn('inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold', statusPill.cls)}>{statusPill.label}</span>
+            {/* Nombre completo en hasta 2 renglones (en celular no se corta) */}
+            <h1 className="mt-1 line-clamp-2 break-words text-2xl font-bold leading-tight sm:text-3xl">{sale.client?.fullName || 'Venta'}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
               {sale.destination?.name && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5" /> {sale.destination.name}
@@ -655,17 +650,21 @@ export default function SaleDetailPage() {
                 </span>
               )}
               {sale.creatorName && (
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5" title={`Vendió: ${sale.creatorName}`}>
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-[10px] font-semibold text-white">
                     {sale.creatorName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)}
                   </span>
-                  {sale.creatorName}
+                  <span className="hidden sm:inline">{sale.creatorName}</span>
                 </span>
               )}
+              {/* Codigos de reservacion: el primero a la vista, todos al tocarlo (y se copian) */}
+              <ReservationCodes codes={reservations} prefix="Res." className="text-foreground" />
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 sm:justify-end">
+
+        {/* Acciones: en celular una sola fila (icono arriba, texto corto abajo); lo poco usado va en "Más" */}
+        <div className="flex gap-2 sm:flex-wrap xl:justify-end">
           <SendToChatButton
             kind="sale"
             docId={sale.id}
@@ -673,32 +672,59 @@ export default function SaleDetailPage() {
             buildPdf={() => generateReceiptPdf(sale, { download: false })}
             autoOpen={sendIntent.open}
             conversationId={sendIntent.conversation}
+            shortLabel="WhatsApp"
+            className={HEADER_ACTION}
           />
-          <ClientLinkButton saleId={sale.id} />
-          {can('ventas', 'edit') && sale.status !== 'CANCELLED' && (
-            <Button variant="outline" onClick={() => setRescheduleOpen(true)}>
-              <CalendarClock className="mr-2 h-4 w-4" />
-              Reprogramar
-            </Button>
-          )}
-          {can('ventas', 'edit') && sale.status !== 'CANCELLED' && (
-            <Button variant="outline" className="text-red-600 hover:bg-red-500/10 hover:text-red-700" onClick={() => setCancelOpen(true)}>
-              <Ban className="mr-2 h-4 w-4" />
-              Cancelar
-            </Button>
-          )}
+          <ClientLinkButton saleId={sale.id} shortLabel="Link" className={HEADER_ACTION} />
           {can('ventas', 'edit') && (
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" className={cn(HEADER_ACTION, 'hidden sm:inline-flex')}>
               <Link href={`/sales/${sale.id}/edit`}>
                 <Pencil className="mr-2 h-4 w-4" />
                 Editar
               </Link>
             </Button>
           )}
-          <Button onClick={handleDownloadReceipt} disabled={generatingPdf} variant="gradient">
+          <Button onClick={handleDownloadReceipt} disabled={generatingPdf} variant="gradient" className={HEADER_ACTION}>
             {generatingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-            Estado de cuenta
+            <span className="sm:hidden">Estado</span>
+            <span className="hidden sm:inline">Estado de cuenta</span>
           </Button>
+          {can('ventas', 'edit') && (
+            // modal={false}: el menu abre dialogos (reprogramar/cancelar) sin dejar la pagina bloqueada
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className={cn(HEADER_ACTION, 'sm:px-3')} aria-label="Más acciones" title="Más acciones">
+                  <MoreHorizontal className="mr-2 h-4 w-4" />
+                  <span className="sm:hidden">Más</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem asChild className="cursor-pointer sm:hidden">
+                  <Link href={`/sales/${sale.id}/edit`}>
+                    <Pencil className="mr-2 h-4 w-4" /> Editar venta
+                  </Link>
+                </DropdownMenuItem>
+                {sale.status !== 'CANCELLED' ? (
+                  <>
+                    <DropdownMenuItem className="cursor-pointer" onSelect={() => setRescheduleOpen(true)}>
+                      <CalendarClock className="mr-2 h-4 w-4" /> Reprogramar viaje
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="cursor-pointer text-red-600 focus:bg-red-500/10 focus:text-red-700 dark:text-red-400"
+                      onSelect={() => setCancelOpen(true)}
+                    >
+                      <Ban className="mr-2 h-4 w-4" /> Cancelar venta
+                    </DropdownMenuItem>
+                  </>
+                ) : (
+                  <DropdownMenuItem disabled className="hidden text-xs sm:flex">
+                    Venta cancelada
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 
@@ -724,8 +750,11 @@ export default function SaleDetailPage() {
       )}
 
       {/* Relacionado: todo lo de esta venta a un clic */}
-      <div data-tour="sale-related" className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <div
+        data-tour="sale-related"
+        className="-mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&>*]:shrink-0 [&>*]:whitespace-nowrap"
+      >
+        <span className="mr-1 hidden items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:flex">
           Relacionado
           <InfoHint title="Relacionado" side="bottom" align="start">
             <p>Atajos a todo lo que tiene que ver con esta venta: su <b>cliente</b>, el <b>prospecto</b> de donde salió y su <b>WhatsApp</b>.</p>
@@ -1898,6 +1927,10 @@ function AbonosHelp({ cuota, money }: { cuota: number; money: (n: number) => str
     </details>
   );
 }
+
+/** Botones del encabezado: en celular reparten la fila (icono arriba, texto abajo); en PC normales. */
+const HEADER_ACTION =
+  'h-auto min-w-0 flex-1 basis-0 flex-col gap-1 px-1 py-2 text-[11px] leading-none sm:h-10 sm:flex-none sm:basis-auto sm:flex-row sm:gap-0 sm:px-4 sm:text-sm [&>svg]:mr-0 sm:[&>svg]:mr-2';
 
 function RelatedChip({ href, icon: Icon, children }: { href: string; icon: typeof User; children: React.ReactNode }) {
   return (
