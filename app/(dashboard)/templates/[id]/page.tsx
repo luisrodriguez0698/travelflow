@@ -17,6 +17,8 @@ import { PageSkeleton } from '@/components/skeletons';
 import { checkRequired } from '@/lib/required-fields';
 import { ItineraryEditor } from '@/components/itinerary/itinerary-editor';
 import { sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
+import { allItemsPriced, normalizePriceDisplay, type PriceDisplay } from '@/lib/price-breakdown';
+import { PriceDisplayPicker } from '@/components/quotations/price-display-picker';
 
 interface Season { id: string; name: string; color: string; }
 interface Destination { id: string; name: string; description: string; season?: Season | null; }
@@ -33,7 +35,13 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [items, setItems] = useState<BookingItemData[]>([]);
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
-  const [form, setForm] = useState({ name: '', description: '', totalPrice: 0, notes: '' });
+  const [form, setForm] = useState<{ name: string; description: string; totalPrice: number; notes: string; priceDisplay: PriceDisplay }>({
+    name: '',
+    description: '',
+    totalPrice: 0,
+    notes: '',
+    priceDisplay: 'TOTAL',
+  });
 
   useEffect(() => {
     Promise.all([
@@ -55,6 +63,7 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
             description: template.description || '',
             totalPrice: template.totalPrice || 0,
             notes: template.notes || '',
+            priceDisplay: normalizePriceDisplay(template.priceDisplay),
           });
           setItems(templateItemsToFormItems(template.items || []));
           setItinerary(sanitizeItinerary(template.itinerary));
@@ -76,6 +85,10 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
     if (!checkRequired()) return;
     if (!form.name.trim()) {
       toast.error('El nombre es requerido');
+      return;
+    }
+    if (form.priceDisplay !== 'TOTAL' && !allItemsPriced(items)) {
+      toast.error('Falta el precio de algún servicio', { description: 'Ponle precio de venta a todos los servicios o elige "Solo total".' });
       return;
     }
     setSaving(true);
@@ -169,6 +182,11 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
                   </div>
                 </div>
               )}
+            </div>
+            <div className="space-y-2">
+              <Label>¿Cómo ve el precio tu cliente?</Label>
+              <PriceDisplayPicker value={form.priceDisplay} onChange={(v) => setForm((p) => ({ ...p, priceDisplay: v }))} itemsReady={allItemsPriced(items)} />
+              <p className="text-xs text-muted-foreground">Se aplica al usarla en una cotización (en ventas siempre se ve el total).</p>
             </div>
             <div className="space-y-2">
               <Label>Notas</Label>

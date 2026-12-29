@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { CalendarDays, Check, ChevronDown, Clock, Eye, FileText, Loader2, MessageCircle, PenLine, Phone, Play, Sparkles, Users, Wallet, X } from 'lucide-react';
+import { Bus, CalendarDays, Check, ChevronDown, Clock, Compass, Eye, FileText, Hotel, Loader2, MessageCircle, PenLine, Phone, Plane, Play, Sparkles, Tag, Users, Wallet, X } from 'lucide-react';
 import { ItineraryView } from '@/components/itinerary/itinerary-view';
 import { isItineraryEmpty } from '@/lib/itinerary';
 import { useBackToClose } from '@/hooks/use-back-to-close';
@@ -19,6 +19,33 @@ import { DepositAccounts, Reveal, Section, TripServices, fmtDate, money, whatsap
 const QuotePresentation = dynamic(() => import('@/components/presentation/quote-presentation').then((m) => m.QuotePresentation), { ssr: false });
 
 const FREQUENCY: Record<string, string> = { QUINCENAL: 'quincenales', MENSUAL: 'mensuales', PERSONALIZADO: '' };
+
+const PRICE_ICON = { HOTEL: Hotel, FLIGHT: Plane, TOUR: Compass, TRANSFER: Bus, OTHER: Tag } as const;
+
+/** Precio de cada servicio (solo si la agencia eligio mostrarlo). */
+function PriceLines({ lines }: { lines: QuoteData['prices'] }) {
+  return (
+    <div className="mt-4 overflow-hidden rounded-2xl border border-slate-100">
+      <ul className="divide-y divide-slate-100">
+        {lines.map((l, i) => {
+          const Icon = PRICE_ICON[l.kind];
+          return (
+            <li key={i} className="flex items-start gap-3 p-3">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <Icon className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-snug text-slate-800">{l.title}</p>
+                {l.detail && <p className="mt-0.5 text-xs leading-snug text-slate-500">{l.detail}</p>}
+              </div>
+              <p className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{money(l.price)}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
 
 const initials = (name: string) =>
   name
@@ -177,7 +204,7 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
                     <PenLine className="h-5 w-5 text-indigo-500" /> Apartar mi viaje
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
-                    Confirmas que revisaste la cotización folio {data.folio} por {money(data.total)}. No se te cobra nada todavía.
+                    Confirmas que revisaste la cotización folio {data.folio}{data.showTotal ? ` por ${money(data.total)}` : ''}. No se te cobra nada todavía.
                   </p>
                 </div>
                 <button type="button" onClick={() => setSignOpen(false)} className="rounded-full p-1 text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
@@ -298,10 +325,17 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
           className="scroll-mt-6 rounded-3xl bg-white p-5 shadow-2xl shadow-indigo-900/10 sm:p-7"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-sm text-slate-500">Precio total</p>
-              <p className="bg-gradient-to-r from-indigo-600 to-sky-500 bg-clip-text text-4xl font-black tabular-nums text-transparent sm:text-5xl">{money(data.total)}</p>
-            </div>
+            {data.showTotal ? (
+              <div>
+                <p className="text-sm text-slate-500">Precio total</p>
+                <p className="bg-gradient-to-r from-indigo-600 to-sky-500 bg-clip-text text-4xl font-black tabular-nums text-transparent sm:text-5xl">{money(data.total)}</p>
+              </div>
+            ) : (
+              <div>
+                <p className="text-sm text-slate-500">Tu cotización</p>
+                <p className="text-2xl font-black text-slate-900 sm:text-3xl">Precio por servicio</p>
+              </div>
+            )}
             {data.expirationDate && (
               <span
                 className={cn(
@@ -318,6 +352,8 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
               </span>
             )}
           </div>
+
+          {data.prices.length > 0 && <PriceLines lines={data.prices} />}
 
           {credit && (data.downPayment > 0 || installments > 0) ? (
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -425,7 +461,14 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
 
         {data.itinerary && !isItineraryEmpty(data.itinerary) && (
           <Reveal>
-            <ItineraryView itinerary={data.itinerary} departureDate={data.departureDate} returnDate={data.returnDate} destination={data.destination} variant="portal" />
+            <ItineraryView
+              itinerary={data.itinerary}
+              departureDate={data.departureDate}
+              returnDate={data.returnDate}
+              destination={data.destination}
+              agenda={data.agenda}
+              variant="portal"
+            />
           </Reveal>
         )}
 
@@ -502,8 +545,8 @@ export function QuotePortal({ data, token, preview = false, madeWith = null }: {
           >
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] text-slate-500">{accepted ? 'Ya le avisamos a tu agente' : 'Total'}</p>
-                <p className="truncate font-black tabular-nums">{money(data.total)}</p>
+                <p className="text-[11px] text-slate-500">{accepted ? 'Ya le avisamos a tu agente' : data.showTotal ? 'Total' : 'Tu cotización'}</p>
+                <p className="truncate font-black tabular-nums">{data.showTotal ? money(data.total) : `${data.prices.length} servicio${data.prices.length === 1 ? '' : 's'}`}</p>
               </div>
               {acceptButton('px-5 py-3 text-sm')}
             </div>

@@ -153,6 +153,10 @@ interface BookingItem {
   freeChildren?: number;
   pricePerNight?: number;
   numNights?: number;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  serviceDate?: string | null;
+  returnServiceDate?: string | null;
   plan?: string;
   airline?: string;
   flightNumber?: string;
@@ -1020,6 +1024,7 @@ export default function SaleDetailPage() {
                               <span>{item.roomType || '-'}</span>
                               <span>{item.plan ? (planLabels[item.plan] || item.plan) : '-'}</span>
                               <span>{item.numAdults || 0}A {(item.numChildren || 0) > 0 ? `+ ${item.numChildren}N` : ''}</span>
+                              {item.checkIn && item.checkOut && <span>{formatItemDate(item.checkIn)} → {formatItemDate(item.checkOut)}</span>}
                               <span>{item.numNights || '-'} noches</span>
                               <span>${(item.pricePerNight || 0).toLocaleString('es-MX')}/noche</span>
                             </div>
@@ -1040,6 +1045,7 @@ export default function SaleDetailPage() {
                               <TableHead># Reservación</TableHead>
                               <TableHead>Tipo Hab.</TableHead>
                               <TableHead>Plan</TableHead>
+                              <TableHead>Fechas</TableHead>
                               <TableHead className="text-center">Ocupación</TableHead>
                               <TableHead className="text-center">Noches</TableHead>
                               <TableHead className="text-right">$/Noche</TableHead>
@@ -1057,6 +1063,9 @@ export default function SaleDetailPage() {
                                 </TableCell>
                                 <TableCell>{item.roomType || '-'}</TableCell>
                                 <TableCell>{item.plan ? (planLabels[item.plan] || item.plan) : '-'}</TableCell>
+                                <TableCell className="whitespace-nowrap">
+                                  {item.checkIn && item.checkOut ? `${formatItemDate(item.checkIn)} → ${formatItemDate(item.checkOut)}` : '-'}
+                                </TableCell>
                                 <TableCell className="text-center">
                                   {item.numAdults || 0}A {(item.numChildren || 0) > 0 ? `+ ${item.numChildren}N` : ''}
                                 </TableCell>
@@ -1095,7 +1104,7 @@ export default function SaleDetailPage() {
                               <span>{item.origin} → {item.flightDestination}</span>
                               <span>{item.flightNumber || '-'}</span>
                               <span>
-                                {item.departureTime ? formatTime(item.departureTime) : '-'}
+                                {item.serviceDate ? `${formatItemDate(item.serviceDate)} · ` : ''}{item.departureTime ? formatTime(item.departureTime) : '-'}
                                 {item.arrivalTime ? ` - ${formatTime(item.arrivalTime)}` : ''}
                               </span>
                               <span>{item.flightClass || '-'}</span>
@@ -1129,7 +1138,7 @@ export default function SaleDetailPage() {
                                 <TableCell>{item.flightNumber || '-'}</TableCell>
                                 <TableCell>{item.origin} → {item.flightDestination}</TableCell>
                                 <TableCell>
-                                  {item.departureTime ? formatTime(item.departureTime) : '-'}
+                                  {item.serviceDate ? `${formatItemDate(item.serviceDate)} · ` : ''}{item.departureTime ? formatTime(item.departureTime) : '-'}
                                   {item.arrivalTime ? ` - ${formatTime(item.arrivalTime)}` : ''}
                                 </TableCell>
                                 <TableCell>{item.flightClass || '-'}</TableCell>

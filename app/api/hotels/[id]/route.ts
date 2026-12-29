@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/get-tenant';
+import { accessErrorResponse } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { tenantHasPlanItem, WEB_LOCKED_MESSAGE } from '@/lib/tenant-plan';
 
@@ -24,6 +25,9 @@ export async function GET(
 
     return NextResponse.json(hotel);
   } catch (error) {
+    // Sin sesion (401) o sin permiso (403), no error del servidor
+    const accessError = accessErrorResponse(error);
+    if (accessError) return accessError;
     console.error('Error fetching hotel:', error);
     return NextResponse.json({ error: 'Error al cargar hotel' }, { status: 500 });
   }
@@ -81,6 +85,9 @@ export async function PUT(
 
     return NextResponse.json(hotel);
   } catch (error) {
+    // Sin sesion (401) o sin permiso (403), no error del servidor
+    const accessError = accessErrorResponse(error);
+    if (accessError) return accessError;
     console.error('Error updating hotel:', error);
     return NextResponse.json({ error: 'Error al actualizar hotel' }, { status: 500 });
   }
@@ -110,6 +117,9 @@ export async function DELETE(
     await prisma.hotel.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {
+    // Sin sesion (401) o sin permiso (403), no error del servidor
+    const accessError = accessErrorResponse(error);
+    if (accessError) return accessError;
     console.error('Error deleting hotel:', error);
     return NextResponse.json({ error: 'Error al eliminar hotel' }, { status: 500 });
   }

@@ -4,9 +4,6 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   ResponsiveDialog as Dialog,
   ResponsiveDialogContent as DialogContent,
@@ -20,7 +17,7 @@ import {
 import { PaginationFooter } from '@/components/ui/pagination-footer';
 import { Badge } from '@/components/ui/badge';
 import { CreatorHistoryButton } from '@/components/record-history';
-import { Plus, Search, Pencil, Trash2, MapPin, Loader2 } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, MapPin } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
 import { useInitialQuery } from '@/hooks/use-initial-query';
@@ -28,7 +25,7 @@ import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';
 import { SortableHead, SortSelect, type SortState } from '@/components/list-controls';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
-import { checkRequired } from '@/lib/required-fields';
+import { DestinationFormDialog } from '@/components/catalog/destination-form-dialog';
 
 interface Season {
   id: string;
@@ -59,14 +56,11 @@ const DEST_SORT_OPTIONS: { field: DestSortField; label: string; ascLabel?: strin
 export default function DestinationsPage() {
   const can = useCan();
   const [destinations, setDestinations] = useState<Destination[]>([]);
-  const [seasons, setSeasons] = useState<Season[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   useInitialQuery(setSearch);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<Destination | null>(null);
-  const [formData, setFormData] = useState({ name: '', description: '', seasonId: '' });
-  const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   // Filtro "Creado por" y orden (los aplica el servidor, con la paginacion)
@@ -97,16 +91,12 @@ export default function DestinationsPage() {
       params.set('dir', sort.dir);
       if (creatorFilter.length) params.set('createdBy', creatorFilter.join(','));
 
-      const [destRes, seasRes] = await Promise.all([
-        fetch(`/api/destinations?${params.toString()}`),
-        fetch('/api/seasons'),
-      ]);
+      const destRes = await fetch(`/api/destinations?${params.toString()}`);
       if (destRes.ok) {
         const json = await destRes.json();
         setDestinations(json.data || json);
         if (json.pagination) setPagination(json.pagination);
       }
-      if (seasRes.ok) setSeasons(await seasRes.json());
     } catch (error) {
       console.error('Error:', error);
     } finally {
@@ -138,52 +128,12 @@ export default function DestinationsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setFormData({ name: '', description: '', seasonId: '' });
     setIsModalOpen(true);
   };
 
   const openEdit = (dest: Destination) => {
     setEditing(dest);
-    setFormData({
-      name: dest.name,
-      description: dest.description,
-      seasonId: dest.seasonId || '',
-    });
     setIsModalOpen(true);
-  };
-
-  const handleSave = async () => {
-    if (!checkRequired()) return;
-    if (!formData.name.trim()) {
-      toast.error('El nombre es requerido');
-      return;
-    }
-    setSaving(true);
-    try {
-      const url = editing ? `/api/destinations/${editing.id}` : '/api/destinations';
-      const method = editing ? 'PUT' : 'POST';
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: formData.name.trim(),
-          description: formData.description.trim(),
-          seasonId: formData.seasonId || null,
-        }),
-      });
-      if (res.ok) {
-        toast.success(editing ? 'Destino actualizado' : 'Destino creado');
-        setIsModalOpen(false);
-        fetchData();
-      } else {
-        const data = await res.json();
-        toast.error(data.error || 'Error al guardar');
-      }
-    } catch {
-      toast.error('Error de conexión');
-    } finally {
-      setSaving(false);
-    }
   };
 
   const handleDelete = async () => {
@@ -353,57 +303,8 @@ export default function DestinationsPage() {
         />
       </Card>
 
-      {/* Create/Edit Modal */}
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editing ? 'Editar Destino' : 'Nuevo Destino'}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>Nombre del Destino *</Label>
-              <Input
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Ej: Cancún - Riviera Maya"
-              />
-            </div>
-            <div>
-              <Label>Descripción</Label>
-              <Textarea
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Descripción del destino..."
-                rows={3}
-              />
-            </div>
-            <div>
-              <Label>Temporada (opcional)</Label>
-              <Select
-                value={formData.seasonId || 'none'}
-                onValueChange={(v) => setFormData({ ...formData, seasonId: v === 'none' ? '' : v })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Sin temporada" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Sin temporada</SelectItem>
-                  {seasons.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsModalOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {editing ? 'Guardar Cambios' : 'Crear Destino'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Create/Edit Modal (mismo formulario que en ventas y cotizaciones) */}
+      <DestinationFormDialog open={isModalOpen} onOpenChange={setIsModalOpen} editing={editing} onSaved={() => fetchData()} />
 
       {/* Delete Confirmation */}
       <Dialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>

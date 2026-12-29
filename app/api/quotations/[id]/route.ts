@@ -7,6 +7,8 @@ import { parsePaymentAmounts, planUpdateError, resolvePlanDates } from '@/lib/pa
 import { resolveAgent } from '@/lib/booking-agent';
 import { getSessionUser } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { firstItemDateProblem, hotelNights, itemDbDates } from '@/lib/item-dates';
+import { normalizePriceDisplay } from '@/lib/price-breakdown';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,6 +87,9 @@ export async function PUT(
     if ('error' in agent) return NextResponse.json({ error: agent.error }, { status: agent.status });
 
     const items: any[] = body.items || [];
+    // Cada servicio debe caer dentro de las fechas del viaje (habitaciones: entrada y salida obligatorias)
+    const dateProblem = Array.isArray(body.items) ? firstItemDateProblem(items, { start: body.departureDate || existing.departureDate, end: body.returnDate || existing.returnDate }) : null;
+    if (dateProblem) return NextResponse.json({ error: dateProblem }, { status: 400 });
     // Precio de venta = suma de los servicios (si tienen precio de venta por servicio)
     const servicesTotal = saleTotalFromItems(items);
     if (servicesTotal !== null) body.totalPrice = servicesTotal;
@@ -171,6 +176,7 @@ export async function PUT(
         supplierId: body.supplierId || null,
         supplierDeadline: body.supplierDeadline ? new Date(body.supplierDeadline) : null,
         expirationDate: body.expirationDate ? new Date(body.expirationDate) : existing.expirationDate,
+        ...(body.priceDisplay !== undefined && { priceDisplay: normalizePriceDisplay(body.priceDisplay) }),
         hotelId: body.hotelId !== undefined ? (body.hotelId || null) : existing.hotelId,
         paymentFrequency: body.paymentFrequency || existing.paymentFrequency,
         ...(body.itinerary !== undefined && { itinerary: itineraryForDb(body.itinerary) }),
@@ -215,7 +221,7 @@ export async function PUT(
               numChildren: item.numChildren ?? null,
               freeChildren: item.freeChildren ?? null,
               pricePerNight: item.pricePerNight ?? null,
-              numNights: item.numNights ?? null,
+              numNights: hotelNights(item) ?? item.numNights ?? null,
               priceAdult: item.priceAdult ?? null,
               priceChild: item.priceChild ?? null,
               pricePackage: item.pricePackage ?? null,
@@ -230,6 +236,7 @@ export async function PUT(
               direction: item.direction || null,
               tourName: item.tourName || null,
               tourDate: item.tourDate ? new Date(item.tourDate) : null,
+              ...itemDbDates(item),
               numPeople: item.numPeople ?? null,
               pricePerPerson: item.pricePerPerson ?? null,
               destinationId: item.destinationId || null,

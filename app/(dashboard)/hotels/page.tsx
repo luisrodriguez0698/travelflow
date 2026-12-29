@@ -1,11 +1,9 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -23,11 +21,10 @@ import { Badge } from '@/components/ui/badge';
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { PackageImageUpload } from '@/components/package-image-upload';
 import { Switch } from '@/components/ui/switch';
 import {
   Plus, Search, Pencil, Trash2, Loader2, Hotel as HotelIcon,
-  Star, Diamond, X, Globe, GlobeLock, ImageDown,
+  Star, Diamond, Globe, GlobeLock, ImageDown,
 } from 'lucide-react';
 import { HotelCardImageModal } from './HotelCardImageModal';
 import { PaginationFooter } from '@/components/ui/pagination-footer';
@@ -41,7 +38,7 @@ import { CreatorFilter, type CreatorOption } from '@/components/creator-filter';
 import { SortableHead, SortSelect, type SortState } from '@/components/list-controls';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
-import { checkRequired } from '@/lib/required-fields';
+import { HotelFormDialog } from '@/components/catalog/hotel-form-dialog';
 
 interface Destination {
   id: string;
@@ -71,27 +68,6 @@ interface Hotel {
   showInWeb: boolean;
   creatorName?: string | null;
 }
-
-const defaultForm = {
-  name: '',
-  destinationId: '',
-  stars: 0,
-  diamonds: 0,
-  plan: '',
-  roomType: '',
-  checkIn: '',
-  checkOut: '',
-  checkInNote: '',
-  checkOutNote: '',
-  idRequirement: '',
-  includes: [] as string[],
-  notIncludes: [] as string[],
-  images: [] as string[],
-  webDescription: '',
-  packagePrice: '' as string | number,
-  packageCurrency: 'MXN',
-  showInWeb: true,
-};
 
 type HotelSortField = 'name' | 'destination' | 'stars' | 'plan' | 'roomType' | 'web' | 'createdBy' | 'createdAt';
 
@@ -135,21 +111,11 @@ export default function HotelsPage() {
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<Hotel | null>(null);
-  const [formData, setFormData] = useState({ ...defaultForm });
-  const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [showWebConfirm, setShowWebConfirm] = useState(false);
   // Toggle rápido desde la lista
   const [toggleWebTarget, setToggleWebTarget] = useState<{ id: string; name: string; next: boolean } | null>(null);
   const [togglingWebId, setTogglingWebId] = useState<string | null>(null);
   const [cardImageHotel, setCardImageHotel] = useState<Hotel | null>(null);
-
-  // Imágenes originales al abrir el modal (para detectar huérfanas al cancelar)
-  const originalImagesRef = useRef<string[]>([]);
-
-  // Dynamic list temp inputs
-  const [newInclude, setNewInclude] = useState('');
-  const [newNotInclude, setNewNotInclude] = useState('');
 
   const fetchData = async (pageArg?: number) => {
     try {
@@ -214,139 +180,12 @@ export default function HotelsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setFormData({ ...defaultForm });
-    originalImagesRef.current = [];
-    setNewInclude('');
-    setNewNotInclude('');
     setIsModalOpen(true);
   };
 
   const openEdit = (hotel: Hotel) => {
     setEditing(hotel);
-    originalImagesRef.current = [...hotel.images];
-    setFormData({
-      name: hotel.name,
-      destinationId: hotel.destinationId,
-      stars: hotel.stars,
-      diamonds: hotel.diamonds,
-      plan: hotel.plan,
-      roomType: hotel.roomType,
-      checkIn: hotel.checkIn,
-      checkOut: hotel.checkOut,
-      checkInNote: hotel.checkInNote || '',
-      checkOutNote: hotel.checkOutNote || '',
-      idRequirement: hotel.idRequirement || '',
-      includes: [...hotel.includes],
-      notIncludes: [...hotel.notIncludes],
-      images: [...hotel.images],
-      webDescription: hotel.webDescription || '',
-      packagePrice: hotel.packagePrice ?? '',
-      packageCurrency: hotel.packageCurrency || 'MXN',
-      showInWeb: hotel.showInWeb ?? true,
-    });
-    setNewInclude('');
-    setNewNotInclude('');
     setIsModalOpen(true);
-  };
-
-  /** Cierra el modal limpiando imágenes huérfanas de Cloudflare */
-  const handleCloseModal = async (currentImages: string[]) => {
-    const orphaned = currentImages.filter(
-      (img) => !originalImagesRef.current.includes(img)
-    );
-
-    setIsModalOpen(false);
-    setFormData({ ...defaultForm });
-
-    if (orphaned.length === 0) return;
-
-    // Eliminar huérfanas en background sin bloquear el UI
-    toast.info(`Limpiando ${orphaned.length} imagen(es) no guardada(s)...`);
-    await Promise.allSettled(
-      orphaned.map((url) =>
-        fetch('/api/upload/delete', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url }),
-        })
-      )
-    );
-    toast.success('Imágenes eliminadas de Cloudflare');
-  };
-
-  const addInclude = () => {
-    const val = newInclude.trim();
-    if (!val) return;
-    setFormData({ ...formData, includes: [...formData.includes, val] });
-    setNewInclude('');
-  };
-
-  const removeInclude = (index: number) => {
-    setFormData({ ...formData, includes: formData.includes.filter((_, i) => i !== index) });
-  };
-
-  const addNotInclude = () => {
-    const val = newNotInclude.trim();
-    if (!val) return;
-    setFormData({ ...formData, notIncludes: [...formData.notIncludes, val] });
-    setNewNotInclude('');
-  };
-
-  const removeNotInclude = (index: number) => {
-    setFormData({ ...formData, notIncludes: formData.notIncludes.filter((_, i) => i !== index) });
-  };
-
-  const handleSave = async () => {
-    if (!checkRequired()) return;
-    if (!formData.name.trim()) {
-      toast.error('El nombre es requerido');
-      return;
-    }
-    if (!formData.destinationId) {
-      toast.error('El destino es requerido');
-      return;
-    }
-    setSaving(true);
-    try {
-      const url = editing ? `/api/hotels/${editing.id}` : '/api/hotels';
-      const method = editing ? 'PUT' : 'POST';
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: formData.name.trim(),
-          destinationId: formData.destinationId,
-          stars: formData.stars,
-          diamonds: formData.diamonds,
-          plan: formData.plan.trim(),
-          roomType: formData.roomType.trim(),
-          checkIn: formData.checkIn.trim(),
-          checkOut: formData.checkOut.trim(),
-          checkInNote: formData.checkInNote.trim() || null,
-          checkOutNote: formData.checkOutNote.trim() || null,
-          idRequirement: formData.idRequirement.trim() || null,
-          includes: formData.includes,
-          notIncludes: formData.notIncludes,
-          images: formData.images,
-          webDescription: formData.webDescription || null,
-          packagePrice: formData.packagePrice !== '' ? Number(formData.packagePrice) : null,
-          packageCurrency: formData.packageCurrency,
-          showInWeb: formData.showInWeb,
-        }),
-      });
-      if (res.ok) {
-        toast.success(editing ? 'Hotel actualizado' : 'Hotel creado');
-        setIsModalOpen(false);
-        fetchData();
-      } else {
-        const data = await res.json();
-        toast.error(data.error || 'Error al guardar');
-      }
-    } catch {
-      toast.error('Error de conexión');
-    } finally {
-      setSaving(false);
-    }
   };
 
   const handleDelete = async () => {
@@ -625,315 +464,8 @@ export default function HotelsPage() {
         />
       </Card>
 
-      {/* Create/Edit Modal */}
-      <Dialog open={isModalOpen} onOpenChange={(open) => { if (!open) handleCloseModal(formData.images); }}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editing ? 'Editar Hotel' : 'Nuevo Hotel'}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-5">
-            {/* Basic Info */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label>Nombre del Hotel *</Label>
-                <Input
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Ej: Grand Oasis Cancún"
-                />
-              </div>
-              <div>
-                <Label>Destino *</Label>
-                <Select
-                  value={formData.destinationId || 'none'}
-                  onValueChange={(v) => setFormData({ ...formData, destinationId: v === 'none' ? '' : v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Seleccionar destino" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none" disabled>Seleccionar destino</SelectItem>
-                    {destinations.map((d) => (
-                      <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Stars & Diamonds */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label>Estrellas</Label>
-                <Select
-                  value={String(formData.stars)}
-                  onValueChange={(v) => setFormData({ ...formData, stars: parseInt(v) })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[0, 1, 2, 3, 4, 5].map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n === 0 ? 'Sin estrellas' : `${n} estrella${n > 1 ? 's' : ''}`}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Diamantes</Label>
-                <Select
-                  value={String(formData.diamonds)}
-                  onValueChange={(v) => setFormData({ ...formData, diamonds: parseInt(v) })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[0, 1, 2, 3, 4, 5].map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n === 0 ? 'Sin diamantes' : `${n} diamante${n > 1 ? 's' : ''}`}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Plan & Room Type */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label>Plan</Label>
-                <Input
-                  value={formData.plan}
-                  onChange={(e) => setFormData({ ...formData, plan: e.target.value })}
-                  placeholder="Ej: Todo Incluido"
-                />
-              </div>
-              <div>
-                <Label>Tipo de Habitación</Label>
-                <Input
-                  value={formData.roomType}
-                  onChange={(e) => setFormData({ ...formData, roomType: e.target.value })}
-                  placeholder="Ej: Suite Junior"
-                />
-              </div>
-            </div>
-
-            {/* Check-in / Check-out */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label>Check-In</Label>
-                <Input
-                  value={formData.checkIn}
-                  onChange={(e) => setFormData({ ...formData, checkIn: e.target.value })}
-                  placeholder="Ej: 16:00 HRS"
-                />
-              </div>
-              <div>
-                <Label>Check-Out</Label>
-                <Input
-                  value={formData.checkOut}
-                  onChange={(e) => setFormData({ ...formData, checkOut: e.target.value })}
-                  placeholder="Ej: 13:00 HRS"
-                />
-              </div>
-            </div>
-
-            {/* Check-in / Check-out Notes */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label>Nota de Check-In</Label>
-                <Textarea
-                  value={formData.checkInNote}
-                  onChange={(e) => setFormData({ ...formData, checkInNote: e.target.value })}
-                  placeholder="Ej: Puede llegar desde la 1pm"
-                  rows={2}
-                />
-              </div>
-              <div>
-                <Label>Nota de Check-Out</Label>
-                <Textarea
-                  value={formData.checkOutNote}
-                  onChange={(e) => setFormData({ ...formData, checkOutNote: e.target.value })}
-                  placeholder="Ej: Salida antes de las 12pm"
-                  rows={2}
-                />
-              </div>
-            </div>
-
-            {/* ID Requirement */}
-            <div>
-              <Label>Requisito de Identificación</Label>
-              <Textarea
-                value={formData.idRequirement}
-                onChange={(e) => setFormData({ ...formData, idRequirement: e.target.value })}
-                placeholder="Ej: INE, PASAPORTE O LICENCIA DE CONDUCIR VIGENTE"
-                rows={2}
-              />
-            </div>
-
-            {/* Web Description */}
-            <div>
-              <Label>Descripción Web</Label>
-              <Textarea
-                value={formData.webDescription}
-                onChange={(e) => setFormData({ ...formData, webDescription: e.target.value })}
-                placeholder="Descripción que se mostrará en la landing page o cotización web..."
-                rows={3}
-              />
-            </div>
-
-            {/* Package Price */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label>Precio del Paquete</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={formData.packagePrice}
-                  onChange={(e) => setFormData({ ...formData, packagePrice: e.target.value })}
-                  placeholder="Ej: 15000"
-                />
-              </div>
-              <div>
-                <Label>Moneda</Label>
-                <Select
-                  value={formData.packageCurrency}
-                  onValueChange={(v) => setFormData({ ...formData, packageCurrency: v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="MXN">MXN — Peso Mexicano</SelectItem>
-                    <SelectItem value="USD">USD — Dólar Americano</SelectItem>
-                    <SelectItem value="EUR">EUR — Euro</SelectItem>
-                    <SelectItem value="CAD">CAD — Dólar Canadiense</SelectItem>
-                    <SelectItem value="GBP">GBP — Libra Esterlina</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* ── Visibilidad Web ─────────────────────────────────────────── */}
-            <div className="border-t pt-4">
-              <div className="flex items-center justify-between rounded-xl border border-dashed border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 px-4 py-3">
-                <div className="flex items-center gap-3">
-                  {formData.showInWeb
-                    ? <Globe className="w-4 h-4 text-blue-500 flex-shrink-0" />
-                    : <GlobeLock className="w-4 h-4 text-muted-foreground flex-shrink-0" />}
-                  <div>
-                    <p className="text-sm font-semibold leading-tight">
-                      {formData.showInWeb ? 'Visible en la web' : 'Oculto en la web'}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {formData.showInWeb
-                        ? 'Aparece en el buscador y sección de destinos de la landing'
-                        : 'No aparece en la landing ni en el cotizador web'}
-                    </p>
-                  </div>
-                </div>
-                {!webOn ? <LockChip feature="web" /> : <Switch
-                  checked={formData.showInWeb}
-                  onCheckedChange={(checked) => {
-                    if (!checked) {
-                      setShowWebConfirm(true);
-                    } else {
-                      setFormData({ ...formData, showInWeb: true });
-                    }
-                  }}
-                />}
-              </div>
-            </div>
-
-            {/* Includes - Dynamic List */}
-            <div>
-              <Label>Incluye</Label>
-              <div className="space-y-2 mt-1">
-                {formData.includes.map((item, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <span className="flex-1 text-sm bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 px-3 py-1.5 rounded-md">
-                      {item}
-                    </span>
-                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-red-500" onClick={() => removeInclude(index)}>
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                ))}
-                <div className="flex gap-2">
-                  <Input
-                    value={newInclude}
-                    onChange={(e) => setNewInclude(e.target.value)}
-                    placeholder="Ej: Desayuno buffet"
-                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addInclude())}
-                    className="flex-1"
-                  />
-                  <Button type="button" variant="outline" size="sm" onClick={addInclude}>
-                    <Plus className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {/* Not Includes - Dynamic List */}
-            <div>
-              <Label>No Incluye</Label>
-              <div className="space-y-2 mt-1">
-                {formData.notIncludes.map((item, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <span className="flex-1 text-sm bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 px-3 py-1.5 rounded-md">
-                      {item}
-                    </span>
-                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-red-500" onClick={() => removeNotInclude(index)}>
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                ))}
-                <div className="flex gap-2">
-                  <Input
-                    value={newNotInclude}
-                    onChange={(e) => setNewNotInclude(e.target.value)}
-                    placeholder="Ej: Propinas"
-                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addNotInclude())}
-                    className="flex-1"
-                  />
-                  <Button type="button" variant="outline" size="sm" onClick={addNotInclude}>
-                    <Plus className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {/* Images */}
-            <div>
-              <Label>Imágenes (máx. 6)</Label>
-              <div className="mt-1">
-                <PackageImageUpload
-                  images={formData.images}
-                  folder="hotels"
-                  onImagesChange={(imgs) =>
-                    setFormData({ ...formData, images: imgs.slice(0, 6) })
-                  }
-                />
-                {formData.images.length >= 6 && (
-                  <p className="text-sm text-amber-600 mt-1">Máximo de 6 imágenes alcanzado</p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => handleCloseModal(formData.images)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {editing ? 'Guardar Cambios' : 'Crear Hotel'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Create/Edit Modal (mismo formulario que en ventas y cotizaciones) */}
+      <HotelFormDialog open={isModalOpen} onOpenChange={setIsModalOpen} destinations={destinations} editing={editing} onSaved={() => fetchData()} />
 
       {/* Confirm toggle web desde la lista */}
       <Dialog open={!!toggleWebTarget} onOpenChange={(open) => { if (!open) setToggleWebTarget(null); }}>
@@ -965,33 +497,6 @@ export default function HotelsPage() {
             >
               {togglingWebId ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
               {toggleWebTarget?.next ? 'Sí, mostrar' : 'Sí, ocultar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Confirm ocultar en web */}
-      <Dialog open={showWebConfirm} onOpenChange={setShowWebConfirm}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <GlobeLock className="w-5 h-5 text-amber-500" />
-              Ocultar de la web
-            </DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Este hotel dejará de aparecer en el buscador de destinos y en la sección de destinos de la landing page.
-            <br /><br />
-            <span className="font-medium text-foreground">¿Deseas continuar?</span>
-          </p>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setShowWebConfirm(false)}>Cancelar</Button>
-            <Button
-              variant="default"
-              className="bg-amber-500 hover:bg-amber-600 text-white"
-              onClick={() => { setFormData({ ...formData, showInWeb: false }); setShowWebConfirm(false); }}
-            >
-              Sí, ocultar
             </Button>
           </DialogFooter>
         </DialogContent>

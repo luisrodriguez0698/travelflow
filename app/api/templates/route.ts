@@ -90,6 +90,7 @@ export async function POST(request: NextRequest) {
         notes: parsed.data.notes || null,
         items: sanitizeTemplateItems(parsed.data.items) as any,
         itinerary: itineraryForDb(parsed.data.itinerary),
+        priceDisplay: parsed.data.priceDisplay ?? 'TOTAL',
         createdBy: sessionUser?.id || null,
       },
     });

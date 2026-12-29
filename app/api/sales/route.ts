@@ -13,6 +13,7 @@ import { resolveAgent } from '@/lib/booking-agent';
 import { allocationPermissionError, debtsFromFormItems, paySuppliersFromIncome, validateAllocations, type Allocation, type SupplierDebt } from '@/lib/supplier-allocation';
 import { initialPaymentAmount, registerInitialPayment, validateInitialPaymentAccount } from '@/lib/initial-payment';
 import { prisma } from '@/lib/prisma';
+import { firstItemDateProblem, hotelNights, itemDbDates } from '@/lib/item-dates';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,6 +128,9 @@ async function createSale(request: NextRequest) {
 
     // Calculate net cost - from items if provided, otherwise from legacy fields
     const items: any[] = body.items || [];
+    // Cada servicio debe caer dentro de las fechas del viaje (habitaciones: entrada y salida obligatorias)
+    const dateProblem = firstItemDateProblem(items, { start: body.departureDate || null, end: body.returnDate || null });
+    if (dateProblem) return NextResponse.json({ error: dateProblem }, { status: 400 });
     // Precio de venta = suma de los servicios (si tienen precio de venta por servicio)
     const servicesTotal = saleTotalFromItems(items);
     if (servicesTotal !== null) body.totalPrice = servicesTotal;
@@ -262,7 +266,7 @@ async function createSale(request: NextRequest) {
           numChildren: item.numChildren ?? null,
           freeChildren: item.freeChildren ?? null,
           pricePerNight: item.pricePerNight ?? null,
-          numNights: item.numNights ?? null,
+          numNights: hotelNights(item) ?? item.numNights ?? null,
           priceAdult: item.priceAdult ?? null,
           priceChild: item.priceChild ?? null,
           pricePackage: item.pricePackage ?? null,
@@ -278,6 +282,7 @@ async function createSale(request: NextRequest) {
           direction: item.direction || null,
           tourName: item.tourName || null,
           tourDate: item.tourDate ? new Date(item.tourDate) : null,
+          ...itemDbDates(item),
           numPeople: item.numPeople ?? null,
           pricePerPerson: item.pricePerPerson ?? null,
           destinationId: item.destinationId || null,

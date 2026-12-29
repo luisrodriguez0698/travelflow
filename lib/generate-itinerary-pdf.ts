@@ -4,6 +4,7 @@ import { es } from 'date-fns/locale';
 import { FOOTER_SPACE, P, drawFooters, drawHeader, gradientRect, infoCards, sectionTitle } from './pdf-premium';
 import { getScaledLogoDimensions, loadImageAsBase64 } from './generate-receipt-pdf';
 import { dayDate, dayRanges, isShoutLine, policyBlocks, rangeLabel, rangeNumber, totalDays, type Itinerary } from './itinerary';
+import { eventsForRange, type AgendaEvent } from './service-agenda';
 
 // PDF del itinerario para el cliente: portada, viajeros, linea de tiempo dia por
 // dia, incluye / no incluye y politicas. Mismo estilo que el estado de cuenta.
@@ -16,6 +17,8 @@ export interface ItineraryPdfData {
   departureDate?: string | null;
   returnDate?: string | null;
   passengers?: { name: string; type: string; isHolder?: boolean }[];
+  /** Agenda de los servicios por dia (vuelos, hotel, tours). */
+  agenda?: AgendaEvent[];
   tenant?: { name?: string; phone?: string | null; email?: string | null; address?: string | null; logo?: string | null; policies?: string | null } | null;
 }
 
@@ -154,6 +157,15 @@ export async function generateItineraryPdf(data: ItineraryPdfData, opts: { downl
       doc.setFontSize(9.5);
       const descL = day.description ? (doc.splitTextToSize(pdfText(day.description), textW) as string[]) : [];
       doc.setFontSize(8.8);
+      const dayEvents = eventsForRange(data.agenda ?? [], r.from, r.to);
+      const agendaL = dayEvents.flatMap(
+        (e) =>
+          doc.splitTextToSize(
+            pdfText(`${multi ? `Día ${e.day + 1}: ` : ''}${e.time ? `${e.time}  ` : ''}${e.text.replace(/→/g, '->')}`),
+            textW - 4,
+          ) as string[],
+      );
+      doc.setFontSize(8.8);
       const noteL = day.note ? (doc.splitTextToSize(pdfText(`Importante: ${day.note}`), textW - 8) as string[]) : [];
 
       const headH = (date ? 4.5 : 0) + titleL.length * 5.2;
@@ -188,6 +200,19 @@ export async function generateItineraryPdf(data: ItineraryPdfData, opts: { downl
       doc.setTextColor(...P.INK);
       doc.text(titleL, textX, ty + 0.6);
       ty += titleL.length * 5.2 + 1.2;
+
+      // Agenda de los servicios (vuelos, hotel, tours) de ese dia
+      if (agendaL.length) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.8);
+        doc.setTextColor(...P.ROYAL);
+        for (const line of agendaL) {
+          if (ty + 4.2 > bottom) ty = newPage();
+          doc.text(line, textX + 2, ty);
+          ty += 4.2;
+        }
+        ty += 1.2;
+      }
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9.5);

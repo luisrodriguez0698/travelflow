@@ -6,6 +6,8 @@ import { es } from 'date-fns/locale';
 import { AlertTriangle, CalendarDays, Check, ChevronDown, MapPinned, ScrollText, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dayDate, dayRanges, isShoutLine, policyBlocks, rangeNumber, totalDays, type Itinerary } from '@/lib/itinerary';
+import { eventsForRange, type AgendaEvent } from '@/lib/service-agenda';
+import { ServiceAgendaList } from './service-agenda-list';
 
 // Itinerario para leer: linea de tiempo por dia, que incluye / que no y politicas.
 // variant 'app': colores del tema (claro/oscuro) dentro del sistema.
@@ -38,6 +40,7 @@ export function ItineraryView({
   returnDate,
   destination,
   agencyPolicies,
+  agenda = [],
   variant = 'app',
   className,
 }: {
@@ -47,6 +50,8 @@ export function ItineraryView({
   destination?: string | null;
   /** Politicas generales de la agencia (si el itinerario no trae las suyas). */
   agencyPolicies?: string | null;
+  /** Agenda de los servicios (vuelos, hotel, tours) por dia (lib/service-agenda). */
+  agenda?: AgendaEvent[];
   variant?: Variant;
   className?: string;
 }) {
@@ -120,6 +125,7 @@ export function ItineraryView({
                     </p>
                   )}
                   {day.title && <h3 className={cn('text-base font-bold leading-snug sm:text-lg', c.ink, date && 'mt-0.5')}>{day.title}</h3>}
+                  <ServiceAgendaList events={eventsForRange(agenda, r.from, r.to)} variant={variant} firstDay={r.from} label={null} className="mt-2" />
                   {day.description && (
                     <p className={cn('mt-2 whitespace-pre-line text-sm leading-relaxed', variant === 'portal' ? 'text-slate-600' : 'text-muted-foreground')}>
                       {day.description}

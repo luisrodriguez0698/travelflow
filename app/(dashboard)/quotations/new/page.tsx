@@ -36,6 +36,9 @@ import Link from 'next/link';
 import { BookingItemsForm, BookingItemData } from '@/components/booking-items-form';
 import { FormHint } from '@/components/form-hints';
 import { toast } from '@/lib/toast';
+import { firstItemDateProblem, toDate } from '@/lib/item-dates';
+import { allItemsPriced, type PriceDisplay } from '@/lib/price-breakdown';
+import { PriceDisplayPicker } from '@/components/quotations/price-display-picker';
 import { TemplateActions, applyTemplate, type AppliedTemplate } from '@/components/template-actions';
 import { PageSkeleton } from '@/components/skeletons';
 import { AgentSelect } from '@/components/agent-select';
@@ -61,12 +64,13 @@ interface FormData {
   paymentStartDate: Date | null;
   notes: string;
   expirationDate: Date | null;
+  priceDisplay: PriceDisplay;
 }
 
 const initialFormData: FormData = {
   clientId: '', departureDate: null, returnDate: null,
   totalPrice: 0, paymentType: 'CASH', downPayment: 0, numberOfPayments: 1,
-  paymentFrequency: 'QUINCENAL', paymentStartDate: null, notes: '', expirationDate: null,
+  paymentFrequency: 'QUINCENAL', paymentStartDate: null, notes: '', expirationDate: null, priceDisplay: 'TOTAL',
 };
 
 export default function NewQuotationPage() {
@@ -115,17 +119,21 @@ export default function NewQuotationPage() {
   }, []);
 
   const netCost = bookingItems.reduce((sum, item) => sum + (item.cost || 0), 0);
+  // Destino del viaje (el de la primera habitacion): titulo del dia de llegada al armar el itinerario
+  const tripDestinationName = destinations.find((d) => d.id === bookingItems.find((i) => i.type === 'HOTEL' && i.destinationId)?.destinationId)?.name ?? null;
   // Con precio de venta por servicio, el total es la suma de los servicios
   const servicesTotal = saleTotalFromItems(bookingItems);
   useEffect(() => {
     if (servicesTotal !== null) setFormData((p) => (p.totalPrice === servicesTotal ? p : { ...p, totalPrice: servicesTotal }));
   }, [servicesTotal]);
 
-  const handleApplyTemplate = ({ items, totalPrice, notes, itinerary: templateItinerary }: AppliedTemplate) => {
+  const handleApplyTemplate = ({ items, totalPrice, notes, itinerary: templateItinerary, priceDisplay }: AppliedTemplate) => {
     if (templateItinerary) setItinerary(templateItinerary);
     const cost = items.reduce((sum, item) => sum + (item.cost || 0), 0);
     setBookingItems(items);
-    setFormData(p => ({ ...p, totalPrice: Math.max(totalPrice, cost), notes: notes || p.notes }));
+    // Modo de precio de la plantilla (por servicio solo si todos los servicios traen precio)
+    const mode = priceDisplay !== 'TOTAL' && allItemsPriced(items) ? priceDisplay : 'TOTAL';
+    setFormData(p => ({ ...p, totalPrice: Math.max(totalPrice, cost), notes: notes || p.notes, priceDisplay: mode }));
   };
 
   // /sales/new?template=<id> o /quotations/new?template=<id>
@@ -178,12 +186,22 @@ export default function NewQuotationPage() {
   const saveLater = useSaveWhenOnline(() => handleSave());
   const handleSave = async () => {
     if (!checkRequired()) return;
+    // Cada servicio dentro de las fechas del viaje (habitaciones: entrada y salida obligatorias)
+    const dateProblem = firstItemDateProblem(bookingItems, { start: toDate(formData.departureDate), end: toDate(formData.returnDate) });
+    if (dateProblem) {
+      toast.error(dateProblem, { description: 'Corrige el servicio marcado en rojo antes de guardar.' });
+      return;
+    }
     if (!formData.clientId) {
       toast.error('Selecciona un cliente');
       return;
     }
     if (formData.totalPrice <= 0) {
       toast.error('El precio total debe ser mayor a 0');
+      return;
+    }
+    if (formData.priceDisplay !== 'TOTAL' && !allItemsPriced(bookingItems)) {
+      toast.error('Falta el precio de algún servicio', { description: 'Ponle precio de venta a todos los servicios o elige "Solo total".' });
       return;
     }
     if (formData.paymentType === 'CREDIT' && paymentAmounts) {
@@ -216,6 +234,7 @@ export default function NewQuotationPage() {
           notes: formData.notes || null,
           itinerary,
           expirationDate: formData.expirationDate ? formData.expirationDate.toISOString() : null,
+          priceDisplay: formData.priceDisplay,
           paymentFrequency: formData.paymentFrequency,
           paymentStartDate: formData.paymentStartDate?.toISOString() || null,
           items: bookingItems.map((item, idx) => ({
@@ -302,7 +321,7 @@ export default function NewQuotationPage() {
         </div>
         <div data-tour="form-actions" className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-end gap-2 w-full sm:w-auto">
           {fromChat && <AiPrefillButton />}
-          <TemplateActions items={bookingItems} totalPrice={formData.totalPrice} notes={formData.notes} itinerary={itinerary} onApply={handleApplyTemplate} />
+          <TemplateActions items={bookingItems} totalPrice={formData.totalPrice} notes={formData.notes} itinerary={itinerary} priceDisplay={formData.priceDisplay} onApply={handleApplyTemplate} />
           <Button onClick={handleSave} disabled={saving} className="w-full sm:w-auto bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600">
             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
             Crear Cotizacion
@@ -423,6 +442,16 @@ export default function NewQuotationPage() {
               )}
             </div>
 
+            {/* Como ve el precio el cliente (link, presentacion y PDF) */}
+            <div className="space-y-2">
+              <Label>¿Cómo ve el precio tu cliente?</Label>
+              <PriceDisplayPicker
+                value={formData.priceDisplay}
+                onChange={(v) => setFormData(p => ({ ...p, priceDisplay: v }))}
+                itemsReady={allItemsPriced(bookingItems)}
+              />
+            </div>
+
             {/* Payment Type */}
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5">Tipo de Pago * <FormHint k="paymentType" /></Label>
@@ -500,7 +529,14 @@ export default function NewQuotationPage() {
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Itinerario <span className="normal-case font-normal">(opcional)</span></p>
               <p className="text-xs text-muted-foreground mt-0.5">Lo que hará el cliente cada día. Se ve en su link y en la presentación.</p>
             </div>
-            <ItineraryEditor value={itinerary} onChange={setItinerary} departureDate={formData.departureDate} />
+            <ItineraryEditor
+              value={itinerary}
+              onChange={setItinerary}
+              departureDate={formData.departureDate}
+              returnDate={formData.returnDate}
+              services={bookingItems}
+              destination={tripDestinationName}
+            />
           </Card>
         </div>
 
@@ -542,6 +578,8 @@ export default function NewQuotationPage() {
             <div className="p-4 lg:max-h-[calc(100vh-340px)] lg:overflow-y-auto">
               <BookingItemsForm
                 items={bookingItems}
+                tripStart={toDate(formData.departureDate)}
+                tripEnd={toDate(formData.returnDate)}
                 onChange={(newItems) => {
                   setBookingItems(newItems);
                   const cost = newItems.reduce((s, i) => s + (i.cost || 0), 0);

@@ -58,6 +58,7 @@ export async function PUT(
         notes: parsed.data.notes || null,
         items: sanitizeTemplateItems(parsed.data.items) as any,
         ...(parsed.data.itinerary !== undefined && { itinerary: itineraryForDb(parsed.data.itinerary) }),
+        ...(parsed.data.priceDisplay !== undefined && { priceDisplay: parsed.data.priceDisplay }),
       },
     });
 

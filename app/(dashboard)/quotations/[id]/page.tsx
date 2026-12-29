@@ -38,6 +38,7 @@ import {
   AlertTriangle,
   Hotel,
   Plane,
+  ListOrdered,
   MapPinned,
   Package,
   Pencil,
@@ -62,6 +63,7 @@ import { QuoteAcceptanceCard, type QuoteAcceptanceInfo } from '@/components/quot
 import { ItineraryView } from '@/components/itinerary/itinerary-view';
 import { PresentQuoteButton } from '@/components/presentation/present-quote';
 import { isItineraryEmpty, sanitizeItinerary } from '@/lib/itinerary';
+import { serviceAgenda, type AgendaItem } from '@/lib/service-agenda';
 
 interface PaymentPlan {
   id: string;
@@ -102,6 +104,10 @@ interface BookingItem {
   freeChildren?: number;
   pricePerNight?: number;
   numNights?: number;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  serviceDate?: string | null;
+  returnServiceDate?: string | null;
   plan?: string;
   airline?: string;
   flightNumber?: string;
@@ -125,6 +131,7 @@ interface BookingItem {
 interface Quotation extends QuoteAcceptanceInfo {
   id: string;
   totalPrice: number;
+  priceDisplay?: string;
   netCost: number;
   paymentType: string;
   downPayment: number;
@@ -516,6 +523,7 @@ export default function QuotationDetailPage() {
                           <span>{item.roomType || '-'}</span>
                           <span>{item.plan ? (planLabels[item.plan] || item.plan) : '-'}</span>
                           <span>{item.numAdults || 0}A {(item.numChildren || 0) > 0 ? `+ ${item.numChildren}N` : ''}</span>
+                          {item.checkIn && item.checkOut && <span>{formatItemDate(item.checkIn)} → {formatItemDate(item.checkOut)}</span>}
                           <span>{item.numNights || '-'} noches</span>
                           <span>${(item.pricePerNight || 0).toLocaleString('es-MX')}/noche</span>
                         </div>
@@ -530,6 +538,7 @@ export default function QuotationDetailPage() {
                           <TableHead>Hotel</TableHead>
                           <TableHead>Tipo Hab.</TableHead>
                           <TableHead>Plan</TableHead>
+                          <TableHead>Fechas</TableHead>
                           <TableHead className="text-center">Ocupación</TableHead>
                           <TableHead className="text-center">Noches</TableHead>
                           <TableHead className="text-right">$/Noche</TableHead>
@@ -542,6 +551,9 @@ export default function QuotationDetailPage() {
                             <TableCell className="font-medium">{item.hotel?.name || item.description || '-'}</TableCell>
                             <TableCell>{item.roomType || '-'}</TableCell>
                             <TableCell>{item.plan ? (planLabels[item.plan] || item.plan) : '-'}</TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              {item.checkIn && item.checkOut ? `${formatItemDate(item.checkIn)} → ${formatItemDate(item.checkOut)}` : '-'}
+                            </TableCell>
                             <TableCell className="text-center">
                               {item.numAdults || 0}A {(item.numChildren || 0) > 0 ? `+ ${item.numChildren}N` : ''}
                             </TableCell>
@@ -580,7 +592,7 @@ export default function QuotationDetailPage() {
                           <span>{item.origin} → {item.flightDestination}</span>
                           <span>{item.flightNumber || '-'}</span>
                           <span>
-                            {item.departureTime ? formatTime(item.departureTime) : '-'}
+                            {item.serviceDate ? `${formatItemDate(item.serviceDate)} · ` : ''}{item.departureTime ? formatTime(item.departureTime) : '-'}
                             {item.arrivalTime ? ` - ${formatTime(item.arrivalTime)}` : ''}
                           </span>
                           <span>{item.flightClass || '-'}</span>
@@ -614,7 +626,7 @@ export default function QuotationDetailPage() {
                             <TableCell>{item.flightNumber || '-'}</TableCell>
                             <TableCell>{item.origin} → {item.flightDestination}</TableCell>
                             <TableCell>
-                              {item.departureTime ? formatTime(item.departureTime) : '-'}
+                              {item.serviceDate ? `${formatItemDate(item.serviceDate)} · ` : ''}{item.departureTime ? formatTime(item.departureTime) : '-'}
                               {item.arrivalTime ? ` - ${formatTime(item.arrivalTime)}` : ''}
                             </TableCell>
                             <TableCell>{item.flightClass || '-'}</TableCell>
@@ -690,7 +702,7 @@ export default function QuotationDetailPage() {
                     {transferItems.map((item) => {
                       const isRoundTrip = item.direction === 'IDA_Y_VUELTA';
                       const dirLabel = isRoundTrip ? 'Ida y Vuelta' : item.direction === 'IDA' ? 'Ida' : 'Regreso';
-                      const dep = item.departureTime ? formatTime(item.departureTime) : '';
+                      const dep = [item.serviceDate ? formatItemDate(item.serviceDate) : '', item.departureTime ? formatTime(item.departureTime) : ''].filter(Boolean).join(' · ');
                       const arr = item.arrivalTime ? formatTime(item.arrivalTime) : '';
                       let timeStr = dep + (arr ? ` - ${arr}` : '');
                       if (isRoundTrip) {
@@ -732,7 +744,7 @@ export default function QuotationDetailPage() {
                         {transferItems.map((item) => {
                           const isRoundTrip = item.direction === 'IDA_Y_VUELTA';
                           const dirLabel = isRoundTrip ? 'Ida y Vuelta' : item.direction === 'IDA' ? 'Ida' : 'Regreso';
-                          const dep = item.departureTime ? formatTime(item.departureTime) : '';
+                          const dep = [item.serviceDate ? formatItemDate(item.serviceDate) : '', item.departureTime ? formatTime(item.departureTime) : ''].filter(Boolean).join(' · ');
                           const arr = item.arrivalTime ? formatTime(item.arrivalTime) : '';
                           let timeStr = dep + (arr ? ` - ${arr}` : '');
                           if (isRoundTrip) {
@@ -807,6 +819,16 @@ export default function QuotationDetailPage() {
           </Card>
         );
       })()}
+
+      {/* Como ve el precio el cliente (si no es solo el total) */}
+      {quotation.priceDisplay === 'ITEMS' || quotation.priceDisplay === 'BOTH' ? (
+        <p className="flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/30 dark:text-indigo-300">
+          <ListOrdered className="h-4 w-4 shrink-0" />
+          {quotation.priceDisplay === 'ITEMS'
+            ? 'Tu cliente ve el precio de cada servicio, sin el total (link, presentación y PDF).'
+            : 'Tu cliente ve el precio de cada servicio y el total (link, presentación y PDF).'}
+        </p>
+      ) : null}
 
       {/* Financial Summary */}
       {isCash ? (
@@ -927,7 +949,12 @@ export default function QuotationDetailPage() {
                 </Link>
               )}
             </div>
-            <ItineraryView itinerary={itinerary} departureDate={quotation.departureDate} returnDate={quotation.returnDate} />
+            <ItineraryView
+              itinerary={itinerary}
+              departureDate={quotation.departureDate}
+              returnDate={quotation.returnDate}
+              agenda={serviceAgenda((quotation.items ?? []) as AgendaItem[], quotation.departureDate)}
+            />
           </Card>
         );
       })()}

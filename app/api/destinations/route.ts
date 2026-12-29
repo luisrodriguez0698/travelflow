@@ -95,6 +95,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'El nombre es requerido' }, { status: 400 });
     }
 
+    // La temporada debe ser de la misma agencia
+    if (body.seasonId) {
+      const season = await prisma.season.findFirst({ where: { id: String(body.seasonId), tenantId }, select: { id: true } });
+      if (!season) return NextResponse.json({ error: 'Temporada no válida' }, { status: 400 });
+    }
+
     const sessionUser = await getSessionUser();
 
     const destination = await prisma.destination.create({
@@ -102,7 +108,7 @@ export async function POST(request: NextRequest) {
         tenantId,
         name: body.name.trim(),
         description: body.description?.trim() || '',
-        seasonId: body.seasonId || null,
+        seasonId: body.seasonId ? String(body.seasonId) : null,
         createdBy: sessionUser?.id || null,
       },
       include: { season: true },

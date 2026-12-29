@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { normalizePriceDisplay, priceBreakdown, showsItems, showsTotal } from './price-breakdown';
 import { P, TABLE, alignHeadToColumn, checkPageBreak, drawFooters, drawHeader, infoCards, noticeBox, progressBar, sectionTitle, statCards, tableMargin } from './pdf-premium';
 
 interface Payment {
@@ -31,6 +32,8 @@ interface HotelData {
 interface BookingItem {
   type: string;
   cost: number;
+  salePrice?: number | null;
+  description?: string | null;
   isInternational?: boolean;
   hotelId?: string;
   hotel?: HotelData;
@@ -39,6 +42,8 @@ interface BookingItem {
   numChildren?: number;
   pricePerNight?: number;
   numNights?: number;
+  checkIn?: string | null;
+  checkOut?: string | null;
   plan?: string;
   airline?: string;
   flightNumber?: string;
@@ -48,6 +53,8 @@ interface BookingItem {
   arrivalTime?: string;
   flightClass?: string;
   direction?: string;
+  serviceDate?: string | null;
+  returnServiceDate?: string | null;
   // Return leg (IDA_Y_VUELTA)
   returnDepartureTime?: string;
   returnArrivalTime?: string;
@@ -60,9 +67,18 @@ interface BookingItem {
   transportType?: string;
 }
 
+/** "12 jul" para fechas de servicios (vacio si no hay). */
+function shortDay(value?: string | null): string {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+}
+
 interface QuotationData {
   id: string;
   totalPrice: number;
+  // TOTAL | ITEMS | BOTH (lib/price-breakdown.ts)
+  priceDisplay?: string;
   downPayment?: number;
   paymentType?: string;
   numberOfPayments?: number;
@@ -283,13 +299,14 @@ export async function generateQuotationPdf(quotation: QuotationData, opts: { dow
         item.hotel?.name || '-',
         item.roomType || '-',
         item.plan || '-',
+        item.checkIn && item.checkOut ? `${shortDay(item.checkIn)} - ${shortDay(item.checkOut)}` : '-',
         `${item.numAdults || 0} Ad. / ${item.numChildren || 0} Men.`,
         `${item.numNights || 0} noches`,
       ]);
 
       autoTable(doc, {
         startY: y,
-        head: [['#', 'Hotel', 'Tipo Hab.', 'Plan', 'Ocupación', 'Noches']],
+        head: [['#', 'Hotel', 'Tipo Hab.', 'Plan', 'Fechas', 'Ocupación', 'Noches']],
         body: hotelBody,
         margin: tableMargin(margin),
         styles: { ...TABLE.styles, cellPadding: 2.5 },
@@ -491,11 +508,11 @@ export async function generateQuotationPdf(quotation: QuotationData, opts: { dow
         };
         const isRoundTrip = item.direction === 'IDA_Y_VUELTA';
         let timeStr = '';
-        const dep = fmtHHMM(item.departureTime);
+        const dep = [shortDay(item.serviceDate), fmtHHMM(item.departureTime)].filter(Boolean).join(' ');
         const arr = fmtHHMM(item.arrivalTime);
         if (dep || arr) timeStr = dep + (arr ? ` - ${arr}` : '');
         if (isRoundTrip) {
-          const retDep = fmtHHMM(item.returnDepartureTime);
+          const retDep = [shortDay(item.returnServiceDate), fmtHHMM(item.returnDepartureTime)].filter(Boolean).join(' ');
           const retArr = fmtHHMM(item.returnArrivalTime);
           if (retDep || retArr) {
             timeStr += (timeStr ? '\n' : '') + 'Reg: ' + retDep + (retArr ? ` - ${retArr}` : '');
@@ -518,7 +535,7 @@ export async function generateQuotationPdf(quotation: QuotationData, opts: { dow
 
       autoTable(doc, {
         startY: y,
-        head: [['Dirección', 'Aerolínea', 'Vuelo', 'Ruta', 'Horario', 'Clase']],
+        head: [['Dirección', 'Aerolínea', 'Vuelo', 'Ruta', 'Fecha y hora', 'Clase']],
         body: flightBody,
         margin: tableMargin(margin),
         styles: { ...TABLE.styles, cellPadding: 2.5 },
@@ -575,11 +592,11 @@ export async function generateQuotationPdf(quotation: QuotationData, opts: { dow
         };
         const isRoundTrip = item.direction === 'IDA_Y_VUELTA';
         let timeStr = '';
-        const dep = fmtHHMM(item.departureTime);
+        const dep = [shortDay(item.serviceDate), fmtHHMM(item.departureTime)].filter(Boolean).join(' ');
         const arr = fmtHHMM(item.arrivalTime);
         if (dep || arr) timeStr = dep + (arr ? ` - ${arr}` : '');
         if (isRoundTrip) {
-          const retDep = fmtHHMM(item.returnDepartureTime);
+          const retDep = [shortDay(item.returnServiceDate), fmtHHMM(item.returnDepartureTime)].filter(Boolean).join(' ');
           const retArr = fmtHHMM(item.returnArrivalTime);
           if (retDep || retArr) {
             timeStr += (timeStr ? '\n' : '') + 'Reg: ' + retDep + (retArr ? ` - ${retArr}` : '');
@@ -598,7 +615,7 @@ export async function generateQuotationPdf(quotation: QuotationData, opts: { dow
 
       autoTable(doc, {
         startY: y,
-        head: [['Unidad', 'Dirección', 'Ruta', 'Horario', 'Pasajeros', 'Modalidad']],
+        head: [['Unidad', 'Dirección', 'Ruta', 'Fecha y hora', 'Pasajeros', 'Modalidad']],
         body: transferBody,
         margin: tableMargin(margin),
         styles: { ...TABLE.styles, cellPadding: 2.5 },
@@ -616,6 +633,35 @@ export async function generateQuotationPdf(quotation: QuotationData, opts: { dow
     y += 10;
   }
 
+  // ─── PRECIO POR SERVICIO (solo si la cotizacion lo pide; nunca costos) ───
+  const priceDisplay = normalizePriceDisplay(quotation.priceDisplay);
+  const priceLines = showsItems(priceDisplay) ? priceBreakdown(bookingItems.map((i) => ({ ...i, hotelName: i.hotel?.name ?? null }))) : [];
+  const showTotal = showsTotal(priceDisplay) || priceLines.length === 0;
+  if (priceLines.length > 0) {
+    y = checkPageBreak(doc, y, 30, margin);
+    y = sectionTitle(doc, 'Precio por Servicio', y, margin, pageWidth);
+    // La fuente del PDF no tiene la flecha
+    const pdfText = (s: string) => s.replace(/→/g, '-');
+    autoTable(doc, {
+      startY: y,
+      head: [['Servicio', 'Detalle', 'Precio']],
+      body: priceLines.map((l) => [pdfText(l.title), pdfText(l.detail) || '-', formatCurrency(l.price)]),
+      foot: showTotal ? [['Total', '', formatCurrency(quotation.totalPrice)]] : undefined,
+      margin: tableMargin(margin),
+      styles: { ...TABLE.styles, cellPadding: 2.5 },
+      headStyles: TABLE.headStyles,
+      footStyles: { ...TABLE.headStyles },
+      alternateRowStyles: TABLE.alternateRowStyles,
+      bodyStyles: TABLE.bodyStyles,
+      columnStyles: { 2: { halign: 'right', cellWidth: 32 } },
+      didParseCell: (data) => {
+        alignHeadToColumn(data);
+        if (data.section === 'foot' && data.column.index === 2) data.cell.styles.halign = 'right';
+      },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
   // ─── RESUMEN FINANCIERO ───
   y = checkPageBreak(doc, y, 45, margin);
   y = sectionTitle(doc, 'Resumen Financiero', y, margin, pageWidth);
@@ -624,19 +670,17 @@ export async function generateQuotationPdf(quotation: QuotationData, opts: { dow
 
   const numPayments = quotation.numberOfPayments || 1;
   const perPayment = numPayments > 0 ? Math.floor((quotation.totalPrice - (quotation.downPayment || 0)) / numPayments) : 0;
-  y = statCards(
-    doc,
-    y,
-    margin,
-    pageWidth,
-    isCash
-      ? [{ label: 'Total del viaje', value: formatCurrency(quotation.totalPrice), tone: 'navy' }]
+  // Con "precio por servicio" no se muestra el total
+  const summaryCards: Parameters<typeof statCards>[4] = [
+    ...(showTotal ? [{ label: 'Total del viaje', value: formatCurrency(quotation.totalPrice), tone: 'navy' as const }] : []),
+    ...(isCash
+      ? []
       : [
-          { label: 'Total del viaje', value: formatCurrency(quotation.totalPrice), tone: 'navy' },
-          { label: 'Anticipo', value: formatCurrency(quotation.downPayment || 0), tone: 'purple' },
-          { label: `${numPayments} pagos de`, value: formatCurrency(perPayment), tone: 'blue' },
-        ]
-  );
+          { label: 'Anticipo', value: formatCurrency(quotation.downPayment || 0), tone: 'purple' as const },
+          { label: `${numPayments} pagos de`, value: formatCurrency(perPayment), tone: 'blue' as const },
+        ]),
+  ];
+  if (summaryCards.length > 0) y = statCards(doc, y, margin, pageWidth, summaryCards);
   y += 2;
 
   // ─── PAYMENTS TABLE or CASH BADGE ───

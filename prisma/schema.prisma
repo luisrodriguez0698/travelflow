@@ -408,6 +408,8 @@ model Booking {
   // Quotation support
   type             String   @default("SALE") // SALE or QUOTATION
   expirationDate   DateTime?
+  // Como ve el cliente el precio (lib/price-breakdown.ts): TOTAL, ITEMS (por servicio, sin total) o BOTH
+  priceDisplay     String   @default("TOTAL")
 
   // Reservation & Payment frequency
   reservationNumber String?
@@ -474,6 +476,8 @@ model BookingItem {
   priceAdult        Float?    // Precio por adulto
   priceChild        Float?    // Precio por menor
   reservationNumber String?   // Número de reservación por habitación (solo ventas)
+  checkIn           DateTime? // Entrada al hotel (dentro del viaje; las noches salen de aqui)
+  checkOut          DateTime? // Salida del hotel
 
   // ── Flight fields (type = FLIGHT) ──
   airline       String?
@@ -484,6 +488,8 @@ model BookingItem {
   arrivalTime   DateTime?
   flightClass   String?
   direction     String?   // IDA, REGRESO
+  serviceDate       DateTime? // Fecha de ida (vuelo / transporte), dentro del viaje
+  returnServiceDate DateTime? // Fecha de regreso (solo IDA_Y_VUELTA)
 
   // ── Tour fields (type = TOUR) ──
   tourName       String?
@@ -650,6 +656,7 @@ model PackageTemplate {
   notes       String?  @db.Text
   items       Json     // BookingItemData[] sin fechas ni pasajeros
   itinerary   Json?    // Itinerario de la plantilla (se copia a la venta al aplicarla)
+  priceDisplay String  @default("TOTAL") // Como ve el precio el cliente al usarla en una cotizacion (lib/price-breakdown.ts)
   createdBy   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

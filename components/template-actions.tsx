@@ -13,6 +13,16 @@ import {
   ResponsiveDialogHeader as DialogHeader,
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { LayoutTemplate, BookmarkPlus, Loader2, Search, Hotel, Plane, MapPin, Bus, ChevronDown } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from '@/lib/toast';
@@ -21,6 +31,7 @@ import { templateItemsToFormItems, type PackageTemplateSummary, type TemplateIte
 import { RowsSkeleton } from '@/components/skeletons';
 import { checkRequired } from '@/lib/required-fields';
 import { isItineraryEmpty, sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
+import { normalizePriceDisplay, type PriceDisplay } from '@/lib/price-breakdown';
 
 export interface AppliedTemplate {
   items: BookingItemData[];
@@ -28,6 +39,8 @@ export interface AppliedTemplate {
   notes: string;
   /** Itinerario de la plantilla (null si no trae). */
   itinerary: Itinerary | null;
+  /** Como ve el precio el cliente (solo aplica en cotizaciones). */
+  priceDisplay: PriceDisplay;
 }
 
 const formatCurrency = (n: number) =>
@@ -69,6 +82,7 @@ export function applyTemplate(t: PackageTemplateSummary): AppliedTemplate {
     totalPrice: t.totalPrice,
     notes: t.notes || '',
     itinerary: sanitizeItinerary(t.itinerary),
+    priceDisplay: normalizePriceDisplay(t.priceDisplay),
   };
 }
 
@@ -77,6 +91,7 @@ export function TemplateActions({
   totalPrice,
   notes,
   itinerary = null,
+  priceDisplay,
   onApply,
   variant = 'buttons',
 }: {
@@ -85,6 +100,8 @@ export function TemplateActions({
   notes: string;
   /** Itinerario actual del formulario: se guarda junto con la plantilla. */
   itinerary?: Itinerary | null;
+  /** Modo de precio de la cotizacion: se guarda con la plantilla (en ventas no aplica). */
+  priceDisplay?: PriceDisplay;
   onApply: (data: AppliedTemplate) => void;
   /** menu: un solo boton «Plantillas» con las dos opciones (menos ruido en el encabezado) */
   variant?: 'buttons' | 'menu';
@@ -96,6 +113,8 @@ export function TemplateActions({
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveForm, setSaveForm] = useState({ name: '', description: '' });
+  // Plantilla elegida que reemplazaria los servicios ya capturados (se confirma)
+  const [replacing, setReplacing] = useState<PackageTemplateSummary | null>(null);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -114,8 +133,8 @@ export function TemplateActions({
   // Se puede guardar con servicios o con solo el itinerario
   const canSave = items.length > 0 || !isItineraryEmpty(itinerary);
 
-  const handlePick = (t: PackageTemplateSummary) => {
-    if (items.length > 0 && !window.confirm('Se reemplazarán los servicios que ya agregaste. ¿Continuar?')) return;
+  const handlePick = (t: PackageTemplateSummary, confirmed = false) => {
+    if (items.length > 0 && !confirmed) return setReplacing(t);
     onApply(applyTemplate(t));
     setPickerOpen(false);
     toast.success(`Plantilla "${t.name}" aplicada. Ajusta lo que necesites.`);
@@ -132,7 +151,7 @@ export function TemplateActions({
       const res = await fetch('/api/templates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...saveForm, totalPrice, notes, items, itinerary }),
+        body: JSON.stringify({ ...saveForm, totalPrice, notes, items, itinerary, ...(priceDisplay && { priceDisplay }) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -290,6 +309,30 @@ export function TemplateActions({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!replacing} onOpenChange={(o) => !o && setReplacing(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reemplazar los servicios</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se cambiarán los {items.length} servicio{items.length === 1 ? '' : 's'} que ya agregaste por los de <b>{replacing?.name}</b>. El cliente y las fechas del viaje se
+              quedan igual.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const t = replacing;
+                setReplacing(null);
+                if (t) handlePick(t, true);
+              }}
+            >
+              Reemplazar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

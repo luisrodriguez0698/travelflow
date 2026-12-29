@@ -8,6 +8,8 @@ import { parsePaymentAmounts, planUpdateError, resolvePlanDates } from '@/lib/pa
 import { resolveAgent } from '@/lib/booking-agent';
 import { getSessionUser } from '@/lib/get-tenant';
 import { prisma } from '@/lib/prisma';
+import { firstItemDateProblem, hotelNights, itemDbDates } from '@/lib/item-dates';
+import { normalizePriceDisplay } from '@/lib/price-breakdown';
 
 export const dynamic = 'force-dynamic';
 
@@ -106,6 +108,9 @@ async function createQuotation(request: NextRequest) {
     const body = await request.json();
 
     const items: any[] = body.items || [];
+    // Cada servicio debe caer dentro de las fechas del viaje (habitaciones: entrada y salida obligatorias)
+    const dateProblem = firstItemDateProblem(items, { start: body.departureDate || null, end: body.returnDate || null });
+    if (dateProblem) return NextResponse.json({ error: dateProblem }, { status: 400 });
     // Precio de venta = suma de los servicios (si tienen precio de venta por servicio)
     const servicesTotal = saleTotalFromItems(items);
     if (servicesTotal !== null) body.totalPrice = servicesTotal;
@@ -173,6 +178,7 @@ async function createQuotation(request: NextRequest) {
         supplierId: body.supplierId || null,
         supplierDeadline: body.supplierDeadline ? new Date(body.supplierDeadline) : null,
         expirationDate: body.expirationDate ? new Date(body.expirationDate) : null,
+        priceDisplay: normalizePriceDisplay(body.priceDisplay),
         hotelId: body.hotelId || null,
         ...(body.itinerary !== undefined && { itinerary: itineraryForDb(body.itinerary) }),
 
@@ -201,7 +207,7 @@ async function createQuotation(request: NextRequest) {
           numChildren: item.numChildren ?? null,
           freeChildren: item.freeChildren ?? null,
           pricePerNight: item.pricePerNight ?? null,
-          numNights: item.numNights ?? null,
+          numNights: hotelNights(item) ?? item.numNights ?? null,
           priceAdult: item.priceAdult ?? null,
           priceChild: item.priceChild ?? null,
           pricePackage: item.pricePackage ?? null,
@@ -217,6 +223,7 @@ async function createQuotation(request: NextRequest) {
           direction: item.direction || null,
           tourName: item.tourName || null,
           tourDate: item.tourDate ? new Date(item.tourDate) : null,
+          ...itemDbDates(item),
           numPeople: item.numPeople ?? null,
           pricePerPerson: item.pricePerPerson ?? null,
           destinationId: item.destinationId || null,

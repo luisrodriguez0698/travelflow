@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { LayoutTemplate, Plus, Search, Pencil, Trash2, ShoppingCart, FileText, MapPin, CalendarDays, ArrowUpDown } from 'lucide-react';
+import { LayoutTemplate, Plus, Search, Pencil, Trash2, ShoppingCart, FileText, MapPin, CalendarDays, ArrowUpDown, ListOrdered } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MultiSelectFilter } from '@/components/multi-select-filter';
 import { sanitizeItinerary, totalDays } from '@/lib/itinerary';
@@ -38,6 +38,8 @@ const CONTENT: { value: Content; label: string }[] = [
 ];
 
 const itineraryDays = (t: PackageTemplateSummary) => totalDays(sanitizeItinerary(t.itinerary));
+// El cliente ve el precio de cada servicio (al usarla en una cotizacion)
+const byItem = (t: PackageTemplateSummary) => t.priceDisplay === 'ITEMS' || t.priceDisplay === 'BOTH';
 const hasType = (t: PackageTemplateSummary, type: string) => t.items.some((i) => i.type === type);
 
 const formatCurrency = (n: number) =>
@@ -239,7 +241,7 @@ export default function TemplatesPage() {
                   </div>
                 </div>
 
-                {((t.destinations?.length ?? 0) > 0 || itineraryDays(t) > 0) && (
+                {((t.destinations?.length ?? 0) > 0 || itineraryDays(t) > 0 || byItem(t)) && (
                   <div className="flex flex-wrap gap-1.5">
                     {t.destinations?.map((d) => (
                       <span key={d.id} className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
@@ -249,6 +251,11 @@ export default function TemplatesPage() {
                     {itineraryDays(t) > 0 && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
                         <CalendarDays className="h-3 w-3" /> Itinerario · {itineraryDays(t)} {itineraryDays(t) === 1 ? 'día' : 'días'}
+                      </span>
+                    )}
+                    {byItem(t) && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
+                        <ListOrdered className="h-3 w-3" /> {t.priceDisplay === 'ITEMS' ? 'Precio por servicio' : 'Por servicio y total'}
                       </span>
                     )}
                   </div>

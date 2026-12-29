@@ -7,6 +7,8 @@ import { bookingDestination } from './booking-destination';
 import { decrypt } from './encryption';
 import { INITIAL_PAYMENT_REFS, initialPaymentAmount } from './initial-payment';
 import { suggestedPayment } from './payment-allocation';
+import { normalizePriceDisplay, priceBreakdown, showsItems, showsTotal } from './price-breakdown';
+import { serviceAgenda } from './service-agenda';
 
 // Portal del cliente: link unico por venta (token aleatorio) + PIN opcional (4
 // ultimos digitos del telefono del cliente). Solo lectura y SOLO datos que el
@@ -208,6 +210,8 @@ export async function loadPortalData(bookingId: string) {
     passengers: b.passengers.map((p) => ({ name: p.name, type: p.type, isHolder: p.isHolder })),
     // Itinerario dia por dia (validado de nuevo: solo texto plano)
     itinerary: sanitizeItinerary(b.itinerary),
+    // Lo que pasa cada dia segun las fechas de los servicios (vuelos, hotel, tours)
+    agenda: serviceAgenda(b.items, b.departureDate),
     ...services,
     accounts: await depositAccounts(b.tenantId),
   };
@@ -278,6 +282,9 @@ async function tripServices(items: TripItem[]) {
         adults: i.numAdults || 0,
         children: i.numChildren || 0,
         reservationNumber: i.reservationNumber || null,
+        // Fechas de la estancia (Entrada / Salida de esta habitacion)
+        stayFrom: i.checkIn?.toISOString() ?? null,
+        stayTo: i.checkOut?.toISOString() ?? null,
         checkIn: i.hotel!.checkIn || null,
         checkOut: i.hotel!.checkOut || null,
         checkInNote: i.hotel!.checkInNote,
@@ -302,6 +309,9 @@ async function tripServices(items: TripItem[]) {
         arrivalTime: i.arrivalTime?.toISOString() ?? null,
         direction: i.direction,
         flightClass: i.flightClass,
+        // Horas guardadas sin fecha: la fecha del vuelo es serviceDate / returnServiceDate
+        date: i.serviceDate?.toISOString() ?? null,
+        returnDate: i.returnServiceDate?.toISOString() ?? null,
         returnDepartureTime: i.returnDepartureTime?.toISOString() ?? null,
         returnArrivalTime: i.returnArrivalTime?.toISOString() ?? null,
         returnFlightNumber: i.returnFlightNumber,
@@ -317,6 +327,8 @@ async function tripServices(items: TripItem[]) {
         destination: i.flightDestination,
         direction: i.direction,
         departureTime: i.departureTime?.toISOString() ?? null,
+        date: i.serviceDate?.toISOString() ?? null,
+        returnDate: i.returnServiceDate?.toISOString() ?? null,
         people: i.numPeople || null,
       })),
   };
@@ -369,6 +381,9 @@ export async function loadQuoteData(bookingId: string) {
     : null;
   const services = await tripServices(b.items);
   const dest = bookingDestination(b);
+  // Precio por servicio solo si la cotizacion lo pide (si no, ni se envia)
+  const priceDisplay = normalizePriceDisplay(b.priceDisplay);
+  const prices = showsItems(priceDisplay) ? priceBreakdown(b.items.map((i) => ({ ...i, hotelName: i.hotel?.name ?? null }))) : [];
   return {
     folio: b.id.slice(-8).toUpperCase(),
     agency: {
@@ -387,6 +402,9 @@ export async function loadQuoteData(bookingId: string) {
     adults: b.numAdults,
     children: b.numChildren,
     total: b.totalPrice,
+    // Si es false el cliente ve el precio de cada servicio en lugar del total
+    showTotal: showsTotal(priceDisplay) || prices.length === 0,
+    prices,
     paymentType: b.paymentType,
     downPayment: b.downPayment || 0,
     paymentFrequency: b.paymentFrequency,
@@ -398,6 +416,8 @@ export async function loadQuoteData(bookingId: string) {
     signed: Boolean(b.quoteSignature),
     // Itinerario dia por dia (validado de nuevo: solo texto plano)
     itinerary: sanitizeItinerary(b.itinerary),
+    // Lo que pasa cada dia segun las fechas de los servicios (vuelos, hotel, tours)
+    agenda: serviceAgenda(b.items, b.departureDate),
     ...services,
     accounts: await depositAccounts(b.tenantId),
   };

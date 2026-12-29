@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { hasSalePrice, itemSalePrice, marginLabel, saleTotalFromItems } from '@/lib/booking-pricing';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,12 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Switch } from '@/components/ui/switch';
 import { Plus, Hotel, Plane, MapPin, Trash2, Pencil, Check, ChevronsUpDown, Truck, Bus, Globe, ArrowLeftRight, UserPlus, X, Hash, BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useCan } from '@/hooks/use-can';
+import { toast } from '@/lib/toast';
+import { addDays, itemDateProblems, nightsBetween, toDate, type TripRange } from '@/lib/item-dates';
+import { DestinationFormDialog } from '@/components/catalog/destination-form-dialog';
+import { HotelFormDialog } from '@/components/catalog/hotel-form-dialog';
+import { ServiceFormDialog } from '@/components/catalog/service-form-dialog';
 
 // ─── Types ───────────────────────────────────────────
 
@@ -40,6 +46,8 @@ export interface BookingItemData {
   isInternational?: boolean;
   // Hotel
   hotelId?: string;
+  /** Solo en el formulario (no se guarda): nombre del hotel para la agenda del itinerario */
+  hotelName?: string;
   roomType?: string;
   numAdults?: number;
   numChildren?: number;
@@ -50,6 +58,8 @@ export interface BookingItemData {
   priceChild?: number;
   pricePackage?: number;        // Precio por paquete (opcional)
   reservationNumber?: string;   // Número de reservación por habitación (solo ventas)
+  checkIn?: Date | string | null;   // Entrada al hotel (dentro del viaje)
+  checkOut?: Date | string | null;  // Salida del hotel
   plan?: string;
   passengers?: RoomPassenger[]; // Pasajeros por habitación
   // Destination (for HOTEL)
@@ -63,6 +73,8 @@ export interface BookingItemData {
   arrivalTime?: Date | null;
   flightClass?: string;
   direction?: 'IDA' | 'REGRESO' | 'IDA_Y_VUELTA';
+  serviceDate?: Date | string | null;       // Fecha de ida (vuelo / transporte)
+  returnServiceDate?: Date | string | null; // Fecha de regreso (ida y vuelta)
   // Return leg (IDA_Y_VUELTA)
   returnDepartureTime?: Date | null;
   returnArrivalTime?: Date | null;
@@ -122,6 +134,9 @@ interface BookingItemsFormProps {
   destinations: Destination[];
   suppliers: Supplier[];
   isSale?: boolean;
+  /** Fecha de Salida y de Regreso del viaje: los servicios deben caer dentro. */
+  tripStart?: Date | null;
+  tripEnd?: Date | null;
 }
 
 const formatCurrency = (n: number) =>
@@ -209,7 +224,14 @@ function TimePicker({
 
 // ─── Main Component ──────────────────────────────────
 
-export function BookingItemsForm({ items, onChange, destinations, suppliers, isSale = false }: BookingItemsFormProps) {
+export function BookingItemsForm({ items, onChange, destinations: baseDestinations, suppliers, isSale = false, tripStart = null, tripEnd = null }: BookingItemsFormProps) {
+  const trip: TripRange = { start: tripStart, end: tripEnd };
+  // Destinos dados de alta aqui mismo (boton "+"): se suman a la lista sin recargar
+  const [createdDestinations, setCreatedDestinations] = useState<Destination[]>([]);
+  const destinations = useMemo(() => {
+    const known = new Set(baseDestinations.map((d) => d.id));
+    return [...baseDestinations, ...createdDestinations.filter((d) => !known.has(d.id))].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }, [baseDestinations, createdDestinations]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [draftItem, setDraftItem] = useState<BookingItemData | null>(null);
@@ -218,6 +240,15 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
     const newItem: BookingItemData = { type, cost: 0, sortOrder: items.length };
     if (type === 'HOTEL') {
       Object.assign(newItem, { numAdults: 2, numChildren: 0, freeChildren: 0, pricePerNight: 0, numNights: 1, priceAdult: 0, priceChild: 0, pricePackage: 0, passengers: [] });
+      // Fechas propuestas: las de la habitacion anterior (otra habitacion u otra opcion del mismo
+      // viaje) o, si es la primera, desde la salida del viaje. Se cambian con un clic.
+      const lastHotel = [...items].reverse().find((i) => i.type === 'HOTEL' && toDate(i.checkIn) && toDate(i.checkOut));
+      const start = toDate(tripStart);
+      if (lastHotel) {
+        Object.assign(newItem, { checkIn: toDate(lastHotel.checkIn), checkOut: toDate(lastHotel.checkOut), numNights: lastHotel.numNights || 1 });
+      } else if (start) {
+        Object.assign(newItem, { checkIn: start, checkOut: addDays(start, 1), numNights: 1 });
+      }
     } else if (type === 'FLIGHT') {
       Object.assign(newItem, { direction: 'IDA', flightClass: 'ECONOMICA', returnDepartureTime: null, returnArrivalTime: null, returnFlightNumber: '' });
     } else if (type === 'TOUR') {
@@ -244,8 +275,12 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
       merged.returnDepartureTime = null;
       merged.returnArrivalTime = null;
       merged.returnFlightNumber = '';
+      merged.returnServiceDate = null;
     }
     if (merged.type === 'HOTEL') {
+      // Con fechas, las noches salen solas
+      const nights = nightsBetween(merged.checkIn, merged.checkOut);
+      if (nights !== null && nights > 0) merged.numNights = nights;
       const paidChildren = Math.max(0, (merged.numChildren || 0) - (merged.freeChildren || 0));
       merged.cost =
         (merged.pricePackage || 0) +
@@ -264,6 +299,12 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
 
   const handleConfirm = () => {
     if (!draftItem) return;
+    // Fechas dentro del viaje (habitaciones: entrada y salida obligatorias)
+    const [problem] = itemDateProblems(draftItem, trip);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
     // Servicio nuevo sin precio de venta: se vende a costo (ganancia $0) hasta que lo ajusten
     const confirmed = editingIndex === null && !hasSalePrice(draftItem) ? { ...draftItem, salePrice: draftItem.cost || 0 } : draftItem;
     if (editingIndex === null) {
@@ -324,6 +365,7 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
               item={item}
               destinations={destinations}
               suppliers={suppliers}
+              trip={trip}
               onEdit={() => openEditModal(index)}
               onDelete={() => removeItem(index)}
             />
@@ -379,16 +421,25 @@ export function BookingItemsForm({ items, onChange, destinations, suppliers, isS
           {draftItem && (
             <div className="space-y-4 py-1">
               {draftItem.type === 'HOTEL' && (
-                <HotelForm item={draftItem} destinations={destinations} suppliers={suppliers} onChange={updateDraft} isSale={isSale} />
+                <HotelForm
+                  item={draftItem}
+                  destinations={destinations}
+                  onDestinationCreated={(d) => setCreatedDestinations((prev) => [...prev, d])}
+                  trip={trip}
+                  otherHotels={items.filter((it, i) => it.type === 'HOTEL' && i !== editingIndex)}
+                  suppliers={suppliers}
+                  onChange={updateDraft}
+                  isSale={isSale}
+                />
               )}
               {draftItem.type === 'FLIGHT' && (
-                <FlightForm item={draftItem} suppliers={suppliers} onChange={updateDraft} />
+                <FlightForm item={draftItem} suppliers={suppliers} onChange={updateDraft} trip={trip} />
               )}
               {draftItem.type === 'TOUR' && (
-                <TourForm item={draftItem} suppliers={suppliers} onChange={updateDraft} />
+                <TourForm item={draftItem} suppliers={suppliers} onChange={updateDraft} trip={trip} />
               )}
               {draftItem.type === 'TRANSFER' && (
-                <TransportForm item={draftItem} suppliers={suppliers} onChange={updateDraft} />
+                <TransportForm item={draftItem} suppliers={suppliers} onChange={updateDraft} trip={trip} />
               )}
               <SalePriceSection item={draftItem} isNew={editingIndex === null} onChange={updateDraft} />
             </div>
@@ -505,10 +556,10 @@ function SupplierSection({
 
 // ─── Catalog Picker (FLIGHT / TOUR / TRANSFER) ───────
 
-const CATALOG_LABELS: Record<CatalogService['type'], { plural: string; placeholder: string }> = {
-  FLIGHT: { plural: 'vuelos', placeholder: 'Buscar vuelo...' },
-  TOUR: { plural: 'tours', placeholder: 'Buscar tour...' },
-  TRANSFER: { plural: 'transportes', placeholder: 'Buscar transporte...' },
+const CATALOG_LABELS: Record<CatalogService['type'], { plural: string; placeholder: string; add: string }> = {
+  FLIGHT: { plural: 'vuelos', placeholder: 'Buscar vuelo...', add: 'Nuevo vuelo en el catálogo' },
+  TOUR: { plural: 'tours', placeholder: 'Buscar tour...', add: 'Nuevo tour en el catálogo' },
+  TRANSFER: { plural: 'transportes', placeholder: 'Buscar transporte...', add: 'Nuevo transporte en el catálogo' },
 };
 
 /** "HH:MM" del catalogo -> Date (el TimePicker solo usa horas y minutos). */
@@ -554,6 +605,15 @@ function serviceToItem(s: CatalogService): Partial<BookingItemData> {
   return { ...common, ...route, transportType: s.transportType || '', pricePerPerson: s.cost };
 }
 
+/** Boton "+" junto a un selector: da de alta en el catalogo sin salir de la venta / cotizacion. */
+function QuickAddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={onClick} title={label} aria-label={label}>
+      <Plus className="h-4 w-4" />
+    </Button>
+  );
+}
+
 function CatalogPicker({
   type,
   item,
@@ -567,6 +627,8 @@ function CatalogPicker({
   const [services, setServices] = useState<CatalogService[]>([]);
   const [loading, setLoading] = useState(true);
   const labels = CATALOG_LABELS[type];
+  const canCreateCatalog = useCan()('destinos', 'create');
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -599,13 +661,17 @@ function CatalogPicker({
       {loading ? (
         <p className="text-xs text-muted-foreground">Cargando {labels.plural}...</p>
       ) : services.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Aún no hay {labels.plural} en el catálogo. Captúralo abajo o dalo de alta en Catálogo → Servicios.
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="flex-1 text-xs text-muted-foreground">
+            Aún no hay {labels.plural} en el catálogo. {canCreateCatalog ? 'Captúralo abajo o agrégalo con el botón +.' : 'Captúralo abajo.'}
+          </p>
+          {canCreateCatalog && <QuickAddButton label={labels.add} onClick={() => setCreating(true)} />}
+        </div>
       ) : (
+        <div className="flex gap-2">
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" role="combobox" className="w-full justify-between font-normal">
+            <Button variant="outline" role="combobox" className="min-w-0 flex-1 justify-between font-normal">
               <span className="truncate">{selected ? selected.name : 'Captura manual'}</span>
               <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
@@ -641,6 +707,20 @@ function CatalogPicker({
             </Command>
           </PopoverContent>
         </Popover>
+        {canCreateCatalog && <QuickAddButton label={labels.add} onClick={() => setCreating(true)} />}
+        </div>
+      )}
+      {canCreateCatalog && (
+        <ServiceFormDialog
+          open={creating}
+          onOpenChange={setCreating}
+          type={type}
+          onSaved={(s) => {
+            // Aparece en la lista y llena el servicio que se esta capturando
+            setServices((prev) => [...prev, s].sort((a, b) => a.name.localeCompare(b.name, 'es')));
+            onChange(serviceToItem(s));
+          }}
+        />
       )}
     </div>
   );
@@ -652,15 +732,20 @@ function ItemCard({
   item,
   destinations,
   suppliers,
+  trip,
   onEdit,
   onDelete,
 }: {
   item: BookingItemData;
   destinations: Destination[];
   suppliers: Supplier[];
+  trip: TripRange;
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  // Si se movieron las fechas del viaje, el servicio que quedo fuera se marca en rojo
+  const dateProblems = itemDateProblems(item, trip);
+  const routeDate = (value: Date | string | null | undefined) => (toDate(value) ? `${shortDate(value)} · ` : '');
   const selectedDestination = destinations.find((d) => d.id === item.destinationId);
   const selectedSupplier = suppliers.find((s) => s.id === item.supplierId);
 
@@ -683,7 +768,7 @@ function ItemCard({
   const directionLabel = item.direction === 'IDA' ? 'Ida' : item.direction === 'REGRESO' ? 'Regreso' : 'Ida y Vuelta';
 
   return (
-    <div className={cn('flex items-start gap-3 rounded-lg border border-l-4 bg-card p-3', borderColor)}>
+    <div className={cn('flex items-start gap-3 rounded-lg border border-l-4 bg-card p-3', borderColor, dateProblems.length > 0 && 'border-red-400 bg-red-50/40 dark:border-red-500/60 dark:bg-red-950/20')}>
       {/* Icon */}
       <div className={cn('mt-0.5 shrink-0', iconColor)}>
         {item.type === 'HOTEL' && <Hotel className="w-4 h-4" />}
@@ -712,6 +797,11 @@ function ItemCard({
                 {[item.roomType, item.plan].filter(Boolean).join(' · ')}
               </p>
             )}
+            {toDate(item.checkIn) && toDate(item.checkOut) && (
+              <p className="text-xs font-medium text-foreground/80">
+                {shortDate(item.checkIn)} → {shortDate(item.checkOut)}
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               {item.numNights || 0} noche{(item.numNights || 0) !== 1 ? 's' : ''} · {item.numAdults || 0} adulto{(item.numAdults || 0) !== 1 ? 's' : ''}
               {(item.numChildren || 0) > 0 && ` · ${item.numChildren} menor${(item.numChildren || 0) !== 1 ? 'es' : ''}`}
@@ -735,15 +825,17 @@ function ItemCard({
               {item.direction === 'IDA_Y_VUELTA' && <ArrowLeftRight className="w-3 h-3" />}
               {directionLabel} · {item.flightClass || 'Economica'}
             </p>
-            {item.departureTime && (
+            {(item.departureTime || toDate(item.serviceDate)) && (
               <p className="text-xs text-muted-foreground">
-                Salida: {formatTime(item.departureTime)}
+                Salida: {routeDate(item.serviceDate)}
+                {item.departureTime && formatTime(item.departureTime)}
                 {item.arrivalTime && ` → Llegada: ${formatTime(item.arrivalTime)}`}
               </p>
             )}
-            {item.direction === 'IDA_Y_VUELTA' && item.returnDepartureTime && (
+            {item.direction === 'IDA_Y_VUELTA' && (item.returnDepartureTime || toDate(item.returnServiceDate)) && (
               <p className="text-xs text-muted-foreground">
-                Regreso: {formatTime(item.returnDepartureTime)}
+                Regreso: {routeDate(item.returnServiceDate)}
+                {item.returnDepartureTime && formatTime(item.returnDepartureTime)}
                 {item.returnArrivalTime && ` → ${formatTime(item.returnArrivalTime)}`}
               </p>
             )}
@@ -788,15 +880,17 @@ function ItemCard({
               {item.direction === 'IDA_Y_VUELTA' && <ArrowLeftRight className="w-3 h-3" />}
               {directionLabel} · {item.numPeople || 0} pasajero{(item.numPeople || 0) !== 1 ? 's' : ''}
             </p>
-            {item.departureTime && (
+            {(item.departureTime || toDate(item.serviceDate)) && (
               <p className="text-xs text-muted-foreground">
-                Salida: {formatTime(item.departureTime)}
+                Salida: {routeDate(item.serviceDate)}
+                {item.departureTime && formatTime(item.departureTime)}
                 {item.arrivalTime && ` → Llegada: ${formatTime(item.arrivalTime)}`}
               </p>
             )}
-            {item.direction === 'IDA_Y_VUELTA' && item.returnDepartureTime && (
+            {item.direction === 'IDA_Y_VUELTA' && (item.returnDepartureTime || toDate(item.returnServiceDate)) && (
               <p className="text-xs text-muted-foreground">
-                Regreso: {formatTime(item.returnDepartureTime)}
+                Regreso: {routeDate(item.returnServiceDate)}
+                {item.returnDepartureTime && formatTime(item.returnDepartureTime)}
                 {item.returnArrivalTime && ` → ${formatTime(item.returnArrivalTime)}`}
               </p>
             )}
@@ -806,6 +900,9 @@ function ItemCard({
           <p className="text-xs text-muted-foreground/80 flex items-center gap-1 mt-0.5">
             <Truck className="w-3 h-3" /> {selectedSupplier.name}
           </p>
+        )}
+        {dateProblems.length > 0 && (
+          <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">⚠ {dateProblems[0]}. Edítalo para corregirlo.</p>
         )}
       </div>
 
@@ -867,15 +964,136 @@ function detectHotelPricingMode(item: BookingItemData): HotelPricingMode {
   return 'noche';
 }
 
+/** Con fechas de viaje (o si la habitacion ya trae fechas) se capturan entrada y salida en vez de noches. */
+const usesStayDates = (item: BookingItemData, trip: TripRange) => !!toDate(trip.start) || !!toDate(item.checkIn) || !!toDate(item.checkOut);
+
+const shortDate = (value: Date | string | null | undefined) =>
+  toDate(value)?.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }) ?? '';
+
+function HotelStayDates({
+  item,
+  trip,
+  otherHotels,
+  onChange,
+}: {
+  item: BookingItemData;
+  trip: TripRange;
+  otherHotels: BookingItemData[];
+  onChange: (updates: Partial<BookingItemData>) => void;
+}) {
+  if (!usesStayDates(item, trip)) return null;
+  const start = toDate(trip.start);
+  const end = toDate(trip.end);
+  const checkIn = toDate(item.checkIn);
+  const checkOut = toDate(item.checkOut);
+  const nights = nightsBetween(checkIn, checkOut);
+
+  // Al mover la entrada se conservan las noches (sin pasarse del regreso)
+  const changeCheckIn = (d: Date | undefined) => {
+    if (!d) return onChange({ checkIn: null });
+    const keep = nights && nights > 0 ? nights : 1;
+    let out = checkOut && nightsBetween(d, checkOut)! > 0 ? checkOut : addDays(d, keep);
+    if (end && nightsBetween(out, end)! < 0) out = end;
+    onChange({ checkIn: d, checkOut: out });
+  };
+
+  // Atajos con la habitacion anterior que ya tiene fechas
+  const prev = [...otherHotels].reverse().find((h) => toDate(h.checkIn) && toDate(h.checkOut));
+  const prevIn = toDate(prev?.checkIn);
+  const prevOut = toDate(prev?.checkOut);
+  const sameAsPrev = prevIn && prevOut && nightsBetween(prevIn, checkIn) === 0 && nightsBetween(prevOut, checkOut) === 0;
+  const afterPrev = prevOut && nightsBetween(prevOut, checkIn) === 0;
+  const followPrev = () => {
+    if (!prevOut) return;
+    const keep = nights && nights > 0 ? nights : 1;
+    let out = addDays(prevOut, keep);
+    if (end && nightsBetween(out, end)! < 0) out = end;
+    onChange({ checkIn: prevOut, checkOut: out });
+  };
+
+  return (
+    <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label>Entrada *</Label>
+          <DatePicker
+            value={checkIn}
+            onChange={changeCheckIn}
+            minDate={start}
+            maxDate={end ? addDays(end, -1) : null}
+            clearable={false}
+            compact
+            placeholder="Entrada"
+            aria-label="Fecha de entrada"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label>Salida *</Label>
+          <DatePicker
+            value={checkOut}
+            onChange={(d) => onChange({ checkOut: d ?? null })}
+            minDate={checkIn ? addDays(checkIn, 1) : start ? addDays(start, 1) : null}
+            maxDate={end}
+            clearable={false}
+            compact
+            placeholder="Salida"
+            aria-label="Fecha de salida"
+          />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {nights && nights > 0
+          ? `${nights} noche${nights !== 1 ? 's' : ''}: ${shortDate(checkIn)} → ${shortDate(checkOut)}`
+          : 'Elige la entrada y la salida.'}
+        {start && (
+          <span className="block">
+            Viaje: {shortDate(start)}
+            {end ? ` → ${shortDate(end)}` : ''}
+          </span>
+        )}
+      </p>
+      {prev && (!sameAsPrev || !afterPrev) && (
+        <div className="flex flex-wrap gap-1.5">
+          {!sameAsPrev && (
+            <button
+              type="button"
+              onClick={() => onChange({ checkIn: prevIn, checkOut: prevOut })}
+              className="rounded-full border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Mismas fechas que la anterior
+            </button>
+          )}
+          {!afterPrev && (
+            <button
+              type="button"
+              onClick={followPrev}
+              className="rounded-full border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Después de la anterior (desde {shortDate(prevOut)})
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HotelForm({
   item,
   destinations,
+  onDestinationCreated,
+  trip,
+  otherHotels,
   suppliers,
   onChange,
   isSale = false,
 }: {
   item: BookingItemData;
   destinations: Destination[];
+  onDestinationCreated: (destination: Destination) => void;
+  trip: TripRange;
+  /** Las demas habitaciones del viaje (para "mismas fechas" / "despues de la anterior"). */
+  otherHotels: BookingItemData[];
   suppliers: Supplier[];
   onChange: (updates: Partial<BookingItemData>) => void;
   isSale?: boolean;
@@ -918,6 +1136,10 @@ function HotelForm({
   const [hotelOpen, setHotelOpen] = useState(false);
   const [hotels, setHotels] = useState<HotelOption[]>([]);
   const [loadingHotels, setLoadingHotels] = useState(false);
+  // Alta rapida en el catalogo sin salir de la venta / cotizacion (solo con permiso)
+  const canCreateCatalog = useCan()('destinos', 'create');
+  const [newDestOpen, setNewDestOpen] = useState(false);
+  const [newHotelOpen, setNewHotelOpen] = useState(false);
 
   const selectedDestination = destinations.find((d) => d.id === item.destinationId);
   const selectedHotel = hotels.find((h) => h.id === item.hotelId);
@@ -944,9 +1166,10 @@ function HotelForm({
       {/* Destination selector */}
       <div className="space-y-1.5">
         <Label>Destino *</Label>
+        <div className="flex gap-2">
         <Popover open={destOpen} onOpenChange={setDestOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" role="combobox" className="w-full justify-between font-normal">
+            <Button variant="outline" role="combobox" data-empty={!item.destinationId} className="min-w-0 flex-1 justify-between font-normal">
               {selectedDestination ? (
                 <span className="flex items-center gap-2">
                   {selectedDestination.name}
@@ -985,6 +1208,8 @@ function HotelForm({
             </Command>
           </PopoverContent>
         </Popover>
+        {canCreateCatalog && <QuickAddButton label="Nuevo destino" onClick={() => setNewDestOpen(true)} />}
+        </div>
       </div>
 
       {/* Hotel selector */}
@@ -994,9 +1219,10 @@ function HotelForm({
           {loadingHotels ? (
             <p className="text-xs text-muted-foreground">Cargando hoteles...</p>
           ) : (
+            <div className="flex gap-2">
             <Popover open={hotelOpen} onOpenChange={setHotelOpen}>
               <PopoverTrigger asChild>
-                <Button variant="outline" role="combobox" className="w-full justify-between font-normal">
+                <Button variant="outline" role="combobox" className="min-w-0 flex-1 justify-between font-normal">
                   {selectedHotel ? selectedHotel.name : 'Sin hotel'}
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
@@ -1007,7 +1233,7 @@ function HotelForm({
                   <CommandList>
                     <CommandEmpty>No se encontraron hoteles.</CommandEmpty>
                     <CommandGroup>
-                      <CommandItem value="__none__" onSelect={() => { onChange({ hotelId: undefined, plan: undefined }); setHotelOpen(false); }}>
+                      <CommandItem value="__none__" onSelect={() => { onChange({ hotelId: undefined, hotelName: undefined, plan: undefined }); setHotelOpen(false); }}>
                         <Check className={cn('mr-2 h-4 w-4', !item.hotelId ? 'opacity-100' : 'opacity-0')} />
                         Sin hotel específico
                       </CommandItem>
@@ -1016,7 +1242,7 @@ function HotelForm({
                           key={h.id}
                           value={h.name}
                           onSelect={() => {
-                            onChange({ hotelId: h.id, plan: h.plan || undefined, roomType: h.roomType || undefined });
+                            onChange({ hotelId: h.id, hotelName: h.name, plan: h.plan || undefined, roomType: h.roomType || undefined });
                             setHotelOpen(false);
                           }}
                         >
@@ -1034,8 +1260,41 @@ function HotelForm({
                 </Command>
               </PopoverContent>
             </Popover>
+            {canCreateCatalog && <QuickAddButton label="Nuevo hotel" onClick={() => setNewHotelOpen(true)} />}
+            </div>
           )}
         </div>
+      )}
+
+      {canCreateCatalog && (
+        <>
+          <DestinationFormDialog
+            open={newDestOpen}
+            onOpenChange={setNewDestOpen}
+            onSaved={(d) => {
+              onDestinationCreated({ id: d.id, name: d.name, description: d.description, season: d.season });
+              // Queda elegido para esta habitacion
+              onChange({ destinationId: d.id, hotelId: undefined });
+            }}
+          />
+          <HotelFormDialog
+            open={newHotelOpen}
+            onOpenChange={setNewHotelOpen}
+            destinations={destinations}
+            defaultDestinationId={item.destinationId || ''}
+            onSaved={(h) => {
+              const option: HotelOption = { id: h.id, name: h.name, stars: h.stars, diamonds: h.diamonds, plan: h.plan, roomType: h.roomType };
+              const picked = { hotelId: h.id, hotelName: h.name, plan: h.plan || undefined, roomType: h.roomType || undefined };
+              if (h.destinationId === item.destinationId) {
+                setHotels((prev) => [...prev, option].sort((a, b) => a.name.localeCompare(b.name, 'es')));
+                onChange(picked);
+              } else {
+                // Lo dieron de alta en otro destino: se cambia la habitacion a ese destino
+                onChange({ destinationId: h.destinationId, ...picked });
+              }
+            }}
+          />
+        </>
       )}
 
       {/* Room type + Plan */}
@@ -1064,15 +1323,27 @@ function HotelForm({
         </div>
       </div>
 
+      {/* Entrada y salida: dentro del viaje; las noches salen solas */}
+      <HotelStayDates item={item} trip={trip} otherHotels={otherHotels} onChange={onChange} />
+
       {/* Ocupacion: siempre visible (vouchers y pasajeros la usan) */}
       <div className="grid grid-cols-3 gap-3">
         <div className="space-y-1.5">
           <Label>Noches</Label>
-          <Input
-            type="number" min={1} inputMode="numeric"
-            value={item.numNights || ''}
-            onChange={(e) => onChange({ numNights: Math.max(1, parseInt(e.target.value) || 1) })}
-          />
+          {usesStayDates(item, trip) ? (
+            <div
+              className="flex h-10 items-center rounded-md border border-dashed bg-muted/30 px-3 text-sm font-medium"
+              title="Se calculan con la entrada y la salida"
+            >
+              {item.numNights || 0}
+            </div>
+          ) : (
+            <Input
+              type="number" min={1} inputMode="numeric"
+              value={item.numNights || ''}
+              onChange={(e) => onChange({ numNights: Math.max(1, parseInt(e.target.value) || 1) })}
+            />
+          )}
         </div>
         <div className="space-y-1.5">
           <Label>Adultos</Label>
@@ -1322,14 +1593,47 @@ function HotelForm({
 
 // ─── Flight Form (inside modal) ───────────────────────
 
+/** Fecha de un servicio: el calendario solo deja elegir dias dentro del viaje. */
+function TripDatePicker({
+  value,
+  trip,
+  min,
+  onChange,
+  label,
+}: {
+  value: Date | string | null | undefined;
+  trip: TripRange;
+  /** Minimo extra (p. ej. el regreso no puede ser antes de la ida). */
+  min?: Date | string | null;
+  onChange: (date: Date | null) => void;
+  label: string;
+}) {
+  const start = toDate(trip.start);
+  const extra = toDate(min);
+  const minDate = extra && (!start || extra > start) ? extra : start;
+  return (
+    <DatePicker
+      value={toDate(value)}
+      onChange={(d) => onChange(d ?? null)}
+      minDate={minDate}
+      maxDate={toDate(trip.end)}
+      compact
+      placeholder="Elige la fecha"
+      aria-label={label}
+    />
+  );
+}
+
 function FlightForm({
   item,
   suppliers,
   onChange,
+  trip,
 }: {
   item: BookingItemData;
   suppliers: Supplier[];
   onChange: (updates: Partial<BookingItemData>) => void;
+  trip: TripRange;
 }) {
   const isRoundTrip = item.direction === 'IDA_Y_VUELTA';
 
@@ -1406,13 +1710,19 @@ function FlightForm({
 
         {/* Flight Number + Departure/Arrival Times (outbound) */}
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label>No. Vuelo</Label>
-            <Input
-              value={item.flightNumber || ''}
-              onChange={(e) => onChange({ flightNumber: e.target.value })}
-              placeholder="Ej: AM123"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Fecha</Label>
+              <TripDatePicker value={item.serviceDate} trip={trip} onChange={(d) => onChange({ serviceDate: d })} label="Fecha del vuelo" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>No. Vuelo</Label>
+              <Input
+                value={item.flightNumber || ''}
+                onChange={(e) => onChange({ flightNumber: e.target.value })}
+                placeholder="Ej: AM123"
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -1440,13 +1750,25 @@ function FlightForm({
             <ArrowLeftRight className="w-3.5 h-3.5" /> Vuelo de Regreso
           </p>
 
-          <div className="space-y-1.5">
-            <Label>No. Vuelo Regreso</Label>
-            <Input
-              value={item.returnFlightNumber || ''}
-              onChange={(e) => onChange({ returnFlightNumber: e.target.value })}
-              placeholder="Ej: AM456"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Fecha de regreso</Label>
+              <TripDatePicker
+                value={item.returnServiceDate}
+                trip={trip}
+                min={item.serviceDate}
+                onChange={(d) => onChange({ returnServiceDate: d })}
+                label="Fecha del vuelo de regreso"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>No. Vuelo Regreso</Label>
+              <Input
+                value={item.returnFlightNumber || ''}
+                onChange={(e) => onChange({ returnFlightNumber: e.target.value })}
+                placeholder="Ej: AM456"
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -1490,10 +1812,12 @@ function TourForm({
   item,
   suppliers,
   onChange,
+  trip,
 }: {
   item: BookingItemData;
   suppliers: Supplier[];
   onChange: (updates: Partial<BookingItemData>) => void;
+  trip: TripRange;
 }) {
   return (
     <div className="space-y-4">
@@ -1516,10 +1840,7 @@ function TourForm({
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label>Fecha del Tour</Label>
-          <DatePicker
-            value={item.tourDate || undefined}
-            onChange={(date) => onChange({ tourDate: date || null })}
-          />
+          <TripDatePicker value={item.tourDate} trip={trip} onChange={(d) => onChange({ tourDate: d })} label="Fecha del tour" />
         </div>
         <div className="space-y-1.5">
           <Label>Personas</Label>
@@ -1562,10 +1883,12 @@ function TransportForm({
   item,
   suppliers,
   onChange,
+  trip,
 }: {
   item: BookingItemData;
   suppliers: Supplier[];
   onChange: (updates: Partial<BookingItemData>) => void;
+  trip: TripRange;
 }) {
   const isRoundTrip = item.direction === 'IDA_Y_VUELTA';
 
@@ -1626,6 +1949,10 @@ function TransportForm({
             <Bus className="w-3.5 h-3.5" /> Transporte de Ida
           </p>
         )}
+        <div className="space-y-1.5">
+          <Label>Fecha</Label>
+          <TripDatePicker value={item.serviceDate} trip={trip} onChange={(d) => onChange({ serviceDate: d })} label="Fecha del transporte" />
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label>Hora de salida</Label>
@@ -1650,6 +1977,16 @@ function TransportForm({
           <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
             <ArrowLeftRight className="w-3.5 h-3.5" /> Transporte de Regreso
           </p>
+          <div className="space-y-1.5">
+            <Label>Fecha de regreso</Label>
+            <TripDatePicker
+              value={item.returnServiceDate}
+              trip={trip}
+              min={item.serviceDate}
+              onChange={(d) => onChange({ returnServiceDate: d })}
+              label="Fecha del transporte de regreso"
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Hora de salida (regreso)</Label>

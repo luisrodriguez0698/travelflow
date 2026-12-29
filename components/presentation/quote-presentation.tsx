@@ -18,6 +18,7 @@ import {
   Plane,
   Sparkles,
   Star,
+  Tag,
   Users,
   Utensils,
   X,
@@ -26,6 +27,8 @@ import type { QuoteData } from '@/lib/client-portal';
 import { AnimatedNumber } from '@/components/animated-number';
 import { dayDate, dayRanges, rangeLabel, rangeNumber, type DayRange, type ItineraryDay } from '@/lib/itinerary';
 import { cn } from '@/lib/utils';
+import { eventsForRange } from '@/lib/service-agenda';
+import { ServiceAgendaList } from '@/components/itinerary/service-agenda-list';
 
 // Presentacion de la cotizacion a pantalla completa (tipo Canva/PowerPoint): primero
 // enamora (destino, hoteles con fotos, itinerario) y al final muestra el precio y
@@ -567,6 +570,13 @@ function HotelSlide({ hotel }: { hotel: Hotel }) {
           <Rise delay={0.22} className="mt-6 grid grid-cols-2 gap-2.5">
             {hotel.plan && <Fact icon={Utensils} label="Plan" value={hotel.plan} />}
             {hotel.roomType && <Fact icon={BedDouble} label="Habitación" value={hotel.roomType} />}
+            {hotel.stayFrom && hotel.stayTo && (
+              <Fact
+                icon={CalendarDays}
+                label="Fechas"
+                value={`${fmt(hotel.stayFrom, { day: 'numeric', month: 'short' })} → ${fmt(hotel.stayTo, { day: 'numeric', month: 'short' })}`}
+              />
+            )}
             {hotel.nights && <Fact icon={Moon} label="Estancia" value={plural(hotel.nights, 'noche', 'noches')} />}
             {people > 0 && (
               <Fact
@@ -615,7 +625,7 @@ function JourneySlide({ data }: { data: QuoteData }) {
       icon: Plane,
       title: [f.origin, f.destination].filter(Boolean).join(' → ') || 'Vuelo',
       detail: [f.airline, f.flightNumber, f.flightClass].filter(Boolean).join(' · ') || (f.direction === 'IDA_Y_VUELTA' ? 'Viaje redondo' : 'Vuelo'),
-      when: f.departureTime ? `${fmt(f.departureTime, { weekday: 'short', day: 'numeric', month: 'short' })} · ${time(f.departureTime)}` : null,
+      when: [f.date ? fmt(f.date, { weekday: 'short', day: 'numeric', month: 'short' }) : null, time(f.departureTime)].filter(Boolean).join(' · ') || null,
     })),
     ...data.transfers.map((t) => ({
       icon: Bus,
@@ -623,7 +633,7 @@ function JourneySlide({ data }: { data: QuoteData }) {
       detail: [t.type ? `Transporte ${t.type.toLowerCase()}` : 'Traslado', t.people ? plural(t.people, 'persona', 'personas') : null]
         .filter(Boolean)
         .join(' · '),
-      when: t.departureTime ? fmt(t.departureTime, { weekday: 'short', day: 'numeric', month: 'short' }) : null,
+      when: [t.date ? fmt(t.date, { weekday: 'short', day: 'numeric', month: 'short' }) : null, time(t.departureTime)].filter(Boolean).join(' · ') || null,
     })),
     ...data.tours.map((t) => ({
       icon: Compass,
@@ -688,6 +698,13 @@ function ItinerarySlide({ slide, data }: { slide: Extract<Slide, { kind: 'itiner
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-sky-200 first-letter:uppercase">{dateOf(range) ?? rangeLabel(range)}</p>
                 <p className="mt-0.5 text-lg font-bold leading-snug sm:text-xl">{day.title || rangeLabel(range)}</p>
+                <ServiceAgendaList
+                  events={eventsForRange(data.agenda, range.from, range.to)}
+                  variant="dark"
+                  firstDay={range.from}
+                  label={null}
+                  className="mt-2"
+                />
                 {day.description && <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-white/75 sm:text-[15px]">{day.description}</p>}
                 {day.note && <p className="mt-2 rounded-xl bg-amber-400/15 px-3 py-2 text-xs text-amber-100 sm:text-sm">⚠️ {day.note}</p>}
               </div>
@@ -741,6 +758,8 @@ function IncludesSlide({ data }: { data: QuoteData }) {
   );
 }
 
+const PRICE_ICON = { HOTEL: BedDouble, FLIGHT: Plane, TOUR: Compass, TRANSFER: Bus, OTHER: Tag } as const;
+
 function PriceSlide({ data }: { data: QuoteData }) {
   const credit = data.paymentType !== 'CASH';
   const installments = data.payments.length;
@@ -751,14 +770,47 @@ function PriceSlide({ data }: { data: QuoteData }) {
       <Rise>
         <Eyebrow>Tu inversión</Eyebrow>
       </Rise>
-      <Rise delay={0.1}>
-        <p className="mt-4 bg-gradient-to-r from-white via-sky-100 to-cyan-200 bg-clip-text text-6xl font-black tabular-nums tracking-tight text-transparent sm:text-8xl">
-          <AnimatedNumber value={data.total} format={(n) => money(n)} duration={1.4} />
-        </p>
-        <p className="mt-2 text-sm text-white/60 sm:text-base">
-          Precio total{data.adults + data.children > 0 ? ` para ${plural(data.adults + data.children, 'viajero', 'viajeros')}` : ''}
-        </p>
-      </Rise>
+      {data.showTotal ? (
+        <Rise delay={0.1}>
+          <p
+            className={cn(
+              'mt-4 bg-gradient-to-r from-white via-sky-100 to-cyan-200 bg-clip-text font-black tabular-nums tracking-tight text-transparent',
+              data.prices.length ? 'text-5xl sm:text-7xl' : 'text-6xl sm:text-8xl',
+            )}
+          >
+            <AnimatedNumber value={data.total} format={(n) => money(n)} duration={1.4} />
+          </p>
+          <p className="mt-2 text-sm text-white/60 sm:text-base">
+            Precio total{data.adults + data.children > 0 ? ` para ${plural(data.adults + data.children, 'viajero', 'viajeros')}` : ''}
+          </p>
+        </Rise>
+      ) : (
+        <Rise delay={0.1}>
+          <h2 className="mt-3 text-4xl font-black leading-tight sm:text-6xl">Precio por servicio</h2>
+        </Rise>
+      )}
+
+      {data.prices.length > 0 && (
+        <Rise delay={0.2} className="mt-6 w-full max-w-2xl">
+          <ul className="max-h-[38vh] space-y-2 overflow-y-auto pr-1 text-left [scrollbar-width:thin]">
+            {data.prices.map((l, i) => {
+              const Icon = PRICE_ICON[l.kind];
+              return (
+                <li key={i} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-3 backdrop-blur">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-400">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold leading-snug sm:text-base">{l.title}</p>
+                    {l.detail && <p className="text-xs text-white/60 sm:text-sm">{l.detail}</p>}
+                  </div>
+                  <p className="shrink-0 text-base font-black tabular-nums sm:text-lg">{money(l.price)}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </Rise>
+      )}
 
       {credit && (data.downPayment > 0 || installments > 0) ? (
         <Rise delay={0.3} className="mt-8 grid w-full max-w-2xl gap-3 sm:grid-cols-2">

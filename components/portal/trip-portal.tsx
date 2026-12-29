@@ -42,6 +42,10 @@ export const money = (n: number) => `$${n.toLocaleString('es-MX', { maximumFract
 export const fmtDate = (d: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' }) =>
   new Date(d).toLocaleDateString('es-MX', { ...opts, timeZone: TZ });
 export const fmtTime = (d: string) => new Date(d).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+const DAY: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' };
+/** "vie 4 jul · 10:30 → 12:15" (la hora se guarda sin fecha; la fecha va aparte). */
+const legWhen = (date: string | null, departure: string | null, arrival?: string | null) =>
+  [date ? fmtDate(date, DAY) : null, departure ? `${fmtTime(departure)}${arrival ? ` → ${fmtTime(arrival)}` : ''}` : null].filter(Boolean).join(' · ');
 
 /** Etapas del progreso de pago (mensaje para animar a seguir pagando). */
 const MILESTONES = [
@@ -349,6 +353,12 @@ export function TripServices({ data }: { data: Services }) {
             )}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
+            {h.stayFrom && h.stayTo && (
+              <span className="rounded-full bg-indigo-50 text-indigo-700 px-3 py-1 text-xs font-medium inline-flex items-center gap-1">
+                <CalendarDays className="w-3 h-3" />
+                {fmtDate(h.stayFrom, DAY)} → {fmtDate(h.stayTo, DAY)}
+              </span>
+            )}
             {h.plan && <span className="rounded-full bg-sky-50 text-sky-700 px-3 py-1 text-xs font-medium">{h.plan}</span>}
             {h.roomType && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{h.roomType}</span>}
             {h.nights && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{h.nights} noche{h.nights === 1 ? '' : 's'}</span>}
@@ -423,17 +433,9 @@ export function TripServices({ data }: { data: Services }) {
                   <Plane className="w-4 h-4 text-sky-500 rotate-45" />
                   <span>{f.destination || '—'}</span>
                 </div>
-                {f.departureTime && (
-                  <p className="text-sm text-slate-500 mt-1">
-                    {fmtDate(f.departureTime, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtTime(f.departureTime)}
-                    {f.arrivalTime && ` → ${fmtTime(f.arrivalTime)}`}
-                  </p>
-                )}
-                {f.returnDepartureTime && (
-                  <p className="text-sm text-slate-500">
-                    Regreso: {fmtDate(f.returnDepartureTime, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtTime(f.returnDepartureTime)}
-                    {f.returnArrivalTime && ` → ${fmtTime(f.returnArrivalTime)}`}
-                  </p>
+                {(f.date || f.departureTime) && <p className="text-sm text-slate-500 mt-1 first-letter:uppercase">{legWhen(f.date, f.departureTime, f.arrivalTime)}</p>}
+                {(f.returnDate || f.returnDepartureTime) && (
+                  <p className="text-sm text-slate-500">Regreso: {legWhen(f.returnDate, f.returnDepartureTime, f.returnArrivalTime)}</p>
                 )}
               </div>
             ))}
@@ -466,7 +468,8 @@ export function TripServices({ data }: { data: Services }) {
                   </p>
                   <p className="text-xs text-slate-500">
                     {t.direction === 'IDA_Y_VUELTA' ? 'Ida y vuelta' : t.direction === 'REGRESO' ? 'Regreso' : 'Ida'}
-                    {t.departureTime ? ` · ${fmtDate(t.departureTime, { day: 'numeric', month: 'short' })} ${fmtTime(t.departureTime)}` : ''}
+                    {t.date || t.departureTime ? ` · ${legWhen(t.date, t.departureTime)}` : ''}
+                    {t.direction === 'IDA_Y_VUELTA' && t.returnDate ? ` · regreso ${fmtDate(t.returnDate, DAY)}` : ''}
                   </p>
                 </div>
               </div>
@@ -657,6 +660,7 @@ export function TripPortal({ data, trips = [], currentToken = '', madeWith = nul
               departureDate={data.departureDate}
               returnDate={data.returnDate}
               destination={data.destination}
+              agenda={data.agenda}
             />
           </Reveal>
         )}

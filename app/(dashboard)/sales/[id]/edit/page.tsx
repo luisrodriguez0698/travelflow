@@ -33,6 +33,7 @@ import Link from 'next/link';
 import { BookingItemsForm, BookingItemData } from '@/components/booking-items-form';
 import { FormHint } from '@/components/form-hints';
 import { toast } from '@/lib/toast';
+import { firstItemDateProblem, toDate } from '@/lib/item-dates';
 import { PageSkeleton } from '@/components/skeletons';
 import { AgentSelect } from '@/components/agent-select';
 import { PaymentPlanEditor } from '@/components/payment-plan-editor';
@@ -171,6 +172,8 @@ export default function EditSalePage() {
   }, [saleId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const netCost = bookingItems.reduce((sum, item) => sum + (item.cost || 0), 0);
+  // Destino del viaje (el de la primera habitacion): titulo del dia de llegada al armar el itinerario
+  const tripDestinationName = destinations.find((d) => d.id === bookingItems.find((i) => i.type === 'HOTEL' && i.destinationId)?.destinationId)?.name ?? null;
   // Con precio de venta por servicio, el total es la suma de los servicios
   const servicesTotal = saleTotalFromItems(bookingItems);
   useEffect(() => {
@@ -214,6 +217,12 @@ export default function EditSalePage() {
   const saveLater = useSaveWhenOnline(() => handleSave());
   const handleSave = async () => {
     if (!checkRequired()) return;
+    // Cada servicio dentro de las fechas del viaje (habitaciones: entrada y salida obligatorias)
+    const dateProblem = firstItemDateProblem(bookingItems, { start: toDate(formData.departureDate), end: toDate(formData.returnDate) });
+    if (dateProblem) {
+      toast.error(dateProblem, { description: 'Corrige el servicio marcado en rojo antes de guardar.' });
+      return;
+    }
     if (!formData.clientId) {
       toast.error('Selecciona un cliente');
       return;
@@ -464,6 +473,8 @@ export default function EditSalePage() {
           >
             <BookingItemsForm
               items={bookingItems}
+              tripStart={toDate(formData.departureDate)}
+              tripEnd={toDate(formData.returnDate)}
               onChange={(newItems) => {
                 setBookingItems(newItems);
                 const cost = newItems.reduce((s, i) => s + (i.cost || 0), 0);
@@ -590,7 +601,14 @@ export default function EditSalePage() {
             optional
             done={!isItineraryEmpty(itinerary)}
           >
-            <ItineraryEditor value={itinerary} onChange={setItinerary} departureDate={formData.departureDate} />
+            <ItineraryEditor
+              value={itinerary}
+              onChange={setItinerary}
+              departureDate={formData.departureDate}
+              returnDate={formData.returnDate}
+              services={bookingItems}
+              destination={tripDestinationName}
+            />
           </FormStep>
 
           <MoreDetails title="Notas" hint="Algo que el equipo deba saber de esta venta" defaultOpen={!!formData.notes}>

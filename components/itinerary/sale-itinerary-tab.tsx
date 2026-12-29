@@ -15,6 +15,7 @@ import { emptyItinerary, isItineraryEmpty, itineraryToText, sanitizeItinerary, t
 import { ItineraryView } from './itinerary-view';
 import { ItineraryEditor, PasteItineraryDialog } from './itinerary-editor';
 import { ItineraryLibraryDialog } from './itinerary-templates';
+import { serviceAgenda, type AgendaItem } from '@/lib/service-agenda';
 
 // Pestaña "Itinerario" del detalle de la venta: se ve como lo vera el cliente,
 // se edita en un dialogo y se descarga en PDF (aparte del estado de cuenta).
@@ -26,6 +27,8 @@ export interface ItinerarySale {
   returnDate?: string | null;
   destination?: { name: string } | null;
   client: { fullName: string };
+  /** Servicios con fechas: agenda de cada dia y "Armar desde los servicios" */
+  items?: AgendaItem[];
   passengers?: { name: string; type: string; isHolder?: boolean }[];
   tenant?: { name?: string; phone?: string | null; email?: string | null; address?: string | null; logo?: string | null; policies?: string | null } | null;
 }
@@ -78,6 +81,7 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
         returnDate: sale.returnDate,
         passengers: sale.passengers,
         tenant: sale.tenant,
+        agenda: serviceAgenda(sale.items ?? [], sale.departureDate),
       });
       toast.success('PDF del itinerario descargado');
     } catch {
@@ -151,6 +155,7 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
             returnDate={sale.returnDate}
             destination={sale.destination?.name}
             agencyPolicies={sale.tenant?.policies}
+            agenda={serviceAgenda(sale.items ?? [], sale.departureDate)}
           />
         </div>
       )}
@@ -167,7 +172,16 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
             <DialogDescription>Tu cliente lo verá en su link. Los cambios solo aplican a esta venta.</DialogDescription>
           </DialogHeader>
           <div className="mt-4 md:mt-0 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:px-6 md:pb-8 md:pt-1">
-            <ItineraryEditor value={draft} onChange={setDraft} departureDate={sale.departureDate} hasAgencyPolicies={!!sale.tenant?.policies} compact />
+            <ItineraryEditor
+              value={draft}
+              onChange={setDraft}
+              departureDate={sale.departureDate}
+              returnDate={sale.returnDate}
+              services={sale.items}
+              destination={sale.destination?.name}
+              hasAgencyPolicies={!!sale.tenant?.policies}
+              compact
+            />
           </div>
           <div className="sticky bottom-0 -mx-4 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t bg-card/95 px-4 pb-6 pt-3 backdrop-blur sm:flex-row sm:justify-end md:static md:m-0 md:rounded-b-lg md:bg-card md:px-6 md:py-4">
             <Button variant="outline" onClick={() => setEditing(false)} disabled={saving}>

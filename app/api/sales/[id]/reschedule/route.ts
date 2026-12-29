@@ -36,7 +36,19 @@ const schema = z.object({
     .optional(),
 });
 
-const ITEM_DATE_FIELDS = ['departureTime', 'arrivalTime', 'tourDate', 'returnDepartureTime', 'returnArrivalTime', 'supplierDeadline'] as const;
+const ITEM_DATE_FIELDS = [
+  'departureTime',
+  'arrivalTime',
+  'tourDate',
+  'returnDepartureTime',
+  'returnArrivalTime',
+  'supplierDeadline',
+  // Entrada / salida del hotel y fechas de vuelo / transporte
+  'checkIn',
+  'checkOut',
+  'serviceDate',
+  'returnServiceDate',
+] as const;
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -101,7 +113,19 @@ async function reschedule(request: NextRequest, { params }: Ctx) {
       if (body.shiftItems && delta !== 0) {
         const items = await tx.bookingItem.findMany({
           where: { bookingId: booking.id },
-          select: { id: true, departureTime: true, arrivalTime: true, tourDate: true, returnDepartureTime: true, returnArrivalTime: true, supplierDeadline: true },
+          select: {
+            id: true,
+            departureTime: true,
+            arrivalTime: true,
+            tourDate: true,
+            returnDepartureTime: true,
+            returnArrivalTime: true,
+            supplierDeadline: true,
+            checkIn: true,
+            checkOut: true,
+            serviceDate: true,
+            returnServiceDate: true,
+          },
         });
         for (const it of items) {
           const data: Partial<Record<(typeof ITEM_DATE_FIELDS)[number], Date | null>> = {};

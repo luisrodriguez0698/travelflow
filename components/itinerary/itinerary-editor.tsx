@@ -19,10 +19,24 @@ import {
   ScrollText,
   Sparkles,
   Trash2,
+  WandSparkles,
   X,
 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ItineraryLibraryDialog } from './itinerary-templates';
+import { ServiceAgendaList } from './service-agenda-list';
+import { buildItineraryFromServices, eventsForRange, serviceAgenda, type AgendaEvent, type AgendaItem } from '@/lib/service-agenda';
+import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -55,6 +69,42 @@ import {
 // convierte el texto de un PDF, Word o WhatsApp en dias, listo para revisar.
 
 type Section = 'days' | 'lists' | 'policies';
+
+interface ConfirmRequest {
+  title: string;
+  description: string;
+  action: string;
+  /** Rojo para borrar; normal para reemplazar. */
+  destructive?: boolean;
+  onConfirm: () => void;
+}
+
+/** Confirmacion con el dialogo de la app (nunca la del navegador). */
+function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | null; onClose: () => void }) {
+  return (
+    <AlertDialog open={!!request} onOpenChange={(o) => !o && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{request?.title}</AlertDialogTitle>
+          <AlertDialogDescription>{request?.description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            className={cn(request?.destructive && 'bg-destructive text-destructive-foreground hover:bg-destructive/90')}
+            onClick={() => {
+              const r = request;
+              onClose();
+              r?.onConfirm();
+            }}
+          >
+            {request?.action}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 /** Textarea que crece con el texto (sin barra de scroll interna). */
 function AutoTextarea({ className, value, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
@@ -99,10 +149,17 @@ export function ItineraryEditor({
   hasAgencyPolicies,
   compact = false,
   withTemplates = true,
+  services,
+  returnDate,
+  destination,
 }: {
   value: Itinerary | null;
   onChange: (next: Itinerary | null) => void;
   departureDate?: string | Date | null;
+  /** Servicios con fechas: muestran la agenda de cada dia y permiten "Armar desde los servicios". */
+  services?: AgendaItem[];
+  returnDate?: string | Date | null;
+  destination?: string | null;
   /** La agencia ya tiene politicas generales (Configuración): el campo puede ir vacio. */
   hasAgencyPolicies?: boolean;
   /** Sin la tarjeta de estado vacio grande (p. ej. dentro de un dialogo). */
@@ -127,6 +184,30 @@ export function ItineraryEditor({
     />
   );
   const [focusDay, setFocusDay] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+
+  // Agenda en vivo con las fechas de los servicios
+  const agenda = useMemo(() => (services && departureDate ? serviceAgenda(services, departureDate) : []), [services, departureDate]);
+  const build = useMemo(
+    () =>
+      services && departureDate && agenda.length > 0
+        ? buildItineraryFromServices(value, { items: services, departure: departureDate, returnDate, destination })
+        : null,
+    [services, departureDate, returnDate, destination, agenda.length, value],
+  );
+  const pending = build ? build.added + build.filled : 0;
+  const applyBuild = () => {
+    if (!build || pending === 0) return;
+    onChange(build.itinerary);
+    setSection('days');
+    const parts = [
+      build.added ? `${build.added} día${build.added === 1 ? '' : 's'} nuevo${build.added === 1 ? '' : 's'}` : '',
+      build.filled ? `${build.filled} vacío${build.filled === 1 ? '' : 's'} completado${build.filled === 1 ? '' : 's'}` : '',
+    ]
+      .filter(Boolean)
+      .join(' y ');
+    toast.success('Itinerario armado', { description: `${parts}. Lo que ya habías escrito no se tocó; revísalo y ajústalo.` });
+  };
 
   const set = (patch: Partial<Itinerary>) => onChange({ ...it, ...patch });
   const setDay = (i: number, patch: Partial<ItineraryDay>) => set({ days: it.days.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
@@ -151,8 +232,15 @@ export function ItineraryEditor({
   };
   const removeDay = (i: number) => {
     const d = it.days[i];
-    if ((d.title || d.description) && !window.confirm(`¿Quitar el ${rangeLabel(ranges[i]).toLowerCase()}?`)) return;
-    set({ days: it.days.filter((_, j) => j !== i) });
+    const remove = () => set({ days: it.days.filter((_, j) => j !== i) });
+    if (!(d.title || d.description || d.note)) return remove();
+    setConfirm({
+      title: `Quitar el ${rangeLabel(ranges[i]).toLowerCase()}`,
+      description: `Se borra «${d.title || 'sin título'}» con su texto y su nota. Los días siguientes se recorren. Los servicios no cambian.`,
+      action: 'Quitar día',
+      destructive: true,
+      onConfirm: remove,
+    });
   };
 
   const empty = isItineraryEmpty(value);
@@ -169,7 +257,13 @@ export function ItineraryEditor({
             Día por día, qué incluye y qué no. Sale en el PDF del itinerario y en el link de tu cliente.
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <Button type="button" variant="gradient" onClick={() => setPasteOpen(true)}>
+            {pending > 0 && (
+              <Button type="button" variant="gradient" onClick={applyBuild}>
+                <WandSparkles className="mr-2 h-4 w-4" />
+                Armar desde los servicios
+              </Button>
+            )}
+            <Button type="button" variant={pending > 0 ? 'outline' : 'gradient'} onClick={() => setPasteOpen(true)}>
               <ClipboardPaste className="mr-2 h-4 w-4" />
               Pegar itinerario
             </Button>
@@ -242,7 +336,15 @@ export function ItineraryEditor({
             className="h-11 rounded-xl text-muted-foreground hover:text-destructive"
             title="Vaciar itinerario"
             aria-label="Vaciar itinerario"
-            onClick={() => window.confirm('¿Vaciar todo el itinerario?') && onChange(null)}
+            onClick={() =>
+              setConfirm({
+                title: 'Vaciar itinerario',
+                description: 'Se borran todos los días, lo que incluye y no incluye, y las políticas de este itinerario. Los servicios y el precio no cambian.',
+                action: 'Vaciar',
+                destructive: true,
+                onConfirm: () => onChange(null),
+              })
+            }
           >
             <Trash2 className="h-4 w-4" />
           </Button>
@@ -275,6 +377,20 @@ export function ItineraryEditor({
 
       {section === 'days' && (
         <div className="space-y-3">
+          {pending > 0 && (
+            <div className="flex flex-col gap-2 rounded-2xl border border-sky-500/20 bg-sky-500/[0.06] p-3 sm:flex-row sm:items-center">
+              <p className="flex-1 text-sm text-muted-foreground">
+                <span className="font-semibold text-foreground">
+                  {build!.added > 0 ? `Faltan ${build!.added} día${build!.added === 1 ? '' : 's'} hasta el regreso.` : 'Hay días vacíos.'}
+                </span>{' '}
+                Los armamos con las fechas de tus servicios sin tocar lo que ya escribiste.
+              </p>
+              <Button type="button" variant="outline" size="sm" className="shrink-0 rounded-xl" onClick={applyBuild}>
+                <WandSparkles className="mr-2 h-4 w-4" />
+                Armar desde los servicios
+              </Button>
+            </div>
+          )}
           <ol className="relative space-y-3">
             {it.days.length > 1 && (
               <span
@@ -291,6 +407,7 @@ export function ItineraryEditor({
                 day={day}
                 date={dayDate(departureDate ?? null, ranges[i].from - 1)}
                 endDate={ranges[i].to > ranges[i].from ? dayDate(departureDate ?? null, ranges[i].to - 1) : null}
+                agenda={eventsForRange(agenda, ranges[i].from, ranges[i].to)}
                 autoFocus={focusDay === i}
                 onChange={(patch) => setDay(i, patch)}
                 onMove={(dir) => moveDay(i, dir)}
@@ -346,6 +463,7 @@ export function ItineraryEditor({
       )}
 
       <PasteItineraryDialog open={pasteOpen} onOpenChange={setPasteOpen} hasCurrent={!empty} onApply={(next) => onChange(next)} />
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
       {libraryDialog}
     </div>
   );
@@ -358,6 +476,7 @@ function DayCard({
   day,
   date,
   endDate,
+  agenda,
   autoFocus,
   onChange,
   onMove,
@@ -370,6 +489,7 @@ function DayCard({
   day: ItineraryDay;
   date: Date | null;
   endDate: Date | null;
+  agenda: AgendaEvent[];
   autoFocus: boolean;
   onChange: (patch: Partial<ItineraryDay>) => void;
   onMove: (dir: -1 | 1) => void;
@@ -443,6 +563,7 @@ function DayCard({
             />
           </div>
         </div>
+        <ServiceAgendaList events={agenda} firstDay={range.from} className="mt-2" />
         <AutoTextarea
           value={day.description}
           onChange={(e) => onChange({ description: e.target.value.slice(0, LIMITS.description) })}
@@ -621,6 +742,7 @@ export function PasteItineraryDialog({
   onApply: (it: Itinerary) => void;
 }) {
   const [text, setText] = useState('');
+  const [confirmReplace, setConfirmReplace] = useState(false);
   useEffect(() => {
     if (!open) setText('');
   }, [open]);
@@ -630,10 +752,22 @@ export function PasteItineraryDialog({
 
   const apply = () => {
     if (!it) return;
-    if (hasCurrent && !window.confirm('Se reemplazará el itinerario actual. ¿Continuar?')) return;
+    if (hasCurrent) return setConfirmReplace(true);
     onApply(it);
     onOpenChange(false);
   };
+  const replace: ConfirmRequest | null =
+    confirmReplace && it
+      ? {
+          title: 'Reemplazar el itinerario actual',
+          description: 'Se cambiará el itinerario que tienes ahora por el que pegaste. Los servicios y el precio se quedan igual.',
+          action: 'Reemplazar',
+          onConfirm: () => {
+            onApply(it);
+            onOpenChange(false);
+          },
+        }
+      : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -723,6 +857,7 @@ export function PasteItineraryDialog({
           </Button>
         </div>
       </DialogContent>
+      <ConfirmDialog request={replace} onClose={() => setConfirmReplace(false)} />
     </Dialog>
   );
 }

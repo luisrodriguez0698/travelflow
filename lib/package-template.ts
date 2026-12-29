@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { BookingItemData } from '@/components/booking-items-form';
+import { PRICE_DISPLAYS } from './price-breakdown';
 
 // Campos de un servicio que se guardan en la plantilla. Se omiten los datos
 // propios de cada viaje: fechas (tourDate, supplierDeadline), pasajeros,
@@ -70,6 +71,8 @@ export interface PackageTemplateSummary {
   notes: string | null;
   items: TemplateItem[];
   itinerary?: unknown;
+  /** TOTAL | ITEMS | BOTH: como ve el precio el cliente al usarla en una cotizacion */
+  priceDisplay?: string;
   creatorName?: string | null;
   updatedAt: string;
   /** Destinos de sus hoteles (para filtrar la lista). */
@@ -83,4 +86,5 @@ export const templateSchema = z.object({
   notes: z.string().trim().max(5000).nullable().optional(),
   items: z.array(z.unknown()).max(50, 'Máximo 50 servicios por plantilla'),
   itinerary: z.unknown().optional(),
+  priceDisplay: z.enum(PRICE_DISPLAYS).optional(),
 });
