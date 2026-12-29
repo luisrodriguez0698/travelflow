@@ -318,7 +318,7 @@ export function ItineraryLibraryDialog({
                 />
               </div>
 
-              <div className="sticky bottom-0 -mx-4 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t bg-card/95 px-4 pb-6 pt-3 backdrop-blur sm:flex-row sm:items-center sm:justify-end md:static md:m-0 md:rounded-b-lg md:bg-card md:px-6 md:py-4">
+              <div className="sticky -bottom-6 -mx-4 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t bg-card px-4 pb-6 pt-3 sm:flex-row sm:items-center sm:justify-end md:static md:m-0 md:rounded-b-lg md:bg-card md:px-6 md:py-4">
                 <span className="hidden text-xs text-muted-foreground sm:mr-auto sm:block">{daysLabel(totalDays(form.itinerary))}</span>
                 <Button type="button" variant="outline" onClick={backToBrowse} disabled={saving}>
                   Cancelar

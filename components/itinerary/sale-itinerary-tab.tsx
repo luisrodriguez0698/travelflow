@@ -183,7 +183,7 @@ export function SaleItineraryTab({ sale, canEdit, onSaved }: { sale: ItinerarySa
               compact
             />
           </div>
-          <div className="sticky bottom-0 -mx-4 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t bg-card/95 px-4 pb-6 pt-3 backdrop-blur sm:flex-row sm:justify-end md:static md:m-0 md:rounded-b-lg md:bg-card md:px-6 md:py-4">
+          <div className="sticky -bottom-6 -mx-4 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t bg-card px-4 pb-6 pt-3 sm:flex-row sm:justify-end md:static md:m-0 md:rounded-b-lg md:bg-card md:px-6 md:py-4">
             <Button variant="outline" onClick={() => setEditing(false)} disabled={saving}>
               Cancelar
             </Button>

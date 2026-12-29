@@ -445,8 +445,9 @@ export function BookingItemsForm({ items, onChange, destinations: baseDestinatio
             </div>
           )}
 
-          {/* Pie fijo: el total del servicio siempre a la vista mientras se captura */}
-          <div className="sticky bottom-0 z-10 -mx-4 -mb-6 mt-2 border-t bg-card/95 px-4 pb-4 pt-3 backdrop-blur md:-mx-6 md:px-6">
+          {/* Pie fijo: el total del servicio siempre a la vista mientras se captura.
+              -bottom-6 tapa el relleno inferior del dialogo para que el contenido no se asome por debajo */}
+          <div className="sticky -bottom-6 z-10 -mx-4 -mb-6 mt-2 border-t bg-card px-4 pb-6 pt-3 shadow-[0_-8px_16px_-12px_rgba(0,0,0,0.25)] md:-mx-6 md:px-6">
             {draftItem && <DraftTotals item={draftItem} isNew={editingIndex === null} />}
             <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="outline" onClick={() => { setModalOpen(false); setDraftItem(null); }}>
