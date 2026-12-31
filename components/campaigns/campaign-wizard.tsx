@@ -576,7 +576,7 @@ export function CampaignWizard() {
         </div>
 
         {/* Vista previa y confirmacion */}
-        <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
           <div className="rounded-2xl border bg-[#e5ddd5] p-4 dark:bg-[#0b141a]">
             <div className="max-w-[280px] rounded-xl rounded-tl-none bg-white p-2 text-sm shadow-sm dark:bg-[#202c33]">
               {shape?.header.format === 'IMAGE' &&

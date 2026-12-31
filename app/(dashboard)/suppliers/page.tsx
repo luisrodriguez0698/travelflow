@@ -49,9 +49,13 @@ import { SortableHead, SortSelect, type SortState } from '@/components/list-cont
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { LogoField } from '@/components/logo-field';
+import { resolvePendingLogo } from '@/lib/logo-upload';
 import { SupplierLogo } from '@/components/supplier-logo';
 import { checkRequired } from '@/lib/required-fields';
 import { DayInput } from '@/components/ui/day-input';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { changedKeys } from '@/lib/dirty';
 
 interface Supplier {
   id: string;
@@ -95,6 +99,8 @@ const SUPPLIER_SORT_OPTIONS: { field: SupplierSortField; label: string; ascLabel
   { field: 'createdBy', label: 'Creado por' },
 ];
 
+const EMPTY_SUPPLIER_FORM = { name: '', phone: '', email: '', serviceType: 'OTRO', logo: '', contactName: '', contactBirthDate: '', anniversaryDate: '' };
+
 export default function SuppliersPage() {
   const can = useCan();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -114,16 +120,17 @@ export default function SuppliersPage() {
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    serviceType: 'OTRO',
-    logo: '',
-    contactName: '',
-    contactBirthDate: '',
-    anniversaryDate: '',
-  });
+  const [formData, setFormData] = useState({ ...EMPTY_SUPPLIER_FORM });
+  // Como estaba guardado (al editar): lo cambiado se marca en amarillo hasta guardar
+  const [editOriginal, setEditOriginal] = useState<typeof formData | null>(null);
+  const d = useDirty(isEditModalOpen ? editOriginal : null, formData);
+  const pendingChanges = isEditModalOpen
+    ? d.count
+    : isCreateModalOpen
+      ? changedKeys({ ...EMPTY_SUPPLIER_FORM }, formData).length
+      : 0;
+  const { guard, dialog: unsavedDialog } = useUnsavedGuard(pendingChanges > 0 && !isSubmitting);
+  const mark = (k: keyof typeof formData, before?: string) => <UnsavedMark show={d.is(k)} before={before ?? d.before(k)} />;
 
   const [totalPages, setTotalPages] = useState(1);
   const [totalSuppliers, setTotalSuppliers] = useState(0);
@@ -185,7 +192,7 @@ export default function SuppliersPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: '', phone: '', email: '', serviceType: 'OTRO', logo: '', contactName: '', contactBirthDate: '', anniversaryDate: '' });
+    setFormData({ ...EMPTY_SUPPLIER_FORM });
   };
 
   const openCreateModal = () => {
@@ -195,7 +202,7 @@ export default function SuppliersPage() {
 
   const openEditModal = (supplier: Supplier) => {
     setSelectedSupplier(supplier);
-    setFormData({
+    const loaded = {
       name: supplier.name,
       phone: supplier.phone,
       email: supplier.email || '',
@@ -204,7 +211,9 @@ export default function SuppliersPage() {
       contactName: supplier.contactName || '',
       contactBirthDate: supplier.contactBirthDate ? supplier.contactBirthDate.slice(0, 10) : '',
       anniversaryDate: supplier.anniversaryDate ? supplier.anniversaryDate.slice(0, 10) : '',
-    });
+    };
+    setFormData(loaded);
+    setEditOriginal(loaded);
     setIsEditModalOpen(true);
   };
 
@@ -221,10 +230,13 @@ export default function SuppliersPage() {
     }
     setIsSubmitting(true);
     try {
+      // El logo nuevo solo tenia vista previa: se sube hasta ahora
+      const logo = await resolvePendingLogo(formData.logo);
+      if (logo !== formData.logo) setFormData((prev) => ({ ...prev, logo }));
       const res = await fetch('/api/suppliers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, logo }),
       });
       if (res.ok) {
         toast.success('Proveedor creado exitosamente');
@@ -235,7 +247,7 @@ export default function SuppliersPage() {
         toast.error(error.error || 'Error al crear proveedor');
       }
     } catch (error) {
-      toast.error('Error al crear proveedor');
+      toast.error(error instanceof Error && /logo|imagen|formato|subida/i.test(error.message) ? error.message : 'Error al crear proveedor');
     } finally {
       setIsSubmitting(false);
     }
@@ -249,10 +261,12 @@ export default function SuppliersPage() {
     }
     setIsSubmitting(true);
     try {
+      const logo = await resolvePendingLogo(formData.logo);
+      if (logo !== formData.logo) setFormData((prev) => ({ ...prev, logo }));
       const res = await fetch(`/api/suppliers/${selectedSupplier.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, logo }),
       });
       if (res.ok) {
         toast.success('Proveedor actualizado exitosamente');
@@ -263,7 +277,7 @@ export default function SuppliersPage() {
         toast.error(error.error || 'Error al actualizar proveedor');
       }
     } catch (error) {
-      toast.error('Error al actualizar proveedor');
+      toast.error(error instanceof Error && /logo|imagen|formato|subida/i.test(error.message) ? error.message : 'Error al actualizar proveedor');
     } finally {
       setIsSubmitting(false);
     }
@@ -298,9 +312,10 @@ export default function SuppliersPage() {
   const formFields = (
     <div className="grid gap-4 py-4">
       <div className="grid gap-2">
-        <Label htmlFor="name">Nombre del Proveedor *</Label>
+        <Label htmlFor="name" className="flex items-center gap-1.5">Nombre del Proveedor *{mark('name')}</Label>
         <Input
           id="name"
+          className={dirtyRing(d.is('name'))}
           value={formData.name}
           onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
           placeholder="Ej: Hotel Riviera Maya"
@@ -308,18 +323,20 @@ export default function SuppliersPage() {
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="grid gap-2">
-          <Label htmlFor="phone">Teléfono *</Label>
+          <Label htmlFor="phone" className="flex items-center gap-1.5">Teléfono *{mark('phone')}</Label>
           <Input
             id="phone"
+            className={dirtyRing(d.is('phone'))}
             value={formData.phone}
             onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
             placeholder="Ej: 9981234567"
           />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email" className="flex items-center gap-1.5">Email{mark('email')}</Label>
           <Input
             id="email"
+            className={dirtyRing(d.is('email'))}
             type="email"
             value={formData.email}
             onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
@@ -328,12 +345,12 @@ export default function SuppliersPage() {
         </div>
       </div>
       <div className="grid gap-2">
-        <Label>Tipo de Servicio</Label>
+        <Label className="flex items-center gap-1.5">Tipo de Servicio{mark('serviceType', getServiceLabel(editOriginal?.serviceType ?? ''))}</Label>
         <Select
           value={formData.serviceType}
           onValueChange={(value) => setFormData(prev => ({ ...prev, serviceType: value }))}
         >
-          <SelectTrigger>
+          <SelectTrigger className={dirtyRing(d.is('serviceType'))}>
             <SelectValue placeholder="Selecciona tipo" />
           </SelectTrigger>
           <SelectContent>
@@ -346,10 +363,11 @@ export default function SuppliersPage() {
         </Select>
       </div>
       <div className="grid gap-2">
-        <Label>Logo</Label>
+        <Label className="flex items-center gap-1.5">Logo{mark('logo', editOriginal?.logo ? 'otro logo' : 'sin logo')}</Label>
         <LogoField
           value={formData.logo}
           onChange={(logo) => setFormData((prev) => ({ ...prev, logo }))}
+          busy={isSubmitting}
           hint="Se muestra en las invitaciones a eventos. PNG con fondo transparente se ve mejor."
         />
       </div>
@@ -357,9 +375,10 @@ export default function SuppliersPage() {
       <div className="space-y-3 rounded-xl border p-3">
         <p className="text-xs text-muted-foreground">Fechas para tu Agenda (opcional)</p>
         <div className="grid gap-2">
-          <Label htmlFor="contactName">Nombre del contacto</Label>
+          <Label htmlFor="contactName" className="flex items-center gap-1.5">Nombre del contacto{mark('contactName')}</Label>
           <Input
             id="contactName"
+            className={dirtyRing(d.is('contactName'))}
             value={formData.contactName}
             maxLength={120}
             onChange={(e) => setFormData((prev) => ({ ...prev, contactName: e.target.value }))}
@@ -368,8 +387,9 @@ export default function SuppliersPage() {
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-2">
-            <Label htmlFor="contactBirthDate">🎂 Cumpleaños</Label>
+            <Label htmlFor="contactBirthDate" className="flex items-center gap-1.5">🎂 Cumpleaños{mark('contactBirthDate')}</Label>
             <DayInput
+              className={dirtyRing(d.is('contactBirthDate'))}
               id="contactBirthDate"
               compact
               clearable
@@ -379,8 +399,9 @@ export default function SuppliersPage() {
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="anniversaryDate">🤝 Aniversario</Label>
+            <Label htmlFor="anniversaryDate" className="flex items-center gap-1.5">🤝 Aniversario{mark('anniversaryDate')}</Label>
             <DayInput
+              className={dirtyRing(d.is('anniversaryDate'))}
               id="anniversaryDate"
               compact
               clearable
@@ -605,7 +626,8 @@ export default function SuppliersPage() {
       </Card>
 
       {/* Create Modal */}
-      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
+      {unsavedDialog}
+      <Dialog open={isCreateModalOpen} onOpenChange={(o) => (o ? setIsCreateModalOpen(true) : guard(() => setIsCreateModalOpen(false)))}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Nuevo Proveedor</DialogTitle>
@@ -615,7 +637,7 @@ export default function SuppliersPage() {
           </DialogHeader>
           {formFields}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateModalOpen(false)}>
+            <Button variant="outline" onClick={() => guard(() => setIsCreateModalOpen(false))}>
               Cancelar
             </Button>
             <Button onClick={handleCreate} disabled={isSubmitting}>
@@ -630,7 +652,7 @@ export default function SuppliersPage() {
       </Dialog>
 
       {/* Edit Modal */}
-      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+      <Dialog open={isEditModalOpen} onOpenChange={(o) => (o ? setIsEditModalOpen(true) : guard(() => setIsEditModalOpen(false)))}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Editar Proveedor</DialogTitle>
@@ -639,8 +661,9 @@ export default function SuppliersPage() {
             </DialogDescription>
           </DialogHeader>
           {formFields}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>
+          <DialogFooter className="items-center">
+            <UnsavedCount count={d.count} className="mr-auto" />
+            <Button variant="outline" onClick={() => guard(() => setIsEditModalOpen(false))}>
               Cancelar
             </Button>
             <Button onClick={handleEdit} disabled={isSubmitting}>

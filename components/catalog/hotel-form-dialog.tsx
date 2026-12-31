@@ -15,7 +15,11 @@ import {
   ResponsiveDialogHeader as DialogHeader,
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
-import { PackageImageUpload } from '@/components/package-image-upload';
+import { PackageImageUpload, deleteUploadedImage, discardPendingImages, uploadPendingImages } from '@/components/package-image-upload';
+import { isPendingUrl } from '@/lib/pending-files';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { changedKeys } from '@/lib/dirty';
 import { LockChip } from '@/components/billing/upgrade-notice';
 import { usePlan } from '@/hooks/use-plan';
 import { toast } from '@/lib/toast';
@@ -115,19 +119,32 @@ export function HotelFormDialog({
   const [newNotInclude, setNewNotInclude] = useState('');
   // Imagenes originales al abrir (para borrar de Cloudflare las que se suban y no se guarden)
   const originalImagesRef = useRef<string[]>([]);
+  // Como estaba al abrir: al editar, cada campo cambiado se marca en amarillo hasta guardar
+  const [initial, setInitial] = useState<typeof defaultForm>({ ...defaultForm });
+  const d = useDirty(editing ? initial : null, formData);
+  const mark = (k: keyof typeof defaultForm) => ({
+    show: d.is(k),
+    before: k === 'images' || k === 'includes' || k === 'notIncludes' ? undefined : d.before(k),
+  });
+  // Al cerrar con cambios (tambien al crear) se pregunta antes de perderlos
+  const hasChanges = open && changedKeys(initial, formData).length > 0;
+  const { guard, dialog: unsavedDialog } = useUnsavedGuard(hasChanges && !saving);
 
   useEffect(() => {
     if (!open) return;
-    setFormData(editing ? fromHotel(editing) : { ...defaultForm, destinationId: defaultDestinationId });
+    const start = editing ? fromHotel(editing) : { ...defaultForm, destinationId: defaultDestinationId };
+    setFormData(start);
+    setInitial(start);
     originalImagesRef.current = editing ? [...editing.images] : [];
     setNewInclude('');
     setNewNotInclude('');
   }, [open, editing, defaultDestinationId]);
 
-  /** Cierra limpiando imagenes huerfanas de Cloudflare */
+  /** Cierra sin guardar: suelta las vistas previas y limpia lo que se haya subido sin guardar */
   const close = async () => {
     if (saving) return;
-    const orphaned = formData.images.filter((img) => !originalImagesRef.current.includes(img));
+    discardPendingImages(formData.images);
+    const orphaned = formData.images.filter((img) => !isPendingUrl(img) && !originalImagesRef.current.includes(img));
     onOpenChange(false);
     if (orphaned.length === 0) return;
     toast.info(`Limpiando ${orphaned.length} imagen(es) no guardada(s)...`);
@@ -169,6 +186,18 @@ export function HotelFormDialog({
       return;
     }
     setSaving(true);
+    // Las imagenes nuevas (solo vista previa) se suben hasta ahora
+    let images = formData.images;
+    if (images.some(isPendingUrl)) {
+      try {
+        images = await uploadPendingImages(images, 'hotels');
+        setFormData((f) => ({ ...f, images }));
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'No se pudieron subir las imágenes');
+        setSaving(false);
+        return;
+      }
+    }
     try {
       const res = await fetch(editing ? `/api/hotels/${editing.id}` : '/api/hotels', {
         method: editing ? 'PUT' : 'POST',
@@ -187,7 +216,7 @@ export function HotelFormDialog({
           idRequirement: formData.idRequirement.trim() || null,
           includes: formData.includes,
           notIncludes: formData.notIncludes,
-          images: formData.images,
+          images,
           webDescription: formData.webDescription || null,
           packagePrice: formData.packagePrice !== '' ? Number(formData.packagePrice) : null,
           packageCurrency: formData.packageCurrency,
@@ -200,8 +229,11 @@ export function HotelFormDialog({
         return;
       }
       toast.success(editing ? 'Hotel actualizado' : 'Hotel creado');
+      // Las imagenes que se quitaron se borran de Cloudflare hasta ahora (ya guardado)
+      originalImagesRef.current.filter((url) => !images.includes(url)).forEach((url) => void deleteUploadedImage(url));
       // Ya guardadas: que cerrar no las borre
-      originalImagesRef.current = [...formData.images];
+      originalImagesRef.current = [...images];
+      setInitial({ ...formData, images });
       onSaved(data as CatalogHotel);
       onOpenChange(false);
     } catch {
@@ -216,7 +248,7 @@ export function HotelFormDialog({
       <Dialog
         open={open}
         onOpenChange={(o) => {
-          if (!o) void close();
+          if (!o) guard(() => void close());
         }}
       >
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
@@ -227,13 +259,22 @@ export function HotelFormDialog({
             {/* Basic Info */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <Label>Nombre del Hotel *</Label>
-                <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ej: Grand Oasis Cancún" />
+                <Label className="flex items-center gap-1.5">
+                  Nombre del Hotel * <UnsavedMark {...mark('name')} />
+                </Label>
+                <Input
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="Ej: Grand Oasis Cancún"
+                  className={dirtyRing(d.is('name'))}
+                />
               </div>
               <div>
-                <Label>Destino *</Label>
+                <Label className="flex items-center gap-1.5">
+                  Destino * <UnsavedMark {...mark('destinationId')} />
+                </Label>
                 <Select value={formData.destinationId || 'none'} onValueChange={(v) => setFormData({ ...formData, destinationId: v === 'none' ? '' : v })}>
-                  <SelectTrigger data-empty={!formData.destinationId}>
+                  <SelectTrigger data-empty={!formData.destinationId} className={dirtyRing(d.is('destinationId'))}>
                     <SelectValue placeholder="Seleccionar destino" />
                   </SelectTrigger>
                   <SelectContent>
@@ -253,9 +294,11 @@ export function HotelFormDialog({
             {/* Stars & Diamonds */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <Label>Estrellas</Label>
+                <Label className="flex items-center gap-1.5">
+                  Estrellas <UnsavedMark {...mark('stars')} />
+                </Label>
                 <Select value={String(formData.stars)} onValueChange={(v) => setFormData({ ...formData, stars: parseInt(v) })}>
-                  <SelectTrigger>
+                  <SelectTrigger className={dirtyRing(d.is('stars'))}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -268,9 +311,11 @@ export function HotelFormDialog({
                 </Select>
               </div>
               <div>
-                <Label>Diamantes</Label>
+                <Label className="flex items-center gap-1.5">
+                  Diamantes <UnsavedMark {...mark('diamonds')} />
+                </Label>
                 <Select value={String(formData.diamonds)} onValueChange={(v) => setFormData({ ...formData, diamonds: parseInt(v) })}>
-                  <SelectTrigger>
+                  <SelectTrigger className={dirtyRing(d.is('diamonds'))}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -287,75 +332,117 @@ export function HotelFormDialog({
             {/* Plan & Room Type */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <Label>Plan</Label>
-                <Input value={formData.plan} onChange={(e) => setFormData({ ...formData, plan: e.target.value })} placeholder="Ej: Todo Incluido" />
+                <Label className="flex items-center gap-1.5">
+                  Plan <UnsavedMark {...mark('plan')} />
+                </Label>
+                <Input
+                  value={formData.plan}
+                  onChange={(e) => setFormData({ ...formData, plan: e.target.value })}
+                  placeholder="Ej: Todo Incluido"
+                  className={dirtyRing(d.is('plan'))}
+                />
               </div>
               <div>
-                <Label>Tipo de Habitación</Label>
-                <Input value={formData.roomType} onChange={(e) => setFormData({ ...formData, roomType: e.target.value })} placeholder="Ej: Suite Junior" />
+                <Label className="flex items-center gap-1.5">
+                  Tipo de Habitación <UnsavedMark {...mark('roomType')} />
+                </Label>
+                <Input
+                  value={formData.roomType}
+                  onChange={(e) => setFormData({ ...formData, roomType: e.target.value })}
+                  placeholder="Ej: Suite Junior"
+                  className={dirtyRing(d.is('roomType'))}
+                />
               </div>
             </div>
 
             {/* Check-in / Check-out */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <Label>Check-In</Label>
-                <Input value={formData.checkIn} onChange={(e) => setFormData({ ...formData, checkIn: e.target.value })} placeholder="Ej: 16:00 HRS" />
+                <Label className="flex items-center gap-1.5">
+                  Check-In <UnsavedMark {...mark('checkIn')} />
+                </Label>
+                <Input
+                  value={formData.checkIn}
+                  onChange={(e) => setFormData({ ...formData, checkIn: e.target.value })}
+                  placeholder="Ej: 16:00 HRS"
+                  className={dirtyRing(d.is('checkIn'))}
+                />
               </div>
               <div>
-                <Label>Check-Out</Label>
-                <Input value={formData.checkOut} onChange={(e) => setFormData({ ...formData, checkOut: e.target.value })} placeholder="Ej: 13:00 HRS" />
+                <Label className="flex items-center gap-1.5">
+                  Check-Out <UnsavedMark {...mark('checkOut')} />
+                </Label>
+                <Input
+                  value={formData.checkOut}
+                  onChange={(e) => setFormData({ ...formData, checkOut: e.target.value })}
+                  placeholder="Ej: 13:00 HRS"
+                  className={dirtyRing(d.is('checkOut'))}
+                />
               </div>
             </div>
 
             {/* Check-in / Check-out Notes */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <Label>Nota de Check-In</Label>
+                <Label className="flex items-center gap-1.5">
+                  Nota de Check-In <UnsavedMark {...mark('checkInNote')} />
+                </Label>
                 <Textarea
                   value={formData.checkInNote}
                   onChange={(e) => setFormData({ ...formData, checkInNote: e.target.value })}
                   placeholder="Ej: Puede llegar desde la 1pm"
                   rows={2}
+                  className={dirtyRing(d.is('checkInNote'))}
                 />
               </div>
               <div>
-                <Label>Nota de Check-Out</Label>
+                <Label className="flex items-center gap-1.5">
+                  Nota de Check-Out <UnsavedMark {...mark('checkOutNote')} />
+                </Label>
                 <Textarea
                   value={formData.checkOutNote}
                   onChange={(e) => setFormData({ ...formData, checkOutNote: e.target.value })}
                   placeholder="Ej: Salida antes de las 12pm"
                   rows={2}
+                  className={dirtyRing(d.is('checkOutNote'))}
                 />
               </div>
             </div>
 
             {/* ID Requirement */}
             <div>
-              <Label>Requisito de Identificación</Label>
+              <Label className="flex items-center gap-1.5">
+                Requisito de Identificación <UnsavedMark {...mark('idRequirement')} />
+              </Label>
               <Textarea
                 value={formData.idRequirement}
                 onChange={(e) => setFormData({ ...formData, idRequirement: e.target.value })}
                 placeholder="Ej: INE, PASAPORTE O LICENCIA DE CONDUCIR VIGENTE"
                 rows={2}
+                className={dirtyRing(d.is('idRequirement'))}
               />
             </div>
 
             {/* Web Description */}
             <div>
-              <Label>Descripción Web</Label>
+              <Label className="flex items-center gap-1.5">
+                Descripción Web <UnsavedMark {...mark('webDescription')} />
+              </Label>
               <Textarea
                 value={formData.webDescription}
                 onChange={(e) => setFormData({ ...formData, webDescription: e.target.value })}
                 placeholder="Descripción que se mostrará en la landing page o cotización web..."
                 rows={3}
+                className={dirtyRing(d.is('webDescription'))}
               />
             </div>
 
             {/* Package Price */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <Label>Precio del Paquete</Label>
+                <Label className="flex items-center gap-1.5">
+                  Precio del Paquete <UnsavedMark {...mark('packagePrice')} />
+                </Label>
                 <Input
                   type="number"
                   min={0}
@@ -363,12 +450,15 @@ export function HotelFormDialog({
                   value={formData.packagePrice}
                   onChange={(e) => setFormData({ ...formData, packagePrice: e.target.value })}
                   placeholder="Ej: 15000"
+                  className={dirtyRing(d.is('packagePrice'))}
                 />
               </div>
               <div>
-                <Label>Moneda</Label>
+                <Label className="flex items-center gap-1.5">
+                  Moneda <UnsavedMark {...mark('packageCurrency')} />
+                </Label>
                 <Select value={formData.packageCurrency} onValueChange={(v) => setFormData({ ...formData, packageCurrency: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger className={dirtyRing(d.is('packageCurrency'))}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -392,7 +482,9 @@ export function HotelFormDialog({
                     <GlobeLock className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
                   )}
                   <div>
-                    <p className="text-sm font-semibold leading-tight">{formData.showInWeb ? 'Visible en la web' : 'Oculto en la web'}</p>
+                    <p className="flex items-center gap-1.5 text-sm font-semibold leading-tight">
+                      {formData.showInWeb ? 'Visible en la web' : 'Oculto en la web'} <UnsavedMark {...mark('showInWeb')} />
+                    </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {formData.showInWeb ? 'Aparece en el buscador y sección de destinos de la landing' : 'No aparece en la landing ni en el cotizador web'}
                     </p>
@@ -414,7 +506,9 @@ export function HotelFormDialog({
 
             {/* Includes */}
             <div>
-              <Label>Incluye</Label>
+              <Label className="flex items-center gap-1.5">
+                Incluye <UnsavedMark {...mark('includes')} />
+              </Label>
               <div className="mt-1 space-y-2">
                 {formData.includes.map((item, index) => (
                   <div key={index} className="flex items-center gap-2">
@@ -441,7 +535,9 @@ export function HotelFormDialog({
 
             {/* Not Includes */}
             <div>
-              <Label>No Incluye</Label>
+              <Label className="flex items-center gap-1.5">
+                No Incluye <UnsavedMark {...mark('notIncludes')} />
+              </Label>
               <div className="mt-1 space-y-2">
                 {formData.notIncludes.map((item, index) => (
                   <div key={index} className="flex items-center gap-2">
@@ -468,11 +564,14 @@ export function HotelFormDialog({
 
             {/* Images */}
             <div>
-              <Label>Imágenes (máx. 6)</Label>
+              <Label className="flex items-center gap-1.5">
+                Imágenes (máx. 6) <UnsavedMark {...mark('images')} />
+              </Label>
               <div className="mt-1">
                 <PackageImageUpload
                   images={formData.images}
                   folder="hotels"
+                  originalImages={editing ? originalImagesRef.current : undefined}
                   onImagesChange={(imgs) => setFormData({ ...formData, images: imgs.slice(0, 6) })}
                 />
                 {formData.images.length >= 6 && <p className="mt-1 text-sm text-amber-600">Máximo de 6 imágenes alcanzado</p>}
@@ -480,8 +579,9 @@ export function HotelFormDialog({
             </div>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => void close()} disabled={saving}>
+          <DialogFooter className="sm:items-center">
+            <UnsavedCount count={d.count} className="self-center sm:mr-auto" />
+            <Button variant="outline" onClick={() => guard(() => void close())} disabled={saving}>
               Cancelar
             </Button>
             <Button onClick={handleSave} disabled={saving}>
@@ -491,6 +591,8 @@ export function HotelFormDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {unsavedDialog}
 
       {/* Confirmar ocultar en web */}
       <Dialog open={showWebConfirm} onOpenChange={setShowWebConfirm}>

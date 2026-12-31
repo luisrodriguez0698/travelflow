@@ -541,7 +541,7 @@ export default function NewQuotationPage() {
         </div>
 
         {/* ── RIGHT COLUMN: Services ── */}
-        <div className="lg:sticky lg:top-4">
+        <div className="lg:sticky lg:top-20">
           <Card data-tour="form-services" className="overflow-hidden border-2 border-amber-100 dark:border-amber-900/50">
             <div className="p-4 border-b bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30">
               <div className="flex items-center gap-2 mb-1">
@@ -575,7 +575,7 @@ export default function NewQuotationPage() {
                 </div>
               )}
             </div>
-            <div className="p-4 lg:max-h-[calc(100vh-340px)] lg:overflow-y-auto">
+            <div className="p-4 lg:max-h-[calc(100vh-400px)] lg:overflow-y-auto">
               <BookingItemsForm
                 items={bookingItems}
                 tripStart={toDate(formData.departureDate)}

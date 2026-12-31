@@ -6,6 +6,10 @@ import { PendingSaveBanner } from '@/components/pending-save-banner';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useFormDraft } from '@/lib/use-form-draft';
 import { DraftStatus } from '@/components/form-draft';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { diffById, sameValue } from '@/lib/dirty';
+import { ITEM_DIFF_IGNORE } from '@/components/booking-items-form';
 import { useRouter, useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -189,6 +193,28 @@ export default function EditQuotationPage() {
     },
   });
 
+  // Cambios sin guardar: se marcan en amarillo hasta que se guardan (o se regresan al valor original)
+  const original = useMemo<typeof editValue | null>(
+    () => (editBaseline.current ? JSON.parse(editBaseline.current) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [loading]
+  );
+  const d = useDirty(original?.formData ?? null, formData);
+  const itemsDiff = useMemo(() => diffById(original?.bookingItems ?? null, bookingItems, ITEM_DIFF_IGNORE), [original, bookingItems]);
+  const extraChanges = original
+    ? [
+        !sameValue(original.itinerary, itinerary),
+        !sameValue(original.sellerId, sellerId),
+        !sameValue(original.paymentAmounts, paymentAmounts) || !sameValue(original.paymentDates, paymentDates),
+      ].filter(Boolean).length
+    : 0;
+  const unsavedCount = d.count + itemsDiff.count + extraChanges;
+  const { dialog: unsavedDialog } = useUnsavedGuard(unsavedCount > 0 && !saving);
+  const mark = (k: keyof FormData, before?: string) => <UnsavedMark show={d.is(k)} before={before ?? d.before(k)} />;
+  const PAYMENT_LABEL: Record<string, string> = { CASH: 'Contado', CREDIT: 'Crédito' };
+  const FREQUENCY_LABEL: Record<string, string> = { QUINCENAL: 'Quincenal', MENSUAL: 'Mensual', PERSONALIZADO: 'Personalizado' };
+  const DISPLAY_LABEL: Record<string, string> = { TOTAL: 'Solo el total', ITEMS: 'Precio por servicio', BOTH: 'Por servicio y total' };
+
   // Sin internet al guardar: se guarda solo al volver la conexion
   const saveLater = useSaveWhenOnline(() => handleSave());
   const handleSave = async () => {
@@ -324,11 +350,15 @@ export default function EditQuotationPage() {
             <DraftStatus savedAt={draft.savedAt} />
           </div>
         </div>
-        <Button onClick={handleSave} disabled={saving} className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600">
-          {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-          Guardar Cambios
-        </Button>
+        <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+          <UnsavedCount count={unsavedCount} />
+          <Button onClick={handleSave} disabled={saving} className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600">
+            {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            Guardar Cambios
+          </Button>
+        </div>
       </div>
+      {unsavedDialog}
 
       {/* Tiempo real: avisa si alguien mas edita este registro */}
 
@@ -347,11 +377,11 @@ export default function EditQuotationPage() {
 
             {/* Client */}
             <div className="space-y-2">
-              <Label className="flex items-center gap-1.5">Cliente * <FormHint k="client" /></Label>
+              <Label className="flex items-center gap-1.5">Cliente * <FormHint k="client" />{mark('clientId', clients.find((c) => c.id === original?.formData.clientId)?.fullName)}</Label>
               <div className="flex gap-2">
                 <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" role="combobox" data-empty={!formData.clientId} className="flex-1 justify-between font-normal">
+                    <Button variant="outline" role="combobox" data-empty={!formData.clientId} className={cn('flex-1 justify-between font-normal', dirtyRing(d.is('clientId')))}>
                       {formData.clientId ? clients.find(c => c.id === formData.clientId)?.fullName || 'Selecciona un cliente' : 'Selecciona un cliente'}
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
@@ -389,8 +419,9 @@ export default function EditQuotationPage() {
             {/* Dates */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label className="flex items-center gap-1.5">Fecha de Salida <FormHint k="dates" /></Label>
+                <Label className="flex items-center gap-1.5">Fecha de Salida <FormHint k="dates" />{mark('departureDate')}</Label>
                 <DatePicker
+                  className={dirtyRing(d.is('departureDate'))}
                   value={formData.departureDate || undefined}
                   maxDate={formData.returnDate || undefined}
                   onChange={(date) => setFormData(p => ({
@@ -401,8 +432,9 @@ export default function EditQuotationPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Fecha de Regreso</Label>
+                <Label className="flex items-center gap-1.5">Fecha de Regreso{mark('returnDate')}</Label>
                 <DatePicker
+                  className={dirtyRing(d.is('returnDate'))}
                   value={formData.returnDate || undefined}
                   minDate={formData.departureDate || undefined}
                   disabled={!formData.departureDate}
@@ -420,14 +452,14 @@ export default function EditQuotationPage() {
             {/* Sale Price + Profit */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label className="flex items-center gap-1.5">Precio Cotizado ($) * <FormHint k="price" /></Label>
+                <Label className="flex items-center gap-1.5">Precio Cotizado ($) * <FormHint k="price" />{mark('totalPrice')}</Label>
                 <Input
                   type="number"
                   value={formData.totalPrice || ''}
                   onChange={(e) => setFormData(p => ({ ...p, totalPrice: parseFloat(e.target.value) || 0 }))}
                   onBlur={() => { if (servicesTotal === null && netCost > 0 && formData.totalPrice < netCost) setFormData(p => ({ ...p, totalPrice: netCost })); }}
                   readOnly={servicesTotal !== null}
-                  className={`text-lg font-semibold ${servicesTotal !== null ? 'bg-muted/60 cursor-not-allowed' : ''}`}
+                  className={cn('text-lg font-semibold', servicesTotal !== null && 'bg-muted/60 cursor-not-allowed', dirtyRing(d.is('totalPrice')))}
                   placeholder="0"
                   min={netCost || 0}
                 />
@@ -450,7 +482,7 @@ export default function EditQuotationPage() {
 
             {/* Como ve el precio el cliente (link, presentacion y PDF) */}
             <div className="space-y-2">
-              <Label>¿Cómo ve el precio tu cliente?</Label>
+              <Label className="flex items-center gap-1.5">¿Cómo ve el precio tu cliente?{mark('priceDisplay', DISPLAY_LABEL[original?.formData.priceDisplay ?? ''])}</Label>
               <PriceDisplayPicker
                 value={formData.priceDisplay}
                 onChange={(v) => setFormData(p => ({ ...p, priceDisplay: v }))}
@@ -460,9 +492,9 @@ export default function EditQuotationPage() {
 
             {/* Payment Type */}
             <div className="space-y-2">
-              <Label className="flex items-center gap-1.5">Tipo de Pago * <FormHint k="paymentType" /></Label>
+              <Label className="flex items-center gap-1.5">Tipo de Pago * <FormHint k="paymentType" />{mark('paymentType', PAYMENT_LABEL[original?.formData.paymentType ?? ''])}</Label>
               <Select value={formData.paymentType} onValueChange={(v: 'CASH' | 'CREDIT') => setFormData(p => ({ ...p, paymentType: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger className={dirtyRing(d.is('paymentType'))}><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="CASH">Contado</SelectItem><SelectItem value="CREDIT">Credito</SelectItem></SelectContent>
               </Select>
             </div>
@@ -471,19 +503,20 @@ export default function EditQuotationPage() {
             {formData.paymentType === 'CREDIT' && (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Anticipo <FormHint k="downPayment" /></Label><Input type="number" min={0} value={formData.downPayment || ''} onChange={(e) => setFormData(p => ({ ...p, downPayment: parseFloat(e.target.value) || 0 }))} /></div>
-                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Numero de Pagos <FormHint k="numberOfPayments" /></Label><Input type="number" min={1} max={24} value={formData.numberOfPayments} onChange={(e) => setFormData(p => ({ ...p, numberOfPayments: Math.min(24, Math.max(1, parseInt(e.target.value) || 1)) }))} /></div>
+                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Anticipo <FormHint k="downPayment" />{mark('downPayment')}</Label><Input className={dirtyRing(d.is('downPayment'))} type="number" min={0} value={formData.downPayment || ''} onChange={(e) => setFormData(p => ({ ...p, downPayment: parseFloat(e.target.value) || 0 }))} /></div>
+                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Numero de Pagos <FormHint k="numberOfPayments" />{mark('numberOfPayments')}</Label><Input className={dirtyRing(d.is('numberOfPayments'))} type="number" min={1} max={24} value={formData.numberOfPayments} onChange={(e) => setFormData(p => ({ ...p, numberOfPayments: Math.min(24, Math.max(1, parseInt(e.target.value) || 1)) }))} /></div>
                 </div>
                 <div className="space-y-2">
-                  <Label className="flex items-center gap-1.5">Frecuencia de Pagos <FormHint k="frequency" /></Label>
+                  <Label className="flex items-center gap-1.5">Frecuencia de Pagos <FormHint k="frequency" />{mark('paymentFrequency', FREQUENCY_LABEL[original?.formData.paymentFrequency ?? ''])}</Label>
                   <Select value={formData.paymentFrequency} onValueChange={(v: 'QUINCENAL' | 'MENSUAL' | 'PERSONALIZADO') => setFormData(p => ({ ...p, paymentFrequency: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger className={dirtyRing(d.is('paymentFrequency'))}><SelectValue /></SelectTrigger>
                     <SelectContent><SelectItem value="QUINCENAL">Quincenal</SelectItem><SelectItem value="MENSUAL">Mensual</SelectItem><SelectItem value="PERSONALIZADO">Personalizado (fechas libres)</SelectItem></SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label className="flex items-center gap-1.5">Fecha de primer pago <FormHint k="firstPayment" /></Label>
+                  <Label className="flex items-center gap-1.5">Fecha de primer pago <FormHint k="firstPayment" />{mark('paymentStartDate')}</Label>
                   <DatePicker
+                    className={dirtyRing(d.is('paymentStartDate'))}
                     value={formData.paymentStartDate || undefined}
                     onChange={(date) => setFormData(p => ({ ...p, paymentStartDate: date || null }))}
                   />
@@ -519,13 +552,13 @@ export default function EditQuotationPage() {
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Detalles Adicionales</p>
 
             <div className="space-y-2">
-              <Label>Notas</Label>
-              <Textarea value={formData.notes} onChange={(e) => setFormData(p => ({ ...p, notes: e.target.value }))} placeholder="Notas adicionales..." rows={2} />
+              <Label className="flex items-center gap-1.5">Notas{mark('notes')}</Label>
+              <Textarea className={dirtyRing(d.is('notes'))} value={formData.notes} onChange={(e) => setFormData(p => ({ ...p, notes: e.target.value }))} placeholder="Notas adicionales..." rows={2} />
             </div>
 
             <div className="space-y-2">
-              <Label className="flex items-center gap-1.5">Fecha de Expiracion <FormHint k="expiration" /></Label>
-              <DatePicker value={formData.expirationDate || undefined} onChange={(date) => setFormData(p => ({ ...p, expirationDate: date || null }))} />
+              <Label className="flex items-center gap-1.5">Fecha de Expiracion <FormHint k="expiration" />{mark('expirationDate')}</Label>
+              <DatePicker className={dirtyRing(d.is('expirationDate'))} value={formData.expirationDate || undefined} onChange={(date) => setFormData(p => ({ ...p, expirationDate: date || null }))} />
               <p className="text-xs text-muted-foreground">Fecha hasta la cual esta cotizacion es valida</p>
             </div>
           </Card>
@@ -547,7 +580,7 @@ export default function EditQuotationPage() {
         </div>
 
         {/* ── RIGHT COLUMN: Services ── */}
-        <div className="lg:sticky lg:top-4">
+        <div className="lg:sticky lg:top-20">
           <Card className="overflow-hidden border-2 border-amber-100 dark:border-amber-900/50">
             <div className="p-4 border-b bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30">
               <div className="flex items-center gap-2 mb-1">
@@ -581,7 +614,7 @@ export default function EditQuotationPage() {
                 </div>
               )}
             </div>
-            <div className="p-4 lg:max-h-[calc(100vh-340px)] lg:overflow-y-auto">
+            <div className="p-4 lg:max-h-[calc(100vh-400px)] lg:overflow-y-auto">
               <BookingItemsForm
                 items={bookingItems}
                 tripStart={toDate(formData.departureDate)}
@@ -594,6 +627,7 @@ export default function EditQuotationPage() {
                 destinations={destinations}
                 suppliers={suppliers}
                 isSale={false}
+                originalItems={original?.bookingItems ?? null}
               />
             </div>
           </Card>

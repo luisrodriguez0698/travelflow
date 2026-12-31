@@ -1,10 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
-import { uploadLogo } from '@/lib/logo-upload';
+import { logoFileError } from '@/lib/logo-upload';
+import { addPendingFile, discardPending } from '@/lib/pending-files';
 import { cn } from '@/lib/utils';
 
 interface LogoFieldProps {
@@ -12,24 +13,23 @@ interface LogoFieldProps {
   onChange: (url: string) => void;
   disabled?: boolean;
   hint?: string;
+  /** Subiendo el logo (pasa cuando el formulario guarda). */
+  busy?: boolean;
 }
 
-/** Subir / cambiar / quitar un logo (se guarda la URL publica). */
-export function LogoField({ value, onChange, disabled, hint }: LogoFieldProps) {
+/** Elegir / cambiar / quitar un logo: se ve al momento y se sube al guardar el formulario. */
+export function LogoField({ value, onChange, disabled, hint, busy }: LogoFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const uploading = !!busy;
 
-  const onFile = async (file: File | undefined) => {
+  // Solo vista previa: el formulario lo sube al guardar (resolvePendingLogo)
+  const onFile = (file: File | undefined) => {
+    if (inputRef.current) inputRef.current.value = '';
     if (!file) return;
-    setUploading(true);
-    try {
-      onChange(await uploadLogo(file));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo subir el logo');
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
+    const invalid = logoFileError(file);
+    if (invalid) return void toast.error(invalid);
+    discardPending(value);
+    onChange(addPendingFile(file));
   };
 
   return (
@@ -64,7 +64,10 @@ export function LogoField({ value, onChange, disabled, hint }: LogoFieldProps) {
               variant="ghost"
               size="sm"
               className="text-red-600 hover:text-red-700"
-              onClick={() => onChange('')}
+              onClick={() => {
+                discardPending(value);
+                onChange('');
+              }}
               disabled={disabled || uploading}
             >
               <Trash2 className="mr-1 h-4 w-4" />

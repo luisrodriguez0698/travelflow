@@ -31,8 +31,18 @@ import { PageTransition } from '@/components/page-transition';
 import { ActivityBar } from '@/components/activity-bar';
 import { SentryIdentify } from '@/components/sentry-identify';
 import { SeasonalBackdrop } from '@/components/seasonal';
+import { AppSplash } from '@/components/app-splash';
 
-export default async function DashboardLayout({
+// La pantalla de carga sale al instante; mientras, el servidor revisa la sesion y el plan
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<AppSplash />}>
+      <DashboardShell>{children}</DashboardShell>
+    </Suspense>
+  );
+}
+
+async function DashboardShell({
   children,
 }: {
   children: React.ReactNode;

@@ -19,6 +19,9 @@ import {
 import { TimeInput } from '@/components/ui/time-input';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { changedKeys } from '@/lib/dirty';
 
 // Alta / edicion de un vuelo, tour o transporte del catalogo. El mismo formulario
 // se usa en Catalogo → Servicios y, con "+ Nuevo", dentro de ventas y cotizaciones.
@@ -129,10 +132,29 @@ export function ServiceFormDialog({
   const Icon = config.icon;
   const isRoundTrip = form.direction === 'IDA_Y_VUELTA';
   const set = (updates: Partial<FormState>) => setForm((prev) => ({ ...prev, ...updates }));
+  // Como estaba al abrir: al editar, lo cambiado se marca en amarillo hasta guardar
+  const [initial, setInitial] = useState<FormState>(emptyForm);
+  const d = useDirty(editing ? initial : null, form);
+  const supplierName = (id: string) => suppliers.find((s) => s.id === id)?.name ?? 'Sin proveedor';
+  const mark = (k: keyof FormState) => ({
+    show: d.is(k),
+    before:
+      k === 'supplierId'
+        ? supplierName(initial.supplierId)
+        : k === 'direction'
+          ? DIRECTION_LABELS[initial.direction]
+          : k === 'flightClass'
+            ? (CLASS_LABELS[initial.flightClass] ?? initial.flightClass)
+            : d.before(k),
+  });
+  const ring = (k: keyof FormState) => dirtyRing(d.is(k));
+  const { guard, dialog: unsavedDialog } = useUnsavedGuard(open && !saving && changedKeys(initial, form).length > 0);
 
   useEffect(() => {
     if (!open) return;
-    setForm(editing ? fromService(editing) : emptyForm);
+    const start = editing ? fromService(editing) : emptyForm;
+    setForm(start);
+    setInitial(start);
     fetch('/api/suppliers?all=true')
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => {
@@ -157,6 +179,7 @@ export function ServiceFormDialog({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error);
       toast.success(editing ? `${config.singular} actualizado` : `${config.singular} agregado al catálogo`);
+      setInitial(form);
       onSaved(data as CatalogServiceRecord);
       onOpenChange(false);
     } catch (err) {
@@ -167,90 +190,60 @@ export function ServiceFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
-      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Icon className={cn('h-4 w-4', config.color)} />
-            {editing ? `Editar ${config.singular}` : `Nuevo ${config.singular}`}
-          </DialogTitle>
-          <DialogDescription>Estos datos se copiarán a la venta o cotización; ahí podrás ajustar el costo.</DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={(o) => !saving && (o ? onOpenChange(o) : guard(() => onOpenChange(false)))}>
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Icon className={cn('h-4 w-4', config.color)} />
+              {editing ? `Editar ${config.singular}` : `Nuevo ${config.singular}`}
+            </DialogTitle>
+            <DialogDescription>Estos datos se copiarán a la venta o cotización; ahí podrás ajustar el costo.</DialogDescription>
+          </DialogHeader>
 
-        <div className="space-y-4 py-1">
-          <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
-            <div className="flex items-center gap-2">
-              <Globe className="h-4 w-4 text-blue-500" />
-              <Label className="text-sm font-medium">Internacional</Label>
-            </div>
-            <Switch checked={form.isInternational} onCheckedChange={(v) => set({ isInternational: v })} />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>
-              {type === 'TOUR' ? 'Nombre del tour *' : 'Nombre'}
-              {type !== 'TOUR' && <span className="ml-1 text-xs font-normal text-muted-foreground">(opcional — se genera con la ruta)</span>}
-            </Label>
-            <Input
-              value={form.name}
-              onChange={(e) => set({ name: e.target.value })}
-              placeholder={type === 'FLIGHT' ? 'Ej: Aeroméxico CDMX → CUN' : type === 'TOUR' ? 'Ej: Chichén Itzá, Xcaret' : 'Ej: Traslado aeropuerto - hotel'}
-            />
-          </div>
-
-          {type === 'FLIGHT' && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Aerolínea</Label>
-                <Input value={form.airline} onChange={(e) => set({ airline: e.target.value })} placeholder="Ej: Aeroméxico" />
+          <div className="space-y-4 py-1">
+            <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-blue-500" />
+                <Label className="flex items-center gap-1.5 text-sm font-medium">
+                  Internacional <UnsavedMark {...mark('isInternational')} />
+                </Label>
               </div>
-              <div className="space-y-1.5">
-                <Label>Clase</Label>
-                <Select value={form.flightClass} onValueChange={(v) => set({ flightClass: v })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(CLASS_LABELS).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <Switch checked={form.isInternational} onCheckedChange={(v) => set({ isInternational: v })} />
             </div>
-          )}
 
-          {type === 'TRANSFER' && (
             <div className="space-y-1.5">
-              <Label>Tipo de unidad</Label>
-              <Input value={form.transportType} onChange={(e) => set({ transportType: e.target.value })} placeholder="Ej: Sprinter, Bus, Combi, Sedán" />
+              <Label>
+                {type === 'TOUR' ? 'Nombre del tour *' : 'Nombre'}
+                {type !== 'TOUR' && <span className="ml-1 text-xs font-normal text-muted-foreground">(opcional — se genera con la ruta)</span>}
+                <UnsavedMark {...mark('name')} className="ml-1.5" />
+              </Label>
+              <Input
+                value={form.name}
+                onChange={(e) => set({ name: e.target.value })}
+                placeholder={type === 'FLIGHT' ? 'Ej: Aeroméxico CDMX → CUN' : type === 'TOUR' ? 'Ej: Chichén Itzá, Xcaret' : 'Ej: Traslado aeropuerto - hotel'}
+                className={ring('name')}
+              />
             </div>
-          )}
 
-          {type !== 'TOUR' && (
-            <>
+            {type === 'FLIGHT' && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label>Origen</Label>
-                  <Input value={form.origin} onChange={(e) => set({ origin: e.target.value })} placeholder="Ej: CDMX" />
+                  <Label className="flex items-center gap-1.5">
+                    Aerolínea <UnsavedMark {...mark('airline')} />
+                  </Label>
+                  <Input value={form.airline} onChange={(e) => set({ airline: e.target.value })} placeholder="Ej: Aeroméxico" className={ring('airline')} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Destino</Label>
-                  <Input value={form.destination} onChange={(e) => set({ destination: e.target.value })} placeholder="Ej: CUN" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Dirección</Label>
-                  <Select value={form.direction} onValueChange={(v) => set({ direction: v as ServiceDirection })}>
-                    <SelectTrigger>
+                  <Label className="flex items-center gap-1.5">
+                    Clase <UnsavedMark {...mark('flightClass')} />
+                  </Label>
+                  <Select value={form.flightClass} onValueChange={(v) => set({ flightClass: v })}>
+                    <SelectTrigger className={ring('flightClass')}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {Object.entries(DIRECTION_LABELS).map(([value, label]) => (
+                      {Object.entries(CLASS_LABELS).map(([value, label]) => (
                         <SelectItem key={value} value={value}>
                           {label}
                         </SelectItem>
@@ -258,97 +251,195 @@ export function ServiceFormDialog({
                     </SelectContent>
                   </Select>
                 </div>
-                {type === 'FLIGHT' && (
+              </div>
+            )}
+
+            {type === 'TRANSFER' && (
+              <div className="space-y-1.5">
+                <Label className="flex items-center gap-1.5">
+                  Tipo de unidad <UnsavedMark {...mark('transportType')} />
+                </Label>
+                <Input
+                  value={form.transportType}
+                  onChange={(e) => set({ transportType: e.target.value })}
+                  placeholder="Ej: Sprinter, Bus, Combi, Sedán"
+                  className={ring('transportType')}
+                />
+              </div>
+            )}
+
+            {type !== 'TOUR' && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label>No. vuelo</Label>
-                    <Input value={form.flightNumber} onChange={(e) => set({ flightNumber: e.target.value })} placeholder="Ej: AM123" />
+                    <Label className="flex items-center gap-1.5">
+                      Origen <UnsavedMark {...mark('origin')} />
+                    </Label>
+                    <Input value={form.origin} onChange={(e) => set({ origin: e.target.value })} placeholder="Ej: CDMX" className={ring('origin')} />
                   </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Hora salida</Label>
-                  <TimeInput clearable value={form.departureTime} onChange={(v) => set({ departureTime: v })} />
+                  <div className="space-y-1.5">
+                    <Label className="flex items-center gap-1.5">
+                      Destino <UnsavedMark {...mark('destination')} />
+                    </Label>
+                    <Input
+                      value={form.destination}
+                      onChange={(e) => set({ destination: e.target.value })}
+                      placeholder="Ej: CUN"
+                      className={ring('destination')}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label>Hora llegada</Label>
-                  <TimeInput clearable value={form.arrivalTime} onChange={(v) => set({ arrivalTime: v })} />
-                </div>
-              </div>
 
-              {isRoundTrip && (
-                <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    <ArrowLeftRight className="h-3.5 w-3.5" /> Regreso
-                  </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="flex items-center gap-1.5">
+                      Dirección <UnsavedMark {...mark('direction')} />
+                    </Label>
+                    <Select value={form.direction} onValueChange={(v) => set({ direction: v as ServiceDirection })}>
+                      <SelectTrigger className={ring('direction')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(DIRECTION_LABELS).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   {type === 'FLIGHT' && (
                     <div className="space-y-1.5">
-                      <Label>No. vuelo regreso</Label>
-                      <Input value={form.returnFlightNumber} onChange={(e) => set({ returnFlightNumber: e.target.value })} placeholder="Ej: AM456" />
+                      <Label className="flex items-center gap-1.5">
+                        No. vuelo <UnsavedMark {...mark('flightNumber')} />
+                      </Label>
+                      <Input
+                        value={form.flightNumber}
+                        onChange={(e) => set({ flightNumber: e.target.value })}
+                        placeholder="Ej: AM123"
+                        className={ring('flightNumber')}
+                      />
                     </div>
                   )}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <Label>Hora salida</Label>
-                      <TimeInput clearable value={form.returnDepartureTime} onChange={(v) => set({ returnDepartureTime: v })} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Hora llegada</Label>
-                      <TimeInput clearable value={form.returnArrivalTime} onChange={(v) => set({ returnArrivalTime: v })} />
-                    </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="flex items-center gap-1.5">
+                      Hora salida <UnsavedMark {...mark('departureTime')} />
+                    </Label>
+                    <TimeInput clearable value={form.departureTime} onChange={(v) => set({ departureTime: v })} className={ring('departureTime')} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="flex items-center gap-1.5">
+                      Hora llegada <UnsavedMark {...mark('arrivalTime')} />
+                    </Label>
+                    <TimeInput clearable value={form.arrivalTime} onChange={(v) => set({ arrivalTime: v })} className={ring('arrivalTime')} />
                   </div>
                 </div>
-              )}
-            </>
-          )}
 
-          <div className="space-y-1.5">
-            <Label>{config.costLabel}</Label>
-            <Input type="number" min={0} value={form.cost} onChange={(e) => set({ cost: e.target.value })} placeholder="0" />
+                {isRoundTrip && (
+                  <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <ArrowLeftRight className="h-3.5 w-3.5" /> Regreso
+                    </p>
+                    {type === 'FLIGHT' && (
+                      <div className="space-y-1.5">
+                        <Label className="flex items-center gap-1.5">
+                          No. vuelo regreso <UnsavedMark {...mark('returnFlightNumber')} />
+                        </Label>
+                        <Input
+                          value={form.returnFlightNumber}
+                          onChange={(e) => set({ returnFlightNumber: e.target.value })}
+                          placeholder="Ej: AM456"
+                          className={ring('returnFlightNumber')}
+                        />
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="flex items-center gap-1.5">
+                          Hora salida <UnsavedMark {...mark('returnDepartureTime')} />
+                        </Label>
+                        <TimeInput
+                          className={ring('returnDepartureTime')}
+                          clearable
+                          value={form.returnDepartureTime}
+                          onChange={(v) => set({ returnDepartureTime: v })}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="flex items-center gap-1.5">
+                          Hora llegada <UnsavedMark {...mark('returnArrivalTime')} />
+                        </Label>
+                        <TimeInput
+                          className={ring('returnArrivalTime')}
+                          clearable
+                          value={form.returnArrivalTime}
+                          onChange={(v) => set({ returnArrivalTime: v })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1.5">
+                {config.costLabel} <UnsavedMark {...mark('cost')} />
+              </Label>
+              <Input type="number" min={0} value={form.cost} onChange={(e) => set({ cost: e.target.value })} placeholder="0" className={ring('cost')} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1.5">
+                <Truck className="h-3.5 w-3.5" /> Proveedor
+                <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
+                <UnsavedMark {...mark('supplierId')} />
+              </Label>
+              <Select value={form.supplierId || 'none'} onValueChange={(v) => set({ supplierId: v === 'none' ? '' : v })}>
+                <SelectTrigger className={ring('supplierId')}>
+                  <SelectValue placeholder="Sin proveedor" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin proveedor</SelectItem>
+                  {suppliers.map((sup) => (
+                    <SelectItem key={sup.id} value={sup.id}>
+                      {sup.name} ({sup.serviceType})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1.5">
+                Notas <UnsavedMark {...mark('notes')} />
+              </Label>
+              <Textarea
+                value={form.notes}
+                onChange={(e) => set({ notes: e.target.value })}
+                placeholder="Detalles internos: equipaje, punto de encuentro, qué incluye..."
+                rows={3}
+                className={ring('notes')}
+              />
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label className="flex items-center gap-1.5">
-              <Truck className="h-3.5 w-3.5" /> Proveedor
-              <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
-            </Label>
-            <Select value={form.supplierId || 'none'} onValueChange={(v) => set({ supplierId: v === 'none' ? '' : v })}>
-              <SelectTrigger>
-                <SelectValue placeholder="Sin proveedor" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Sin proveedor</SelectItem>
-                {suppliers.map((sup) => (
-                  <SelectItem key={sup.id} value={sup.id}>
-                    {sup.name} ({sup.serviceType})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Notas</Label>
-            <Textarea
-              value={form.notes}
-              onChange={(e) => set({ notes: e.target.value })}
-              placeholder="Detalles internos: equipaje, punto de encuentro, qué incluye..."
-              rows={3}
-            />
-          </div>
-        </div>
-
-        <DialogFooter className="mt-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancelar
-          </Button>
-          <Button onClick={handleSave} disabled={saving} variant="gradient">
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {editing ? 'Guardar cambios' : 'Agregar'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter className="mt-2 sm:items-center">
+            <UnsavedCount count={d.count} className="self-center sm:mr-auto" />
+            <Button variant="outline" onClick={() => guard(() => onOpenChange(false))} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSave} disabled={saving} variant="gradient">
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {editing ? 'Guardar cambios' : 'Agregar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {unsavedDialog}
+    </>
   );
 }

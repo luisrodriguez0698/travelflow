@@ -16,6 +16,9 @@ import {
 } from '@/components/ui/responsive-dialog';
 import { toast } from '@/lib/toast';
 import { checkRequired } from '@/lib/required-fields';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { changedKeys } from '@/lib/dirty';
 
 // Alta / edicion de un destino del catalogo. El mismo formulario se usa en
 // Catalogo → Destinos y, con el boton "+", dentro de ventas y cotizaciones.
@@ -62,14 +65,20 @@ export function DestinationFormDialog({
   const [form, setForm] = useState({ name: '', description: '', seasonId: '' });
   const [seasons, setSeasons] = useState<CatalogSeason[]>(seasonsCache ?? []);
   const [saving, setSaving] = useState(false);
+  // Como estaba al abrir: al editar, lo cambiado se marca en amarillo hasta guardar
+  const [initial, setInitial] = useState(form);
+  const d = useDirty(editing ? initial : null, form);
+  const seasonName = (id: string) => seasons.find((s) => s.id === id)?.name ?? 'Sin temporada';
+  const mark = (k: keyof typeof form) => ({ show: d.is(k), before: k === 'seasonId' ? seasonName(initial.seasonId) : d.before(k) });
+  const { guard, dialog: unsavedDialog } = useUnsavedGuard(open && !saving && changedKeys(initial, form).length > 0);
 
   useEffect(() => {
     if (!open) return;
-    setForm(
-      editing
-        ? { name: editing.name, description: editing.description, seasonId: editing.seasonId || '' }
-        : { name: initialName, description: '', seasonId: '' },
-    );
+    const start = editing
+      ? { name: editing.name, description: editing.description, seasonId: editing.seasonId || '' }
+      : { name: initialName, description: '', seasonId: '' };
+    setForm(start);
+    setInitial(start);
     fetch('/api/seasons')
       .then((r) => (r.ok ? r.json() : []))
       .then((rows: CatalogSeason[]) => {
@@ -102,6 +111,7 @@ export function DestinationFormDialog({
         return;
       }
       toast.success(editing ? 'Destino actualizado' : 'Destino creado');
+      setInitial(form);
       onSaved(data as SavedDestination);
       onOpenChange(false);
     } catch {
@@ -112,52 +122,69 @@ export function DestinationFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{editing ? 'Editar Destino' : 'Nuevo Destino'}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div>
-            <Label>Nombre del Destino *</Label>
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ej: Cancún - Riviera Maya" autoFocus />
+    <>
+      <Dialog open={open} onOpenChange={(o) => !saving && (o ? onOpenChange(o) : guard(() => onOpenChange(false)))}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Editar Destino' : 'Nuevo Destino'}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label className="flex items-center gap-1.5">
+                Nombre del Destino * <UnsavedMark {...mark('name')} />
+              </Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Ej: Cancún - Riviera Maya"
+                autoFocus
+                className={dirtyRing(d.is('name'))}
+              />
+            </div>
+            <div>
+              <Label className="flex items-center gap-1.5">
+                Descripción <UnsavedMark {...mark('description')} />
+              </Label>
+              <Textarea
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                placeholder="Descripción del destino..."
+                rows={3}
+                className={dirtyRing(d.is('description'))}
+              />
+            </div>
+            <div>
+              <Label className="flex items-center gap-1.5">
+                Temporada (opcional) <UnsavedMark {...mark('seasonId')} />
+              </Label>
+              <Select value={form.seasonId || 'none'} onValueChange={(v) => setForm({ ...form, seasonId: v === 'none' ? '' : v })}>
+                <SelectTrigger className={dirtyRing(d.is('seasonId'))}>
+                  <SelectValue placeholder="Sin temporada" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin temporada</SelectItem>
+                  {seasons.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <div>
-            <Label>Descripción</Label>
-            <Textarea
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="Descripción del destino..."
-              rows={3}
-            />
-          </div>
-          <div>
-            <Label>Temporada (opcional)</Label>
-            <Select value={form.seasonId || 'none'} onValueChange={(v) => setForm({ ...form, seasonId: v === 'none' ? '' : v })}>
-              <SelectTrigger>
-                <SelectValue placeholder="Sin temporada" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Sin temporada</SelectItem>
-                {seasons.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancelar
-          </Button>
-          <Button onClick={handleSave} disabled={saving}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {editing ? 'Guardar Cambios' : 'Crear Destino'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter className="sm:items-center">
+            <UnsavedCount count={d.count} className="self-center sm:mr-auto" />
+            <Button variant="outline" onClick={() => guard(() => onOpenChange(false))} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {editing ? 'Guardar Cambios' : 'Crear Destino'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {unsavedDialog}
+    </>
   );
 }

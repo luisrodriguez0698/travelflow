@@ -2,16 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { Button } from './ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from './ui/dialog';
-import { Upload, X, Loader2, ImageIcon, Trash2, AlertTriangle } from 'lucide-react';
+import { Upload, X, ImageIcon, Trash2, Undo2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
+import { addPendingFile, discardPending, isPendingUrl, uploadPending } from '@/lib/pending-files';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
 const ACCEPTED_EXTENSIONS = '.jpg, .jpeg, .png, .webp, .gif';
@@ -82,15 +76,59 @@ interface PackageImageUploadProps {
   onImagesChange: (images: string[]) => void;
   /** Carpeta dentro del tenant: 'hotels' | 'packages' | 'logos' | 'uploads' */
   folder?: string;
+  /**
+   * Imagenes ya guardadas (al editar). Quitar una de estas NO la borra: queda
+   * "Se quitará al guardar" con Deshacer, y el formulario la borra al guardar.
+   * Las nuevas se marcan "Nueva". Sin este dato (formulario nuevo) no se marca nada.
+   */
+  originalImages?: string[];
 }
 
-export function PackageImageUpload({ images, onImagesChange, folder = 'uploads' }: PackageImageUploadProps) {
-  const [uploading, setUploading]           = useState(false);
-  const [error, setError]                   = useState('');
-  const [confirmIndex, setConfirmIndex]     = useState<number | null>(null);
-  const [removingImage, setRemovingImage]   = useState(false);
+/** Comprime y sube una imagen a Cloudflare; devuelve su URL publica. */
+export async function uploadImageFile(file: File, folder = 'uploads'): Promise<string> {
+  const { blob, contentType } = await compressImage(file);
+  const ext = contentType === 'image/webp' ? 'webp' : contentType === 'image/jpeg' ? 'jpg' : contentType === 'image/png' ? 'png' : (file.name.split('.').pop() ?? 'jpg');
+  const baseName = file.name.replace(/\.[^.]+$/, '');
+  const compressed = new File([blob], `${baseName}.${ext}`, { type: contentType });
 
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const response = await fetch('/api/upload/presigned', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileName: compressed.name, contentType: compressed.type, size: compressed.size, folder }),
+  });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'No se pudo preparar la subida');
+  const { uploadUrl, publicUrl } = await response.json();
+
+  const signedHeaders = new URL(uploadUrl).searchParams.get('X-Amz-SignedHeaders');
+  const upload = await fetch(uploadUrl, {
+    method: 'PUT',
+    body: compressed,
+    headers: { 'Content-Type': compressed.type, ...(signedHeaders?.includes('content-disposition') ? { 'Content-Disposition': 'attachment' } : {}) },
+  });
+  if (!upload.ok) throw new Error('No se pudo subir la imagen');
+  return publicUrl as string;
+}
+
+/** Al guardar: sube las imagenes que solo tenian vista previa y devuelve la lista final. */
+export const uploadPendingImages = (images: string[], folder = 'uploads') => uploadPending(images, (file) => uploadImageFile(file, folder));
+
+/** Al cancelar: suelta las vistas previas (no se subio nada). */
+export const discardPendingImages = (images: string[]) => images.forEach(discardPending);
+
+/** Borra de Cloudflare una imagen que no quedo guardada en ningun lado (sin frenar nada si falla). */
+export function deleteUploadedImage(url: string) {
+  return fetch('/api/upload/delete', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  }).catch(() => undefined);
+}
+
+export function PackageImageUpload({ images, onImagesChange, folder = 'uploads', originalImages }: PackageImageUploadProps) {
+  const [error, setError]                   = useState('');
+
+  // Solo vista previa local: se suben a Cloudflare hasta presionar Guardar
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
@@ -108,114 +146,32 @@ export function PackageImageUpload({ images, onImagesChange, folder = 'uploads' 
       return;
     }
 
-    setUploading(true);
     setError('');
-
-    try {
-      const uploadedPaths: string[] = [];
-
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-
-        const { blob: compressedBlob, contentType } = await compressImage(file);
-
-        const ext =
-          contentType === 'image/webp' ? 'webp' :
-          contentType === 'image/jpeg' ? 'jpg' :
-          contentType === 'image/png' ? 'png' :
-          file.name.split('.').pop() ?? 'jpg';
-        const baseName = file.name.replace(/\.[^.]+$/, '');
-        const compressedFile = new File([compressedBlob], `${baseName}.${ext}`, { type: contentType });
-
-        const response = await fetch('/api/upload/presigned', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fileName: compressedFile.name,
-            contentType: compressedFile.type,
-            size: compressedFile.size,
-            folder,
-          }),
-        });
-
-        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'No se pudo preparar la subida');
-
-        const { uploadUrl, publicUrl } = await response.json();
-
-        const url = new URL(uploadUrl);
-        const signedHeaders = url.searchParams.get('X-Amz-SignedHeaders');
-        const hasContentDisposition = signedHeaders?.includes('content-disposition');
-
-        const uploadResponse = await fetch(uploadUrl, {
-          method: 'PUT',
-          body: compressedFile,
-          headers: {
-            'Content-Type': compressedFile.type,
-            ...(hasContentDisposition ? { 'Content-Disposition': 'attachment' } : {}),
-          },
-        });
-
-        if (!uploadResponse.ok) throw new Error('Error uploading file');
-
-        uploadedPaths.push(publicUrl);
-      }
-
-      onImagesChange([...images, ...uploadedPaths]);
-    } catch (err: any) {
-      setError(err?.message || 'Error al subir las imágenes');
-    } finally {
-      setUploading(false);
-      e.target.value = '';
-    }
+    onImagesChange([...images, ...Array.from(files).map(addPendingFile)]);
+    e.target.value = '';
   };
 
-  const confirmRemoveImage = async () => {
-    if (confirmIndex === null) return;
-    const imageUrl = images[confirmIndex];
-    setRemovingImage(true);
+  const tracking = originalImages !== undefined;
+  const isSaved = (url: string) => !!originalImages?.includes(url);
+  // Guardadas que se quitaron: se borran hasta guardar (se pueden recuperar)
+  const removed = (originalImages ?? []).filter((url) => !images.includes(url));
 
-    try {
-      const res = await fetch('/api/upload/delete', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: imageUrl }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error ?? `HTTP ${res.status}`);
-      }
-
-      const newImages = [...images];
-      newImages.splice(confirmIndex, 1);
-      onImagesChange(newImages);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo eliminar la imagen');
-    } finally {
-      setRemovingImage(false);
-      setConfirmIndex(null);
-    }
+  const removeImage = (index: number) => {
+    const url = images[index];
+    onImagesChange(images.filter((_, i) => i !== index));
+    // Vista previa sin subir: solo se suelta (no hay nada en Cloudflare)
+    if (isPendingUrl(url)) discardPending(url);
+    else if (!isSaved(url)) void deleteUploadedImage(url);
   };
-
-  const imageToConfirm = confirmIndex !== null ? images[confirmIndex] : null;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-1.5">
         <label htmlFor="package-images" className="cursor-pointer w-fit">
-          <Button type="button" variant="outline" disabled={uploading} asChild>
+          <Button type="button" variant="outline" asChild>
             <span>
-              {uploading ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Subiendo...
-                </>
-              ) : (
-                <>
-                  <Upload className="w-4 h-4 mr-2" />
-                  Seleccionar Imágenes
-                </>
-              )}
+              <Upload className="w-4 h-4 mr-2" />
+              Seleccionar Imágenes
             </span>
           </Button>
           <input
@@ -225,12 +181,11 @@ export function PackageImageUpload({ images, onImagesChange, folder = 'uploads' 
             multiple
             className="hidden"
             onChange={handleFileSelect}
-            disabled={uploading}
           />
         </label>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-          Formatos aceptados: JPG, JPEG, PNG, WEBP, GIF · Máx. 5 MB por imagen · Se comprimen automáticamente
+          JPG, PNG, WEBP o GIF · Máx. 5 MB · Las ves al momento y se suben al guardar
         </p>
       </div>
 
@@ -242,72 +197,60 @@ export function PackageImageUpload({ images, onImagesChange, folder = 'uploads' 
 
       {images?.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          {images.map((imagePath, index) => (
-            <div key={index} className="relative group aspect-video bg-muted rounded-lg overflow-hidden">
-              <ImageDisplay cloudPath={imagePath} alt={`Package image ${index + 1}`} />
-              <button
-                type="button"
-                onClick={() => setConfirmIndex(index)}
-                className="absolute top-2 right-2 bg-red-500 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
+          {images.map((imagePath, index) => {
+            const isNew = isPendingUrl(imagePath) || (tracking && !isSaved(imagePath));
+            return (
+              <div
+                key={imagePath}
+                className={cn('relative group aspect-video bg-muted rounded-lg overflow-hidden', isNew && 'ring-2 ring-amber-400 ring-offset-1 ring-offset-background')}
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
+                <ImageDisplay cloudPath={imagePath} alt={`Imagen ${index + 1}`} />
+                {isNew && (
+                  <span className="absolute left-2 top-2 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-950 shadow-sm">
+                    Nueva<span className="hidden sm:inline"> · sin guardar</span>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => removeImage(index)}
+                  aria-label="Quitar imagen"
+                  title={isSaved(imagePath) ? 'Quitar (se borra al guardar)' : 'Quitar'}
+                  className="absolute top-2 right-2 bg-red-500 text-white p-1.5 rounded-full shadow transition-opacity hover:bg-red-600 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {/* Dialog confirmación eliminar imagen */}
-      <Dialog open={confirmIndex !== null} onOpenChange={(open) => { if (!open && !removingImage) setConfirmIndex(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <div className="flex items-center gap-3 mb-1">
-              <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950/40 flex items-center justify-center flex-shrink-0">
-                <AlertTriangle className="w-5 h-5 text-red-600" />
+      {/* Guardadas que se van a quitar: siguen existiendo hasta guardar */}
+      {removed.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <Trash2 className="h-3.5 w-3.5" />
+            Se quitará{removed.length === 1 ? '' : 'n'} al guardar ({removed.length})
+          </p>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {removed.map((url) => (
+              <div key={url} className="relative aspect-video overflow-hidden rounded-lg bg-muted">
+                <div className="h-full w-full opacity-40 grayscale">
+                  <ImageDisplay cloudPath={url} alt="Imagen que se quitará" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onImagesChange([...images, url])}
+                  className="absolute inset-x-1 bottom-1 inline-flex items-center justify-center gap-1 rounded-md bg-background/95 px-1.5 py-1 text-[11px] font-semibold shadow hover:bg-background"
+                >
+                  <Undo2 className="h-3 w-3" />
+                  Deshacer
+                </button>
               </div>
-              <DialogTitle className="text-lg">Eliminar imagen</DialogTitle>
-            </div>
-            <DialogDescription className="text-sm leading-relaxed">
-              Esta acción eliminará la imagen de forma permanente desde Cloudflare.
-              <br />
-              <span className="font-medium text-foreground">No se puede deshacer.</span>
-            </DialogDescription>
-          </DialogHeader>
-
-          {/* Preview de la imagen a eliminar */}
-          {imageToConfirm && (
-            <div className="rounded-lg overflow-hidden aspect-video bg-muted w-full">
-              <img
-                src={imageToConfirm}
-                alt="Imagen a eliminar"
-                className="w-full h-full object-cover"
-              />
-            </div>
-          )}
-
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              variant="outline"
-              onClick={() => setConfirmIndex(null)}
-              disabled={removingImage}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmRemoveImage}
-              disabled={removingImage}
-            >
-              {removingImage ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Trash2 className="w-4 h-4 mr-2" />
-              )}
-              Eliminar imagen
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -319,7 +262,7 @@ function ImageDisplay({ cloudPath, alt }: { cloudPath: string; alt: string }) {
 
   useEffect(() => {
     if (cloudPath) {
-      const isFullUrl = cloudPath.startsWith('http://') || cloudPath.startsWith('https://');
+      const isFullUrl = cloudPath.startsWith('http://') || cloudPath.startsWith('https://') || isPendingUrl(cloudPath);
       setImageUrl(isFullUrl ? cloudPath : `/api/files/${cloudPath}`);
       setLoading(false);
     }

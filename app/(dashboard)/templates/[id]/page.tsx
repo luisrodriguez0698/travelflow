@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, use } from 'react';
+import { useState, useEffect, useMemo, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,14 @@ import { ItineraryEditor } from '@/components/itinerary/itinerary-editor';
 import { sanitizeItinerary, type Itinerary } from '@/lib/itinerary';
 import { allItemsPriced, normalizePriceDisplay, type PriceDisplay } from '@/lib/price-breakdown';
 import { PriceDisplayPicker } from '@/components/quotations/price-display-picker';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { changedKeys, diffById, sameValue } from '@/lib/dirty';
+import { ITEM_DIFF_IGNORE } from '@/components/booking-items-form';
+import { cn } from '@/lib/utils';
+
+const EMPTY_TEMPLATE_FORM = { name: '', description: '', totalPrice: 0, notes: '', priceDisplay: 'TOTAL' as PriceDisplay };
+const DISPLAY_LABEL: Record<string, string> = { TOTAL: 'Solo el total', ITEMS: 'Precio por servicio', BOTH: 'Por servicio y total' };
 
 interface Season { id: string; name: string; color: string; }
 interface Destination { id: string; name: string; description: string; season?: Season | null; }
@@ -35,13 +43,15 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [items, setItems] = useState<BookingItemData[]>([]);
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
-  const [form, setForm] = useState<{ name: string; description: string; totalPrice: number; notes: string; priceDisplay: PriceDisplay }>({
-    name: '',
-    description: '',
-    totalPrice: 0,
-    notes: '',
-    priceDisplay: 'TOTAL',
-  });
+  const [form, setForm] = useState<{ name: string; description: string; totalPrice: number; notes: string; priceDisplay: PriceDisplay }>({ ...EMPTY_TEMPLATE_FORM });
+  // Como esta guardada (al editar): lo cambiado se marca en amarillo hasta guardar
+  const [saved, setSaved] = useState<{ form: typeof form; items: BookingItemData[]; itinerary: Itinerary | null } | null>(null);
+  const d = useDirty(saved?.form ?? null, form);
+  const itemsDiff = useMemo(() => diffById(saved?.items ?? null, items, ITEM_DIFF_IGNORE), [saved, items]);
+  const unsavedCount = saved ? d.count + itemsDiff.count + (sameValue(saved.itinerary, itinerary) ? 0 : 1) : 0;
+  const pendingNew = isNew && (changedKeys({ ...EMPTY_TEMPLATE_FORM }, form).length > 0 || items.length > 0);
+  const { dialog: unsavedDialog } = useUnsavedGuard((unsavedCount > 0 || pendingNew) && !saving);
+  const mark = (k: keyof typeof form, before?: string) => <UnsavedMark show={d.is(k)} before={before ?? d.before(k)} />;
 
   useEffect(() => {
     Promise.all([
@@ -58,15 +68,20 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
             router.push('/templates');
             return;
           }
-          setForm({
+          const loadedForm = {
             name: template.name,
             description: template.description || '',
             totalPrice: template.totalPrice || 0,
             notes: template.notes || '',
             priceDisplay: normalizePriceDisplay(template.priceDisplay),
-          });
-          setItems(templateItemsToFormItems(template.items || []));
-          setItinerary(sanitizeItinerary(template.itinerary));
+          };
+          // id solo en pantalla (para saber qué servicio cambió); no se guarda
+          const loadedItems = templateItemsToFormItems(template.items || []).map((it, i) => ({ ...it, id: `tpl-${i}` }));
+          const loadedItinerary = sanitizeItinerary(template.itinerary);
+          setForm(loadedForm);
+          setItems(loadedItems);
+          setItinerary(loadedItinerary);
+          setSaved({ form: loadedForm, items: loadedItems, itinerary: loadedItinerary });
         }
       })
       .catch(() => toast.error('Error al cargar datos'))
@@ -96,7 +111,7 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
       const res = await fetch(isNew ? '/api/templates' : `/api/templates/${params.id}`, {
         method: isNew ? 'POST' : 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, items, itinerary }),
+        body: JSON.stringify({ ...form, items: items.map(({ id: _id, ...rest }) => rest), itinerary }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -127,27 +142,33 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
             <p className="text-xs text-muted-foreground">Sin cliente ni fechas: se definen al usarla en una venta o cotización</p>
           </div>
         </div>
-        <Button onClick={handleSave} disabled={saving} variant="gradient">
-          {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-          {isNew ? 'Crear plantilla' : 'Guardar cambios'}
-        </Button>
+        <div className="flex items-center gap-3">
+          <UnsavedCount count={unsavedCount} />
+          <Button onClick={handleSave} disabled={saving} variant="gradient">
+            {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            {isNew ? 'Crear plantilla' : 'Guardar cambios'}
+          </Button>
+        </div>
       </div>
+      {unsavedDialog}
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-6 items-start">
         <div className="space-y-5">
           <Card className="p-5 space-y-4">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Datos de la plantilla</p>
             <div className="space-y-2">
-              <Label>Nombre *</Label>
+              <Label className="flex items-center gap-1.5">Nombre *{mark('name')}</Label>
               <Input
+                className={dirtyRing(d.is('name'))}
                 value={form.name}
                 onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                 placeholder="Ej: Cancún 4 noches todo incluido + vuelo"
               />
             </div>
             <div className="space-y-2">
-              <Label>Descripción</Label>
+              <Label className="flex items-center gap-1.5">Descripción{mark('description')}</Label>
               <Textarea
+                className={dirtyRing(d.is('description'))}
                 value={form.description}
                 onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                 placeholder="Para identificarla rápido (opcional)"
@@ -160,14 +181,14 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Precio sugerido</p>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Precio de venta ($)</Label>
+                <Label className="flex items-center gap-1.5">Precio de venta ($){mark('totalPrice')}</Label>
                 <Input
                   type="number"
                   min={0}
                   value={form.totalPrice || ''}
                   onChange={(e) => setForm((p) => ({ ...p, totalPrice: parseFloat(e.target.value) || 0 }))}
                   readOnly={servicesTotal !== null}
-                  className={`text-lg font-semibold ${servicesTotal !== null ? 'bg-muted/60 cursor-not-allowed' : ''}`}
+                  className={cn('text-lg font-semibold', servicesTotal !== null && 'bg-muted/60 cursor-not-allowed', dirtyRing(d.is('totalPrice')))}
                   placeholder="0"
                 />
                 {servicesTotal !== null && (
@@ -184,13 +205,14 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
               )}
             </div>
             <div className="space-y-2">
-              <Label>¿Cómo ve el precio tu cliente?</Label>
+              <Label className="flex items-center gap-1.5">¿Cómo ve el precio tu cliente?{mark('priceDisplay', DISPLAY_LABEL[saved?.form.priceDisplay ?? ''])}</Label>
               <PriceDisplayPicker value={form.priceDisplay} onChange={(v) => setForm((p) => ({ ...p, priceDisplay: v }))} itemsReady={allItemsPriced(items)} />
               <p className="text-xs text-muted-foreground">Se aplica al usarla en una cotización (en ventas siempre se ve el total).</p>
             </div>
             <div className="space-y-2">
-              <Label>Notas</Label>
+              <Label className="flex items-center gap-1.5">Notas{mark('notes')}</Label>
               <Textarea
+                className={dirtyRing(d.is('notes'))}
                 value={form.notes}
                 onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
                 placeholder="Se copian a la venta o cotización"
@@ -210,7 +232,7 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
           </Card>
         </div>
 
-        <div className="lg:sticky lg:top-4">
+        <div className="lg:sticky lg:top-20">
           <Card className="overflow-hidden border-2 border-blue-100 dark:border-blue-900/50">
             <div className="p-4 border-b bg-gradient-to-br from-blue-50 to-cyan-50 dark:from-blue-950/30 dark:to-cyan-950/30">
               <div className="flex items-center gap-2 mb-1">
@@ -221,12 +243,13 @@ export default function TemplateEditorPage(props: { params: Promise<{ id: string
                 Pasajeros, fechas de tours y números de reservación se capturan al usarla
               </p>
             </div>
-            <div className="p-4 lg:max-h-[calc(100vh-300px)] lg:overflow-y-auto">
+            <div className="p-4 lg:max-h-[calc(100vh-360px)] lg:overflow-y-auto">
               <BookingItemsForm
                 items={items}
                 onChange={setItems}
                 destinations={destinations}
                 suppliers={suppliers}
+                originalItems={saved?.items ?? null}
               />
             </div>
           </Card>

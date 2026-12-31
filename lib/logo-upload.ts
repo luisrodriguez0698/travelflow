@@ -1,3 +1,5 @@
+import { discardPending, isPendingUrl, pendingFile } from '@/lib/pending-files';
+
 // Logo (de proveedor, etc.): se reduce EN EL NAVEGADOR sin recortar y conservando
 // la transparencia, y se sube directo al almacenamiento con una URL firmada.
 
@@ -41,10 +43,30 @@ async function toLogoBlob(file: File): Promise<Blob> {
   return png;
 }
 
+/** Motivo por el que el archivo no sirve como logo (null = sirve). */
+export function logoFileError(file: File): string | null {
+  if (file.type && !ACCEPTED.includes(file.type)) return 'Formato no permitido. Usa PNG, JPG o WebP.';
+  if (file.size > MAX_INPUT_BYTES) return 'La imagen es demasiado grande (máximo 15 MB).';
+  return null;
+}
+
+/**
+ * Al guardar: si el logo es solo vista previa (blob:), lo sube y devuelve la URL
+ * real; si ya estaba subido, lo devuelve igual.
+ */
+export async function resolvePendingLogo(url: string): Promise<string> {
+  if (!isPendingUrl(url)) return url;
+  const file = pendingFile(url);
+  if (!file) throw new Error('Vuelve a elegir el logo');
+  const uploaded = await uploadLogo(file);
+  discardPending(url);
+  return uploaded;
+}
+
 /** Procesa y sube el logo; devuelve su URL publica. */
 export async function uploadLogo(file: File): Promise<string> {
-  if (file.type && !ACCEPTED.includes(file.type)) throw new Error('Formato no permitido. Usa PNG, JPG o WebP.');
-  if (file.size > MAX_INPUT_BYTES) throw new Error('La imagen es demasiado grande (máximo 15 MB).');
+  const invalid = logoFileError(file);
+  if (invalid) throw new Error(invalid);
 
   const blob = await toLogoBlob(file);
   const ext = blob.type === 'image/webp' ? 'webp' : 'png';

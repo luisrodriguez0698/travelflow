@@ -639,3 +639,46 @@ button[aria-invalid="true"],
   border-top-right-radius: 1rem;
   box-shadow: 0.35rem -0.35rem 0 0.35rem var(--page-bg);
 }
+
+/* ── Pantalla de carga al abrir el sistema (components/app-splash.tsx) ── */
+.tf-splash {
+  animation: tf-splash-in 0.45s ease-out 0.2s both;
+}
+.tf-splash-orbit {
+  animation: tf-splash-spin 1.8s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+.tf-splash-logo {
+  animation: tf-splash-bob 1.8s ease-in-out infinite;
+}
+.tf-splash-glow {
+  animation: tf-splash-glow 1.8s ease-in-out infinite;
+}
+.tf-splash-phrase {
+  opacity: 0;
+  animation: tf-splash-phrase 6s ease-in-out infinite;
+}
+@keyframes tf-splash-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes tf-splash-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes tf-splash-bob {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-4px) rotate(4deg); }
+}
+@keyframes tf-splash-glow {
+  0%, 100% { opacity: 0.5; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+@keyframes tf-splash-phrase {
+  0% { opacity: 0; transform: translateY(8px); }
+  5%, 28% { opacity: 1; transform: translateY(0); }
+  33%, 100% { opacity: 0; transform: translateY(-8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-splash-orbit, .tf-splash-logo, .tf-splash-glow { animation: none; }
+  .tf-splash-phrase { animation: none; }
+  .tf-splash-phrase:first-child { opacity: 1; }
+}

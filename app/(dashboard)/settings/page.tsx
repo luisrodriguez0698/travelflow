@@ -24,6 +24,7 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
+  Undo2,
   BarChart3,
   LifeBuoy,
 } from 'lucide-react';
@@ -32,16 +33,10 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  ResponsiveDialog as Dialog,
-  ResponsiveDialogContent as DialogContent,
-  ResponsiveDialogHeader as DialogHeader,
-  ResponsiveDialogTitle as DialogTitle,
-  ResponsiveDialogDescription as DialogDescription,
-  ResponsiveDialogFooter as DialogFooter,
-} from '@/components/ui/responsive-dialog';
+import { UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import { addPendingFile, discardPending, isPendingUrl, pendingFile } from '@/lib/pending-files';
 import { useCan } from '@/hooks/use-can';
 import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
 import { PageSkeleton } from '@/components/skeletons';
@@ -83,7 +78,24 @@ const toForm = (d: Record<string, unknown>): AgencyForm => ({
 const sameForm = (a: AgencyForm, b: AgencyForm) =>
   (Object.keys(EMPTY_FORM) as (keyof AgencyForm)[]).every((k) => a[k].trim() === b[k].trim());
 
-const logoSrc = (logo: string) => (logo.startsWith('http') ? logo : `/api/files/${logo}`);
+const logoSrc = (logo: string) => (logo.startsWith('http') || isPendingUrl(logo) ? logo : `/api/files/${logo}`);
+
+/** Sube el logo de la agencia (publico) y devuelve su URL. */
+async function uploadAgencyLogo(file: File): Promise<string> {
+  const pre = await fetch('/api/upload/presigned', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileName: file.name, contentType: file.type, size: file.size, isPublic: true }),
+  });
+  if (!pre.ok) throw new Error((await pre.json().catch(() => ({}))).error || 'No se pudo preparar la subida del logo');
+  const { uploadUrl, publicUrl } = await pre.json();
+  const signed = new URLSearchParams(String(uploadUrl).split('?')[1]).get('X-Amz-SignedHeaders') || '';
+  const headers: Record<string, string> = { 'Content-Type': file.type };
+  if (signed.includes('content-disposition')) headers['Content-Disposition'] = 'attachment';
+  const up = await fetch(uploadUrl, { method: 'PUT', headers, body: file });
+  if (!up.ok) throw new Error('No se pudo subir el logo');
+  return publicUrl as string;
+}
 
 // Secciones con formulario propio que se pierde al cambiar de seccion
 const CARD_SECTIONS = ['mensajes', 'pilo', 'cancelaciones', 'resumen'] as const;
@@ -106,7 +118,13 @@ export default function SettingsPage() {
   const [loadError, setLoadError] = useState(false);
   const [form, setForm] = useState<AgencyForm>(EMPTY_FORM);
   const [saved, setSaved] = useState<AgencyForm>(EMPTY_FORM);
+  // logo = el que se ve (puede estar sin guardar); savedLogo = el guardado
   const [logo, setLogo] = useState('');
+  const [savedLogo, setSavedLogo] = useState('');
+  // Campo por campo: lo cambiado se marca en amarillo hasta guardar
+  const d = useDirty(canEdit ? saved : null, form);
+  const mark = (k: keyof AgencyForm) => <UnsavedMark show={d.is(k)} before={d.before(k)} />;
+  const logoDirty = logo !== savedLogo;
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [isOwner, setIsOwner] = useState(false);
@@ -128,6 +146,7 @@ export default function SettingsPage() {
       setForm(f);
       setSaved(f);
       setLogo(data.logo || '');
+      setSavedLogo(data.logo || '');
     } catch {
       setLoadError(true);
     } finally {
@@ -166,7 +185,7 @@ export default function SettingsPage() {
   const current = sections.find((s) => s.id === active) ?? sections[0];
 
   // ── Cambios sin guardar ────────────────────────────────────────────────
-  const formDirty = canEdit && !sameForm(form, saved);
+  const formDirty = canEdit && (!sameForm(form, saved) || logoDirty);
   const anyCardDirty = CARD_SECTIONS.some((k) => cardDirty[k]);
   const { guard, dialog } = useUnsavedGuard(formDirty || anyCardDirty);
 
@@ -198,10 +217,10 @@ export default function SettingsPage() {
     const list: string[] = CARD_SECTIONS.filter((k) => cardDirty[k]);
     if (formDirty) {
       if (form.policies.trim() !== saved.policies.trim()) list.push('pdf');
-      if ((Object.keys(EMPTY_FORM) as (keyof AgencyForm)[]).some((k) => k !== 'policies' && form[k].trim() !== saved[k].trim())) list.push('agencia');
+      if (logoDirty || (Object.keys(EMPTY_FORM) as (keyof AgencyForm)[]).some((k) => k !== 'policies' && form[k].trim() !== saved[k].trim())) list.push('agencia');
     }
     return list;
-  }, [cardDirty, formDirty, form, saved]);
+  }, [cardDirty, formDirty, form, saved, logoDirty]);
 
   // ── Guardar datos de la agencia ───────────────────────────────────────
   const set = <K extends keyof AgencyForm>(k: K, v: AgencyForm[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -214,38 +233,56 @@ export default function SettingsPage() {
       return;
     }
     setSaving(true);
+    let uploaded = '';
     try {
+      // El logo nuevo solo tenia vista previa: se sube hasta ahora
+      let finalLogo = logo;
+      if (isPendingUrl(logo)) {
+        const file = pendingFile(logo);
+        if (!file) throw new Error('Vuelve a elegir el logo');
+        uploaded = finalLogo = await uploadAgencyLogo(file);
+      }
       const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        // El logo nuevo (o quitado) se aplica hasta guardar, junto con lo demas
+        body: JSON.stringify(logoDirty ? { ...form, logo: finalLogo || null } : form),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || 'No se pudieron guardar los cambios');
       const f = toForm(data);
       setForm(f);
       setSaved(f);
+      if (logoDirty) {
+        // Ya guardado: el logo anterior deja de usarse y se borra de Cloudflare
+        if (savedLogo && savedLogo !== finalLogo) deleteFile(savedLogo);
+        discardPending(logo);
+        setLogo(finalLogo);
+        setSavedLogo(finalLogo);
+      }
+      uploaded = '';
       setSavedAt(Date.now());
     } catch (e) {
+      // Se subio pero no se guardo: no lo usa nada
+      if (uploaded) deleteFile(uploaded);
       toast.error((e as Error).message || 'No se pudieron guardar los cambios');
     } finally {
       setSaving(false);
     }
   };
 
-  // ── Logo: se guarda solo, al instante ─────────────────────────────────
+  // ── Logo: se ve al momento, pero se aplica hasta presionar Guardar ─────
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-
-  const saveLogo = async (value: string | null) => {
-    const res = await fetch('/api/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ logo: value }),
-    });
-    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'No se pudo guardar el logo');
+  // Subiendo el logo nuevo (pasa al guardar)
+  const uploading = saving && isPendingUrl(logo);
+  /** Cambia el logo que se ve; si el anterior era solo vista previa, se suelta. */
+  const setLogoDraft = (next: string) => {
+    if (logo !== next) discardPending(logo);
+    setLogo(next);
+  };
+  const discard = () => {
+    setForm(saved);
+    setLogoDraft(savedLogo);
   };
 
   const onPickLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -255,53 +292,10 @@ export default function SettingsPage() {
     if (!file.type.startsWith('image/')) return void toast.error('Solo se permiten imágenes');
     if (file.size > 2 * 1024 * 1024) return void toast.error('El logo no puede pesar más de 2 MB');
 
-    setUploading(true);
-    let uploaded = '';
-    try {
-      const pre = await fetch('/api/upload/presigned', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: file.name, contentType: file.type, size: file.size, isPublic: true }),
-      });
-      if (!pre.ok) throw new Error((await pre.json().catch(() => ({}))).error || 'No se pudo preparar la subida');
-      const { uploadUrl, publicUrl } = await pre.json();
-
-      const signed = new URLSearchParams(String(uploadUrl).split('?')[1]).get('X-Amz-SignedHeaders') || '';
-      const headers: Record<string, string> = { 'Content-Type': file.type };
-      if (signed.includes('content-disposition')) headers['Content-Disposition'] = 'attachment';
-      const up = await fetch(uploadUrl, { method: 'PUT', headers, body: file });
-      if (!up.ok) throw new Error('No se pudo subir el logo');
-      uploaded = publicUrl;
-
-      await saveLogo(publicUrl);
-      const previous = logo;
-      setLogo(publicUrl);
-      setSavedAt(Date.now());
-      toast.success('Logo actualizado', { description: 'Ya aparece en tus PDF y en la web.' });
-      if (previous && previous !== publicUrl) deleteFile(previous);
-    } catch (err) {
-      if (uploaded) deleteFile(uploaded);
-      toast.error((err as Error).message || 'No se pudo subir el logo');
-    } finally {
-      setUploading(false);
-    }
+    // Solo vista previa: se sube a Cloudflare al presionar Guardar
+    setLogoDraft(addPendingFile(file));
   };
 
-  const removeLogo = async () => {
-    setRemoving(true);
-    try {
-      const previous = logo;
-      await saveLogo(null);
-      setLogo('');
-      setConfirmRemove(false);
-      toast.success('Logo quitado');
-      if (previous) deleteFile(previous);
-    } catch (err) {
-      toast.error((err as Error).message || 'No se pudo quitar el logo');
-    } finally {
-      setRemoving(false);
-    }
-  };
 
   // ── Render ─────────────────────────────────────────────────────────────
   if (loading) return <PageSkeleton variant="form" />;
@@ -365,21 +359,26 @@ export default function SettingsPage() {
                   <Card data-tour="settings-agency" className="overflow-hidden">
                     {/* Logo + nombre */}
                     <div className="flex flex-col gap-5 border-b bg-gradient-to-br from-primary/[0.06] via-card to-card p-5 sm:flex-row sm:items-center sm:p-6">
-                      <div className="group relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border bg-white shadow-sm dark:bg-muted">
+                      <div
+                        className={cn(
+                          'group relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border bg-white shadow-sm dark:bg-muted',
+                          logoDirty && 'ring-2 ring-amber-400 ring-offset-2 ring-offset-background',
+                        )}
+                      >
                         {logo ? (
-                          <Image src={logoSrc(logo)} alt="Logo de la agencia" fill sizes="96px" className="object-contain p-2" />
+                          <Image src={logoSrc(logo)} unoptimized={isPendingUrl(logo)} alt="Logo de la agencia" fill sizes="96px" className="object-contain p-2" />
                         ) : (
                           <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground">
                             <ImagePlus className="h-7 w-7" />
                             <span className="text-[10px] font-medium">Sin logo</span>
                           </div>
                         )}
-                        {(uploading || removing) && (
+                        {uploading && (
                           <div className="absolute inset-0 flex items-center justify-center bg-background/70 backdrop-blur-sm">
                             <Loader2 className="h-6 w-6 animate-spin text-primary" />
                           </div>
                         )}
-                        {canEdit && !uploading && !removing && (
+                        {canEdit && !uploading && (
                           <button
                             type="button"
                             onClick={() => fileRef.current?.click()}
@@ -390,11 +389,14 @@ export default function SettingsPage() {
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-lg font-semibold">Logo de la agencia</p>
+                        <p className="flex items-center gap-2 text-lg font-semibold">
+                          Logo de la agencia
+                          <UnsavedMark show={logoDirty} before={savedLogo ? 'el logo anterior' : 'sin logo'} />
+                        </p>
                         <p className="text-sm text-muted-foreground">Sale en tus PDF, en la web y en los links que mandas. PNG, JPG o SVG, máximo 2 MB.</p>
                         {canEdit && (
                           <div className="mt-3 flex flex-wrap gap-2">
-                            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => fileRef.current?.click()} disabled={uploading || removing}>
+                            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => fileRef.current?.click()} disabled={uploading}>
                               <ImagePlus className="h-4 w-4" /> {logo ? 'Cambiar logo' : 'Subir logo'}
                             </Button>
                             {logo && (
@@ -402,13 +404,21 @@ export default function SettingsPage() {
                                 size="sm"
                                 variant="ghost"
                                 className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
-                                onClick={() => setConfirmRemove(true)}
-                                disabled={uploading || removing}
+                                onClick={() => setLogoDraft('')}
+                                disabled={uploading}
                               >
                                 <Trash2 className="h-4 w-4" /> Quitar
                               </Button>
                             )}
                           </div>
+                        )}
+                        {logoDirty && (
+                          <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+                            {logo ? 'Logo nuevo: se aplica a tus PDF y a la web al guardar.' : 'Se quitará el logo al guardar.'}
+                            <button type="button" onClick={() => setLogoDraft(savedLogo)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold underline-offset-2 hover:underline">
+                              <Undo2 className="h-3 w-3" /> Deshacer
+                            </button>
+                          </p>
                         )}
                         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={onPickLogo} className="hidden" />
                       </div>
@@ -417,28 +427,28 @@ export default function SettingsPage() {
                     <fieldset disabled={!canEdit} className="space-y-5 p-5 sm:p-6">
                       {readOnlyBanner}
                       <div className="space-y-2">
-                        <Label htmlFor="name">Nombre de la agencia *</Label>
-                        <Input id="name" value={form.name} maxLength={LIMITS.name} onChange={(e) => set('name', e.target.value)} placeholder="Nombre de tu agencia de viajes" />
+                        <Label htmlFor="name" className="flex items-center gap-1.5">Nombre de la agencia *{mark('name')}</Label>
+                        <Input id="name" className={dirtyRing(d.is('name'))} value={form.name} maxLength={LIMITS.name} onChange={(e) => set('name', e.target.value)} placeholder="Nombre de tu agencia de viajes" />
                       </div>
                       <div className="grid gap-5 sm:grid-cols-2">
                         <div className="space-y-2">
-                          <Label htmlFor="email">Correo de contacto</Label>
-                          <Input id="email" type="email" value={form.email} maxLength={LIMITS.email} onChange={(e) => set('email', e.target.value)} placeholder="contacto@miagencia.com" />
+                          <Label htmlFor="email" className="flex items-center gap-1.5">Correo de contacto{mark('email')}</Label>
+                          <Input id="email" className={dirtyRing(d.is('email'))} type="email" value={form.email} maxLength={LIMITS.email} onChange={(e) => set('email', e.target.value)} placeholder="contacto@miagencia.com" />
                         </div>
                         <div className="space-y-2">
-                          <Label htmlFor="phone">Teléfono</Label>
-                          <Input id="phone" type="tel" value={form.phone} maxLength={LIMITS.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+52 555 123 4567" />
+                          <Label htmlFor="phone" className="flex items-center gap-1.5">Teléfono{mark('phone')}</Label>
+                          <Input id="phone" className={dirtyRing(d.is('phone'))} type="tel" value={form.phone} maxLength={LIMITS.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+52 555 123 4567" />
                         </div>
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="address">Dirección</Label>
-                        <Textarea id="address" rows={2} value={form.address} maxLength={LIMITS.address} onChange={(e) => set('address', e.target.value)} placeholder="Calle, número, colonia, ciudad, estado, CP" />
+                        <Label htmlFor="address" className="flex items-center gap-1.5">Dirección{mark('address')}</Label>
+                        <Textarea id="address" className={dirtyRing(d.is('address'))} rows={2} value={form.address} maxLength={LIMITS.address} onChange={(e) => set('address', e.target.value)} placeholder="Calle, número, colonia, ciudad, estado, CP" />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="anniversaryDate">🎉 Aniversario de la agencia</Label>
+                        <Label htmlFor="anniversaryDate" className="flex items-center gap-1.5">🎉 Aniversario de la agencia{mark('anniversaryDate')}</Label>
                         <DayInput
                           id="anniversaryDate"
-                          className="max-w-[16rem]"
+                          className={cn('max-w-[16rem] rounded-md', dirtyRing(d.is('anniversaryDate')))}
                           clearable
                           fromYear={1950}
                           toYear={new Date().getFullYear()}
@@ -463,7 +473,7 @@ export default function SettingsPage() {
                         <FileText className="h-5 w-5" />
                       </span>
                       <div>
-                        <p className="font-semibold">Políticas y condiciones</p>
+                        <p className="flex items-center gap-1.5 font-semibold">Políticas y condiciones{mark('policies')}</p>
                         <p className="text-sm text-muted-foreground">Van al final de los PDF de ventas, cotizaciones y estados de cuenta.</p>
                       </div>
                     </div>
@@ -476,7 +486,7 @@ export default function SettingsPage() {
                         maxLength={LIMITS.policies}
                         onChange={(e) => set('policies', e.target.value)}
                         placeholder="Políticas de cancelación, condiciones de pago, términos del servicio…"
-                        className="resize-y leading-relaxed"
+                        className={cn('resize-y leading-relaxed', dirtyRing(d.is('policies')))}
                       />
                       <p className="mt-2 text-right text-xs tabular-nums text-muted-foreground">
                         {form.policies.length.toLocaleString('es-MX')} / {LIMITS.policies.toLocaleString('es-MX')}
@@ -510,8 +520,12 @@ export default function SettingsPage() {
               saving={saving}
               savedAt={savedAt}
               onSave={save}
-              onDiscard={() => setForm(saved)}
-              message={active === 'agencia' || active === 'pdf' ? 'Tienes cambios sin guardar' : 'Cambios sin guardar en los datos de la agencia'}
+              onDiscard={discard}
+              message={(() => {
+                const n = d.count + (logoDirty ? 1 : 0);
+                const what = n > 0 ? `${n} cambio${n === 1 ? '' : 's'} sin guardar` : 'Cambios sin guardar';
+                return active === 'agencia' || active === 'pdf' ? `Tienes ${what}` : `${what} en los datos de la agencia`;
+              })()}
             />
           )}
         </main>
@@ -519,39 +533,6 @@ export default function SettingsPage() {
 
       {dialog}
 
-      {/* Confirmar quitar logo */}
-      <Dialog open={confirmRemove} onOpenChange={(o) => !removing && setConfirmRemove(o)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <div className="mb-1 flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 dark:bg-red-950/40">
-                <AlertTriangle className="h-5 w-5 text-red-600" />
-              </div>
-              <DialogTitle className="text-lg">Quitar logo</DialogTitle>
-            </div>
-            <DialogDescription className="text-sm leading-relaxed">
-              Tus PDF y tu página web se mostrarán sin logo. Puedes subir otro cuando quieras.
-            </DialogDescription>
-          </DialogHeader>
-          {logo && (
-            <div className="flex items-center gap-3 rounded-lg border bg-muted/50 p-3">
-              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-md bg-white">
-                <Image src={logoSrc(logo)} alt="Logo actual" fill sizes="56px" className="object-contain p-1" />
-              </div>
-              <p className="min-w-0 truncate text-sm">{logo.split('/').pop()}</p>
-            </div>
-          )}
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setConfirmRemove(false)} disabled={removing}>
-              Cancelar
-            </Button>
-            <Button variant="destructive" onClick={removeLogo} disabled={removing}>
-              {removing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
-              Quitar logo
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
@@ -605,7 +586,7 @@ function PdfPreview({ logo, form, showPolicies = false }: { logo: string; form: 
           <div className="flex items-start gap-3 border-b border-slate-100 p-4">
             <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50">
               {logo ? (
-                <Image src={logoSrc(logo)} alt="" fill sizes="48px" className="object-contain p-1" />
+                <Image src={logoSrc(logo)} unoptimized={isPendingUrl(logo)} alt="" fill sizes="48px" className="object-contain p-1" />
               ) : (
                 <Building2 className="h-5 w-5 text-slate-300" />
               )}

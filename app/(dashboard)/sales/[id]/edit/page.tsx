@@ -6,6 +6,10 @@ import { PendingSaveBanner } from '@/components/pending-save-banner';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useFormDraft } from '@/lib/use-form-draft';
 import { DraftStatus } from '@/components/form-draft';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { diffById, sameValue } from '@/lib/dirty';
+import { ITEM_DIFF_IGNORE } from '@/components/booking-items-form';
 import { useRouter, useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -199,6 +203,27 @@ export default function EditSalePage() {
   const editValue = useMemo(() => ({ formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates }), [formData, bookingItems, itinerary, sellerId, paymentAmounts, paymentDates]);
   const editBaseline = useRef<string | null>(null);
   if (!loading && editBaseline.current === null) editBaseline.current = JSON.stringify(editValue);
+  // Cambios sin guardar: se marcan en amarillo hasta que se guardan (o se regresan al valor original)
+  const saved = useMemo<typeof editValue | null>(
+    () => (editBaseline.current ? JSON.parse(editBaseline.current) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [loading]
+  );
+  const d = useDirty(saved?.formData ?? null, formData);
+  const itemsDiff = useMemo(() => diffById(saved?.bookingItems ?? null, bookingItems, ITEM_DIFF_IGNORE), [saved, bookingItems]);
+  const extraChanges = saved
+    ? [
+        !sameValue(saved.itinerary, itinerary),
+        !sameValue(saved.sellerId, sellerId),
+        !sameValue(saved.paymentAmounts, paymentAmounts) || !sameValue(saved.paymentDates, paymentDates),
+      ].filter(Boolean).length
+    : 0;
+  const unsavedCount = d.count + itemsDiff.count + extraChanges;
+  const { dialog: unsavedDialog } = useUnsavedGuard(unsavedCount > 0 && !saving);
+  const mark = (k: keyof FormData, before?: string) => <UnsavedMark show={d.is(k)} before={before ?? d.before(k)} />;
+  const PAYMENT_LABEL: Record<string, string> = { CASH: 'Contado', CREDIT: 'Crédito' };
+  const FREQUENCY_LABEL: Record<string, string> = { QUINCENAL: 'Quincenal', MENSUAL: 'Mensual', PERSONALIZADO: 'Personalizado' };
+
   const draft = useFormDraft({
     scope: loading ? null : `sale-edit:${saleId}`,
     value: editValue,
@@ -373,7 +398,9 @@ export default function EditSalePage() {
             <DraftStatus savedAt={draft.savedAt} />
           </div>
         </div>
+        <UnsavedCount count={unsavedCount} />
       </div>
+      {unsavedDialog}
 
       {/* Tiempo real: avisa si alguien mas edita este registro */}
       <EditingPresence resource={`sales:${saleId}`} noun="esta venta" />
@@ -383,11 +410,11 @@ export default function EditSalePage() {
           {/* ① Cliente y viaje */}
           <FormStep n={1} title="Cliente y viaje" description="¿Para quién es y cuándo viaja?" done={!!formData.clientId}>
             <div className="space-y-2">
-              <Label className="flex items-center gap-1.5">Cliente * <FormHint k="client" /></Label>
+              <Label className="flex items-center gap-1.5">Cliente * <FormHint k="client" />{mark('clientId', clients.find((c) => c.id === saved?.formData.clientId)?.fullName)}</Label>
               <div className="flex gap-2">
                 <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" role="combobox" data-empty={!formData.clientId} className="h-11 flex-1 justify-between font-normal">
+                    <Button variant="outline" role="combobox" data-empty={!formData.clientId} className={cn('h-11 flex-1 justify-between font-normal', dirtyRing(d.is('clientId')))}>
                       {selectedClient ? (
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
@@ -436,8 +463,9 @@ export default function EditSalePage() {
             <div className="space-y-2">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label className="flex items-center gap-1.5">Fecha de salida <OptionalTag /> <FormHint k="dates" /></Label>
+                  <Label className="flex items-center gap-1.5">Fecha de salida <OptionalTag /> <FormHint k="dates" />{mark('departureDate')}</Label>
                   <DatePicker
+                    className={dirtyRing(d.is('departureDate'))}
                     value={formData.departureDate || undefined}
                     maxDate={formData.returnDate || undefined}
                     onChange={(date) => setFormData(p => ({
@@ -448,8 +476,9 @@ export default function EditSalePage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="flex items-center gap-1.5">Fecha de regreso <OptionalTag /></Label>
+                  <Label className="flex items-center gap-1.5">Fecha de regreso <OptionalTag />{mark('returnDate')}</Label>
                   <DatePicker
+                    className={dirtyRing(d.is('returnDate'))}
                     value={formData.returnDate || undefined}
                     minDate={formData.departureDate || undefined}
                     disabled={!formData.departureDate}
@@ -483,6 +512,7 @@ export default function EditSalePage() {
               destinations={destinations}
               suppliers={suppliers}
               isSale={true}
+              originalItems={saved?.bookingItems ?? null}
             />
           </FormStep>
 
@@ -490,7 +520,7 @@ export default function EditSalePage() {
           <FormStep n={3} title="Precio y cobro" description="Cuánto paga el cliente y cómo." done={step3Done}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label className="flex items-center gap-1.5">Precio de venta * <FormHint k="price" /></Label>
+                <Label className="flex items-center gap-1.5">Precio de venta * <FormHint k="price" />{mark('totalPrice')}</Label>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg font-semibold text-muted-foreground">$</span>
                   <Input
@@ -500,7 +530,7 @@ export default function EditSalePage() {
                     onChange={(e) => setFormData(p => ({ ...p, totalPrice: parseFloat(e.target.value) || 0 }))}
                     onBlur={() => { if (servicesTotal === null && netCost > 0 && formData.totalPrice < netCost) setFormData(p => ({ ...p, totalPrice: netCost })); }}
                     readOnly={servicesTotal !== null}
-                    className={cn('h-12 pl-7 text-xl font-semibold tabular-nums', servicesTotal !== null && 'cursor-not-allowed bg-muted/60')}
+                    className={cn('h-12 pl-7 text-xl font-semibold tabular-nums', servicesTotal !== null && 'cursor-not-allowed bg-muted/60', dirtyRing(d.is('totalPrice')))}
                     placeholder="0"
                     min={netCost || 0}
                   />
@@ -525,7 +555,7 @@ export default function EditSalePage() {
             <CommissionCostNote totalPrice={formData.totalPrice} netCost={netCost} />
 
             <div className="space-y-2">
-              <Label className="flex items-center gap-1.5">Tipo de pago * <FormHint k="paymentType" /></Label>
+              <Label className="flex items-center gap-1.5">Tipo de pago * <FormHint k="paymentType" />{mark('paymentType', PAYMENT_LABEL[saved?.formData.paymentType ?? ''])}</Label>
               <PaymentTypePicker value={formData.paymentType} onChange={(v) => setFormData(p => ({ ...p, paymentType: v }))} />
             </div>
 
@@ -549,20 +579,21 @@ export default function EditSalePage() {
             {formData.paymentType === 'CREDIT' && (
               <div className="space-y-4 rounded-xl border border-dashed bg-muted/20 p-4 animate-in fade-in slide-in-from-top-1">
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Anticipo <FormHint k="downPayment" /></Label><Input type="number" inputMode="decimal" min={0} value={formData.downPayment || ''} placeholder="0" onChange={(e) => setFormData(p => ({ ...p, downPayment: parseFloat(e.target.value) || 0 }))} /></div>
-                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Número de pagos <FormHint k="numberOfPayments" /></Label><Input type="number" inputMode="numeric" min={1} max={24} value={formData.numberOfPayments} onChange={(e) => setFormData(p => ({ ...p, numberOfPayments: Math.min(24, Math.max(1, parseInt(e.target.value) || 1)) }))} /></div>
+                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Anticipo <FormHint k="downPayment" />{mark('downPayment')}</Label><Input className={dirtyRing(d.is('downPayment'))} type="number" inputMode="decimal" min={0} value={formData.downPayment || ''} placeholder="0" onChange={(e) => setFormData(p => ({ ...p, downPayment: parseFloat(e.target.value) || 0 }))} /></div>
+                  <div className="space-y-2"><Label className="flex items-center gap-1.5">Número de pagos <FormHint k="numberOfPayments" />{mark('numberOfPayments')}</Label><Input className={dirtyRing(d.is('numberOfPayments'))} type="number" inputMode="numeric" min={1} max={24} value={formData.numberOfPayments} onChange={(e) => setFormData(p => ({ ...p, numberOfPayments: Math.min(24, Math.max(1, parseInt(e.target.value) || 1)) }))} /></div>
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label className="flex items-center gap-1.5">Frecuencia <FormHint k="frequency" /></Label>
+                    <Label className="flex items-center gap-1.5">Frecuencia <FormHint k="frequency" />{mark('paymentFrequency', FREQUENCY_LABEL[saved?.formData.paymentFrequency ?? ''])}</Label>
                     <Select value={formData.paymentFrequency} onValueChange={(v: 'QUINCENAL' | 'MENSUAL' | 'PERSONALIZADO') => setFormData(p => ({ ...p, paymentFrequency: v }))}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger className={dirtyRing(d.is('paymentFrequency'))}><SelectValue /></SelectTrigger>
                       <SelectContent><SelectItem value="QUINCENAL">Quincenal</SelectItem><SelectItem value="MENSUAL">Mensual</SelectItem><SelectItem value="PERSONALIZADO">Personalizado (fechas libres)</SelectItem></SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label className="flex items-center gap-1.5">Primer pago <FormHint k="firstPayment" /></Label>
+                    <Label className="flex items-center gap-1.5">Primer pago <FormHint k="firstPayment" />{mark('paymentStartDate')}</Label>
                     <DatePicker
+                      className={dirtyRing(d.is('paymentStartDate'))}
                       value={formData.paymentStartDate || undefined}
                       onChange={(date) => setFormData(p => ({ ...p, paymentStartDate: date || null }))}
                     />
@@ -612,7 +643,8 @@ export default function EditSalePage() {
           </FormStep>
 
           <MoreDetails title="Notas" hint="Algo que el equipo deba saber de esta venta" defaultOpen={!!formData.notes}>
-            <Textarea value={formData.notes} onChange={(e) => setFormData(p => ({ ...p, notes: e.target.value }))} placeholder="Ej.: prefiere habitación en piso alto, viaja con mascota…" rows={3} />
+            {d.is('notes') && <p className="mb-2 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300">Notas modificadas{mark('notes')}</p>}
+            <Textarea className={dirtyRing(d.is('notes'))} value={formData.notes} onChange={(e) => setFormData(p => ({ ...p, notes: e.target.value }))} placeholder="Ej.: prefiere habitación en piso alto, viaja con mascota…" rows={3} />
           </MoreDetails>
 
           {/* Celular: total y boton siempre a la mano */}

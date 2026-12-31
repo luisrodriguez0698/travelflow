@@ -307,7 +307,7 @@ export function CampaignDetail({ id }: { id: string }) {
           </div>
         </div>
 
-        <aside className="lg:sticky lg:top-4 lg:self-start">
+        <aside className="lg:sticky lg:top-20 lg:self-start">
           <div className="rounded-2xl border bg-[#e5ddd5] p-4 dark:bg-[#0b141a]">
             <div className="max-w-[280px] rounded-xl rounded-tl-none bg-white p-2 text-sm shadow-sm dark:bg-[#202c33]">
               {c.headerImage && (

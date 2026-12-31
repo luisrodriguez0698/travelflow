@@ -27,6 +27,9 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { checkRequired } from '@/lib/required-fields';
+import { cn } from '@/lib/utils';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
 
 export default function EditClientPage() {
   const router = useRouter();
@@ -51,6 +54,12 @@ export default function EditClientPage() {
     whatsappOptIn: false,
   });
 
+  // Como esta guardado: lo cambiado se marca en amarillo hasta guardar
+  const [saved, setSaved] = useState<typeof formData | null>(null);
+  const d = useDirty(saved, formData);
+  const { dialog: unsavedDialog } = useUnsavedGuard(d.any && !saving && !deleting);
+  const mark = (k: keyof typeof formData) => <UnsavedMark show={d.is(k)} before={d.before(k)} />;
+
   useEffect(() => {
     fetchClient();
   }, [clientId]);
@@ -61,7 +70,7 @@ export default function EditClientPage() {
       if (!response.ok) throw new Error('Error al cargar cliente');
       const client = await response.json();
       setClientName(client.fullName || '');
-      setFormData({
+      const loaded = {
         fullName: client.fullName || '',
         ine: client.ine || '',
         passport: client.passport || '',
@@ -71,7 +80,9 @@ export default function EditClientPage() {
         email: client.email || '',
         birthDate: client.birthDate ? new Date(client.birthDate).toISOString().split('T')[0] : '',
         whatsappOptIn: !!client.whatsappOptIn,
-      });
+      };
+      setFormData(loaded);
+      setSaved(loaded);
     } catch (err: any) {
       setError(err?.message || 'Error al cargar cliente');
     } finally {
@@ -187,9 +198,10 @@ export default function EditClientPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="md:col-span-2">
-              <Label htmlFor="fullName">Nombre Completo *</Label>
+              <Label htmlFor="fullName" className="flex items-center gap-1.5">Nombre Completo *{mark('fullName')}</Label>
               <Input
                 id="fullName"
+                className={dirtyRing(d.is('fullName'))}
                 name="fullName"
                 placeholder="Juan Pérez García"
                 value={formData.fullName}
@@ -200,18 +212,20 @@ export default function EditClientPage() {
             </div>
 
             <div className="md:col-span-2">
-              <Label htmlFor="phone">Teléfono</Label>
-              <PhoneInput id="phone" value={formData.phone} onChange={(v) => setFormData({ ...formData, phone: v })} disabled={saving} />
+              <Label htmlFor="phone" className="flex items-center gap-1.5">Teléfono{mark('phone')}</Label>
+              <PhoneInput id="phone" className={cn('rounded-md', dirtyRing(d.is('phone')))} value={formData.phone} onChange={(v) => setFormData({ ...formData, phone: v })} disabled={saving} />
               <label className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
                 <input type="checkbox" className="h-4 w-4 accent-[#25D366]" checked={formData.whatsappOptIn} onChange={(e) => setFormData({ ...formData, whatsappOptIn: e.target.checked })} disabled={saving} />
                 Acepta recibir avisos y promociones por WhatsApp
+                {mark('whatsappOptIn')}
               </label>
             </div>
 
             <div>
-              <Label htmlFor="email">Correo Electrónico</Label>
+              <Label htmlFor="email" className="flex items-center gap-1.5">Correo Electrónico{mark('email')}</Label>
               <Input
                 id="email"
+                className={dirtyRing(d.is('email'))}
                 name="email"
                 type="email"
                 placeholder="cliente@email.com"
@@ -222,8 +236,9 @@ export default function EditClientPage() {
             </div>
 
             <div>
-              <Label>Fecha de Nacimiento</Label>
+              <Label className="flex items-center gap-1.5">Fecha de Nacimiento{mark('birthDate')}</Label>
               <DatePicker
+                className={dirtyRing(d.is('birthDate'))}
                 value={formData.birthDate ? parseISO(formData.birthDate) : null}
                 onChange={(d) => setFormData({ ...formData, birthDate: d ? format(d, 'yyyy-MM-dd') : '' })}
                 disabled={saving}
@@ -235,9 +250,10 @@ export default function EditClientPage() {
             </div>
 
             <div>
-              <Label htmlFor="curp">CURP</Label>
+              <Label htmlFor="curp" className="flex items-center gap-1.5">CURP{mark('curp')}</Label>
               <Input
                 id="curp"
+                className={dirtyRing(d.is('curp'))}
                 name="curp"
                 placeholder="ABCD850315HCSRPR09"
                 value={formData.curp}
@@ -247,9 +263,10 @@ export default function EditClientPage() {
             </div>
 
             <div>
-              <Label htmlFor="ine">INE</Label>
+              <Label htmlFor="ine" className="flex items-center gap-1.5">INE{mark('ine')}</Label>
               <Input
                 id="ine"
+                className={dirtyRing(d.is('ine'))}
                 name="ine"
                 placeholder="Número de INE"
                 value={formData.ine}
@@ -259,9 +276,10 @@ export default function EditClientPage() {
             </div>
 
             <div>
-              <Label htmlFor="passport">Pasaporte</Label>
+              <Label htmlFor="passport" className="flex items-center gap-1.5">Pasaporte{mark('passport')}</Label>
               <Input
                 id="passport"
+                className={dirtyRing(d.is('passport'))}
                 name="passport"
                 placeholder="Número de Pasaporte"
                 value={formData.passport}
@@ -271,8 +289,9 @@ export default function EditClientPage() {
             </div>
 
             <div>
-              <Label>Vigencia del pasaporte</Label>
+              <Label className="flex items-center gap-1.5">Vigencia del pasaporte{mark('passportExpiresAt')}</Label>
               <DatePicker
+                className={dirtyRing(d.is('passportExpiresAt'))}
                 value={formData.passportExpiresAt ? parseISO(formData.passportExpiresAt) : null}
                 onChange={(d) => setFormData({ ...formData, passportExpiresAt: d ? format(d, 'yyyy-MM-dd') : '' })}
                 disabled={saving}
@@ -284,7 +303,9 @@ export default function EditClientPage() {
             </div>
           </div>
 
-          <div className="flex justify-end space-x-4">
+          {unsavedDialog}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <UnsavedCount count={d.count} className="mr-auto" />
             <Link href="/clients">
               <Button type="button" variant="outline" disabled={saving}>
                 Cancelar

@@ -832,7 +832,7 @@ export function DesignEditor({ eventId }: { eventId: string }) {
             </div>
 
             {/* Vista previa en un celular */}
-            <div className={cn('lg:sticky lg:top-4 lg:self-start', tab === 'edit' && 'hidden lg:block')}>
+            <div className={cn('lg:sticky lg:top-20 lg:self-start', tab === 'edit' && 'hidden lg:block')}>
               <div className="mb-2 flex items-center justify-center gap-2 text-xs">
                 <span className="text-muted-foreground">Ver como:</span>
                 <button type="button" onClick={() => viewAs(false)} className={cn('rounded-full px-2.5 py-1', !asGuest ? 'bg-foreground text-background' : 'border')}>

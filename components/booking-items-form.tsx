@@ -17,11 +17,12 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Switch } from '@/components/ui/switch';
-import { Plus, Hotel, Plane, MapPin, Trash2, Pencil, Check, ChevronsUpDown, Truck, Bus, Globe, ArrowLeftRight, UserPlus, X, Hash, BookOpen } from 'lucide-react';
+import { Plus, Hotel, Plane, MapPin, Trash2, Pencil, Check, ChevronsUpDown, Truck, Bus, Globe, ArrowLeftRight, UserPlus, X, Hash, BookOpen, Undo2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
 import { toast } from '@/lib/toast';
-import { addDays, itemDateProblems, nightsBetween, toDate, type TripRange } from '@/lib/item-dates';
+import { addDays, itemDateProblems, itemLabel, nightsBetween, toDate, type TripRange } from '@/lib/item-dates';
+import { diffById } from '@/lib/dirty';
 import { DestinationFormDialog } from '@/components/catalog/destination-form-dialog';
 import { HotelFormDialog } from '@/components/catalog/hotel-form-dialog';
 import { ServiceFormDialog } from '@/components/catalog/service-form-dialog';
@@ -137,7 +138,12 @@ interface BookingItemsFormProps {
   /** Fecha de Salida y de Regreso del viaje: los servicios deben caer dentro. */
   tripStart?: Date | null;
   tripEnd?: Date | null;
+  /** Servicios como estaban guardados (al editar): marca lo nuevo, lo modificado y lo quitado hasta guardar. */
+  originalItems?: BookingItemData[] | null;
 }
+
+// Campos que no cuentan como cambio (orden y datos solo de pantalla)
+export const ITEM_DIFF_IGNORE = ['sortOrder', 'hotelName'] as const;
 
 const formatCurrency = (n: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
@@ -224,8 +230,9 @@ function TimePicker({
 
 // ─── Main Component ──────────────────────────────────
 
-export function BookingItemsForm({ items, onChange, destinations: baseDestinations, suppliers, isSale = false, tripStart = null, tripEnd = null }: BookingItemsFormProps) {
+export function BookingItemsForm({ items, onChange, destinations: baseDestinations, suppliers, isSale = false, tripStart = null, tripEnd = null, originalItems = null }: BookingItemsFormProps) {
   const trip: TripRange = { start: tripStart, end: tripEnd };
+  const diff = useMemo(() => diffById(originalItems, items, ITEM_DIFF_IGNORE), [originalItems, items]);
   // Destinos dados de alta aqui mismo (boton "+"): se suman a la lista sin recargar
   const [createdDestinations, setCreatedDestinations] = useState<Destination[]>([]);
   const destinations = useMemo(() => {
@@ -366,9 +373,28 @@ export function BookingItemsForm({ items, onChange, destinations: baseDestinatio
               destinations={destinations}
               suppliers={suppliers}
               trip={trip}
+              change={diff.added.has(index) ? 'new' : diff.modified.has(index) ? 'modified' : undefined}
               onEdit={() => openEditModal(index)}
               onDelete={() => removeItem(index)}
             />
+          ))}
+        </div>
+      )}
+
+      {/* Servicios guardados que se quitaron: se eliminan hasta guardar (se pueden recuperar) */}
+      {diff.removed.length > 0 && (
+        <div className="space-y-1.5 rounded-lg border border-dashed border-amber-300 bg-amber-50/60 p-3 dark:border-amber-500/40 dark:bg-amber-500/10">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <Trash2 className="h-3.5 w-3.5" />
+            Se eliminará{diff.removed.length === 1 ? '' : 'n'} al guardar
+          </p>
+          {diff.removed.map((r) => (
+            <div key={r.id} className="flex items-center justify-between gap-2 text-sm">
+              <span className="min-w-0 truncate text-muted-foreground line-through">{itemLabel(r)}</span>
+              <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => onChange([...items, r])}>
+                <Undo2 className="h-3.5 w-3.5" /> Deshacer
+              </Button>
+            </div>
           ))}
         </div>
       )}
@@ -734,6 +760,7 @@ function ItemCard({
   destinations,
   suppliers,
   trip,
+  change,
   onEdit,
   onDelete,
 }: {
@@ -741,6 +768,8 @@ function ItemCard({
   destinations: Destination[];
   suppliers: Supplier[];
   trip: TripRange;
+  /** Agregado o modificado sin guardar (al editar una venta / cotizacion). */
+  change?: 'new' | 'modified';
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -769,7 +798,19 @@ function ItemCard({
   const directionLabel = item.direction === 'IDA' ? 'Ida' : item.direction === 'REGRESO' ? 'Regreso' : 'Ida y Vuelta';
 
   return (
-    <div className={cn('flex items-start gap-3 rounded-lg border border-l-4 bg-card p-3', borderColor, dateProblems.length > 0 && 'border-red-400 bg-red-50/40 dark:border-red-500/60 dark:bg-red-950/20')}>
+    <div
+      className={cn(
+        'relative flex items-start gap-3 rounded-lg border border-l-4 bg-card p-3',
+        borderColor,
+        change && 'ring-2 ring-amber-400 ring-offset-1 ring-offset-background',
+        dateProblems.length > 0 && 'border-red-400 bg-red-50/40 dark:border-red-500/60 dark:bg-red-950/20'
+      )}
+    >
+      {change && (
+        <span className="absolute -top-2 right-3 rounded-md bg-amber-400 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-amber-950 shadow-sm">
+          {change === 'new' ? 'Nuevo' : 'Modificado'} · sin guardar
+        </span>
+      )}
       {/* Icon */}
       <div className={cn('mt-0.5 shrink-0', iconColor)}>
         {item.type === 'HOTEL' && <Hotel className="w-4 h-4" />}
