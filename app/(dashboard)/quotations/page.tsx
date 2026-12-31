@@ -928,13 +928,13 @@ export default function QuotationsPage() {
                       )}
                     </div>
                   </TableCell>
-                  <TableCell>{q.departureDate ? formatDateStr(q.departureDate) : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{q.departureDate ? formatDateStr(q.departureDate) : <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell>
                     <Badge variant={q.paymentType === 'CASH' ? 'default' : 'secondary'}>
                       {q.paymentType === 'CASH' ? 'Contado' : 'Crédito'}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right font-semibold text-green-600">
+                  <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-green-600 dark:text-green-400">
                     ${q.totalPrice?.toLocaleString('es-MX')}
                   </TableCell>
                   <TableCell>{getExpirationBadge(q.expirationDate)}</TableCell>

@@ -952,15 +952,15 @@ export default function SalesPage() {
                       );
                     })()}
                   </TableCell>
-                  <TableCell>
-                    {sale.departureDate ? formatDateStr(sale.departureDate) : '—'}
+                  <TableCell className="whitespace-nowrap">
+                    {sale.departureDate ? formatDateStr(sale.departureDate) : <span className="text-muted-foreground">—</span>}
                   </TableCell>
                   <TableCell>
                     <Badge variant={sale.paymentType === 'CASH' ? 'default' : 'secondary'}>
                       {sale.paymentType === 'CASH' ? 'Contado' : 'Crédito'}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right font-semibold text-green-600">
+                  <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-green-600 dark:text-green-400">
                     ${sale.totalPrice?.toLocaleString('es-MX')}
                   </TableCell>
                   <TableCell>{getStatusBadge(sale.status)}</TableCell>

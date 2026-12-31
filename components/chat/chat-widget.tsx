@@ -199,10 +199,14 @@ export function ChatWidget() {
             setInitial(null);
             setOpen((o) => !o);
           }}
-          whileHover={{ scale: 1.06 }}
-          whileTap={{ scale: 0.94 }}
+          whileHover={{ scale: 1.08, y: -2 }}
+          whileTap={{ scale: 0.9, y: 0 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 22 }}
           aria-label={open ? 'Cerrar chat' : 'Abrir chat'}
-          className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-600/30"
+          className={cn(
+            'tf-fab tf-fab-blue relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white',
+            !open && unread > 0 && 'tf-fab-pulse'
+          )}
         >
           {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
           {!open && unread > 0 && (

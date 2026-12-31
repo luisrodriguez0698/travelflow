@@ -20,7 +20,8 @@ const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn('[&_tr]:border-b', className)} {...props} />
+  // Encabezado: linea un poco mas marcada que entre filas; no se resalta al pasar el mouse
+  <thead ref={ref} className={cn('[&_tr]:border-b [&_tr]:border-border/80 [&_tr]:hover:bg-transparent', className)} {...props} />
 ));
 TableHeader.displayName = 'TableHeader';
 
@@ -58,7 +59,8 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      'border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted',
+      // Lineas suaves entre filas y resaltado ligero (estilo limpio tipo macOS)
+      'border-b border-border/50 transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-muted/60',
       className
     )}
     {...props}
@@ -73,7 +75,8 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      'h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0',
+      // Discretos: resaltan los datos, no los titulos
+      'h-11 px-4 text-left align-middle text-xs font-semibold tracking-wide text-muted-foreground [&:has([role=checkbox])]:pr-0',
       className
     )}
     {...props}

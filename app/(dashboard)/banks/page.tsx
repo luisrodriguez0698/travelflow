@@ -876,7 +876,7 @@ export default function BanksPage() {
                           </div>
                         </TableCell>
                         <TableCell className="text-muted-foreground">{tx.reference || '-'}</TableCell>
-                        <TableCell className={`text-right font-semibold ${isCancelled ? 'text-muted-foreground line-through' : tx.type === 'INCOME' ? 'text-green-600' : 'text-red-600'}`}>
+                        <TableCell className={`whitespace-nowrap text-right font-semibold tabular-nums ${isCancelled ? 'text-muted-foreground line-through' : tx.type === 'INCOME' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                           {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount)}
                         </TableCell>
                         <TableCell className="text-right">

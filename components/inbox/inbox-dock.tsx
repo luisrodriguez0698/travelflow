@@ -184,11 +184,15 @@ export function InboxDock() {
             setDockOpen(!dock.open);
           }}
           onPointerEnter={() => dock.active && prefetchConversation(dock.active)}
-          whileHover={{ scale: 1.06 }}
-          whileTap={{ scale: 0.94 }}
+          whileHover={{ scale: 1.08, y: -2 }}
+          whileTap={{ scale: 0.9, y: 0 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 22 }}
           aria-label={unread ? `Bandeja, ${unread} chats sin leer` : 'Bandeja'}
           title="Bandeja"
-          className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-600/30"
+          className={cn(
+            'tf-fab tf-fab-green relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white',
+            !dock.open && unread > 0 && 'tf-fab-pulse'
+          )}
         >
           {dock.open ? <X className="h-5 w-5" /> : <Inbox className="h-5 w-5" />}
           {!dock.open && unread > 0 && (

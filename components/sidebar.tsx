@@ -137,7 +137,7 @@ export function Sidebar() {
               href={t.href}
               className={cn(
                 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50',
-                on ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                on ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground',
               )}
             >
               <t.icon className="h-4 w-4 shrink-0" />
@@ -203,7 +203,7 @@ export function Sidebar() {
           'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-200',
           active
             ? 'bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-sm shadow-blue-500/20'
-            : 'text-foreground/60 group-hover/nav:text-foreground',
+            : 'text-foreground/55 group-hover/nav:text-foreground',
           mode === 'rail' && active && 'h-9 w-9 rounded-xl',
         )}
       >
@@ -226,7 +226,7 @@ export function Sidebar() {
           {...hover}
           className={cn(
             'group/nav flex h-12 items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50',
-            connected ? 'tf-nav-active ml-2 rounded-l-2xl pr-2' : 'mx-2 rounded-xl hover:bg-accent',
+            connected ? 'tf-nav-active ml-2 rounded-l-2xl pr-2' : 'mx-2 rounded-xl hover:bg-foreground/[0.05]',
           )}
         >
           {icon}
@@ -250,7 +250,7 @@ export function Sidebar() {
                 ? 'tf-nav-active rounded-l-xl pr-3 font-semibold text-foreground'
                 : active
                   ? 'mr-3 rounded-xl bg-primary/10 pr-3 font-semibold text-foreground'
-                  : 'mr-3 rounded-xl pr-3 font-medium text-foreground/75 hover:bg-accent hover:text-foreground',
+                  : 'mr-3 rounded-xl pr-3 font-medium text-foreground/75 hover:bg-foreground/[0.05] hover:text-foreground',
               hasTabs && 'pr-10',
               hasTabs && connected && 'pr-[3.25rem]',
             )}
@@ -275,7 +275,7 @@ export function Sidebar() {
             </button>
           )}
         </div>
-        {expanded && tabList(item, 'mb-1.5 ml-[1.6rem] mr-3 mt-1 space-y-0.5 border-l border-border pl-2.5')}
+        {expanded && tabList(item, 'mb-1.5 ml-[1.6rem] mr-3 mt-1 space-y-0.5 border-l border-border/60 pl-2.5')}
       </div>
     );
   };
@@ -286,7 +286,7 @@ export function Sidebar() {
     return (
       <div className="flex h-full flex-col">
         {/* Logo */}
-        <div className={cn('flex h-16 shrink-0 items-center border-b border-border', rail ? 'justify-center' : 'px-4')}>
+        <div className={cn('flex h-16 shrink-0 items-center border-b border-border/60', rail ? 'justify-center' : 'px-4')}>
           <Link href="/dashboard" className="flex min-w-0 items-center gap-2 py-1" aria-label="Inicio">
             {gold ? (
               // Primera Clase: logo dorado con corona y brillo
@@ -324,7 +324,7 @@ export function Sidebar() {
             if (rail) {
               return (
                 <div key={group.label} className="space-y-1">
-                  <div className="mx-5 my-2 h-px bg-border" aria-hidden />
+                  <div className="mx-5 my-2 h-px bg-border/60" aria-hidden />
                   {group.items.map((item) => renderItem(item, mode))}
                 </div>
               );
@@ -334,10 +334,10 @@ export function Sidebar() {
               <div key={group.label} data-tour={`nav-group-${group.label}`} className="mt-4 first:mt-0">
                 <button
                   onClick={() => toggleGroup(group.label!)}
-                  className="group/header mb-1 mr-3 flex w-[calc(100%-0.75rem)] items-center justify-between rounded-md px-2.5 py-1 hover:bg-accent"
+                  className="group/header mb-1 mr-3 flex w-[calc(100%-0.75rem)] items-center justify-between rounded-md px-2.5 py-1"
                 >
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground group-hover/header:text-foreground">{group.label}</span>
-                  <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform duration-200', !isOpen && '-rotate-90')} />
+                  <span className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70 transition-colors group-hover/header:text-foreground">{group.label}</span>
+                  <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground/60 transition-[transform,color] duration-200 group-hover/header:text-foreground', !isOpen && '-rotate-90')} />
                 </button>
                 {isOpen && <div className="space-y-1">{group.items.map((item) => renderItem(item, mode))}</div>}
               </div>
@@ -347,7 +347,7 @@ export function Sidebar() {
 
         {/* Pie: contraer / expandir (solo PC) y version publicada */}
         {mode !== 'mobile' ? (
-          <div className={cn('flex shrink-0 items-center border-t border-border py-2', rail ? 'justify-center' : 'justify-between pl-4 pr-2')}>
+          <div className={cn('flex shrink-0 items-center border-t border-border/60 py-2', rail ? 'justify-center' : 'justify-between pl-4 pr-2')}>
             {!rail && <span className="text-[10px] text-muted-foreground">NIIX {APP_VERSION_LABEL}</span>}
             <button
               type="button"
@@ -360,7 +360,7 @@ export function Sidebar() {
             </button>
           </div>
         ) : (
-          <p className="shrink-0 border-t border-border px-4 py-2 text-[10px] text-muted-foreground">NIIX {APP_VERSION_LABEL}</p>
+          <p className="shrink-0 border-t border-border/60 px-4 py-2 text-[10px] text-muted-foreground">NIIX {APP_VERSION_LABEL}</p>
         )}
       </div>
     );
@@ -406,7 +406,7 @@ export function Sidebar() {
       <aside
         className={cn(
           // 100dvh: en iOS, h-screen queda detras de la barra de Safari
-          'fixed left-0 top-0 z-50 h-[100dvh] w-72 max-w-[85vw] border-r border-border bg-card shadow-2xl transition-transform duration-300 ease-out lg:hidden',
+          'fixed left-0 top-0 z-50 h-[100dvh] w-72 max-w-[85vw] border-r border-border/60 bg-card shadow-2xl transition-transform duration-300 ease-out lg:hidden',
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}

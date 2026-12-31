@@ -581,14 +581,15 @@ export default function ClientsPage() {
                       <EntityLink kind="client" id={client.id} showIcon>{client.fullName}</EntityLink>
                       <QuotingBadge status={client.status} />
                     </TableCell>
-                    <TableCell>{client.phone || '-'}</TableCell>
-                    <TableCell className="hidden md:table-cell">{client.email || '-'}</TableCell>
-                    <TableCell className="hidden lg:table-cell">{client.ine || client.passport || '-'}</TableCell>
-                    <TableCell className="hidden lg:table-cell">{client.curp || '-'}</TableCell>
-                    <TableCell className="hidden xl:table-cell">
+                    {/* Datos de contacto normales; documentos en letra de codigo gris (se leen sin competir con el nombre) */}
+                    <TableCell className="whitespace-nowrap tabular-nums">{client.phone || <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="hidden text-muted-foreground md:table-cell">{client.email || '—'}</TableCell>
+                    <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">{client.ine || client.passport || '—'}</TableCell>
+                    <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">{client.curp || '—'}</TableCell>
+                    <TableCell className="hidden whitespace-nowrap text-muted-foreground xl:table-cell">
                       {client.birthDate
                         ? format(new Date(client.birthDate), 'dd/MM/yyyy', { locale: es })
-                        : '-'}
+                        : '—'}
                     </TableCell>
                     <TableCell className="text-center">
                       <CreatorHistoryButton entity="clients" entityId={client.id} creatorName={client.creatorName} />

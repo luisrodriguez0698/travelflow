@@ -686,14 +686,16 @@ button[aria-invalid="true"],
 /* ── Entrada suave al abrir el sistema (una sola vez: el layout no se vuelve a montar) ──
    Solo opacidad y transform (los hace la tarjeta de video, no pesa). El contenido solo
    cambia de opacidad: un transform ahi moveria las cosas fijas (chat, avisos). */
+/* backwards (no both): al terminar no deja opacity/transform pegados, que crearian una capa
+   (stacking context) y atraparian el chat de pantalla completa debajo de la barra inferior */
 .tf-enter-side {
-  animation: tf-enter-side 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tf-enter-side 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .tf-enter-main {
-  animation: tf-enter-fade 0.4s ease-out 0.08s both;
+  animation: tf-enter-fade 0.4s ease-out 0.08s backwards;
 }
 .tf-enter-bottom {
-  animation: tf-enter-bottom 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+  animation: tf-enter-bottom 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.12s backwards;
 }
 @keyframes tf-enter-side {
   from { opacity: 0; transform: translate3d(-14px, 0, 0); }
@@ -714,7 +716,7 @@ button[aria-invalid="true"],
 /* Esqueleto de pagina: espera un instante antes de verse. Si la pagina carga rapido
    no parpadea el esqueleto; si tarda, aparece suave. */
 .tf-skeleton-in {
-  animation: tf-enter-fade 0.25s ease-out 0.15s both;
+  animation: tf-enter-fade 0.25s ease-out 0.15s backwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .tf-skeleton-in { animation: none; }
@@ -759,4 +761,89 @@ button[aria-invalid="true"],
 }
 @media (prefers-reduced-motion: reduce) {
   .tf-dialog[data-state], .tf-overlay[data-state] { animation-duration: 0.01s; }
+}
+
+/* Sombra de ventana tipo macOS para modales y hojas: en capas, suave y con un
+   filo de luz casi invisible (se ve "flotando", no pegado). */
+.tf-sheet-shadow {
+  box-shadow:
+    0 0 0 1px rgb(15 23 42 / 0.03),
+    0 2px 6px -2px rgb(15 23 42 / 0.08),
+    0 24px 56px -16px rgb(15 23 42 / 0.32);
+}
+.dark .tf-sheet-shadow {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.04),
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 24px 60px -12px rgb(0 0 0 / 0.7);
+}
+
+/* ── Burbujas flotantes (chat interno y Bandeja) ──
+   Sombra en capas (brillo del color + sombra oscura + luz arriba). Al pasar el mouse
+   se eleva y el icono "saluda"; al dar clic se hunde. En reposo no se mueve, salvo
+   con mensajes sin leer: un anillo suave que late (solo cuando hay algo que ver). */
+.tf-fab {
+  --fab: 37 99 235;
+  isolation: isolate;
+  box-shadow:
+    0 10px 24px -6px rgb(var(--fab) / 0.55),
+    0 4px 10px -2px rgba(15, 23, 42, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.12);
+  transition: box-shadow 0.25s ease;
+}
+.tf-fab-blue { --fab: 37 99 235; }
+.tf-fab-green { --fab: 16 185 129; }
+.dark .tf-fab {
+  box-shadow:
+    0 10px 28px -4px rgb(var(--fab) / 0.6),
+    0 6px 14px -2px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.tf-fab:active {
+  box-shadow:
+    0 4px 10px -4px rgb(var(--fab) / 0.6),
+    0 2px 4px rgba(15, 23, 42, 0.3),
+    inset 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+@media (hover: hover) {
+  .tf-fab:hover {
+    box-shadow:
+      0 16px 34px -6px rgb(var(--fab) / 0.65),
+      0 6px 14px -2px rgba(15, 23, 42, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      inset 0 -2px 4px rgba(0, 0, 0, 0.12);
+  }
+  .dark .tf-fab:hover {
+    box-shadow:
+      0 16px 38px -4px rgb(var(--fab) / 0.75),
+      0 8px 18px -2px rgba(0, 0, 0, 0.75),
+      0 0 0 1px rgba(255, 255, 255, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+  .tf-fab:hover > svg { animation: tf-fab-wiggle 0.55s cubic-bezier(0.36, 0, 0.3, 1); }
+}
+@keyframes tf-fab-wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-14deg) scale(1.08); }
+  55% { transform: rotate(10deg) scale(1.08); }
+  80% { transform: rotate(-4deg); }
+}
+.tf-fab-pulse::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgb(var(--fab) / 0.55);
+  animation: tf-fab-pulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+@keyframes tf-fab-pulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  70%, 100% { transform: scale(1.65); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-fab > svg, .tf-fab-pulse::before { animation: none !important; }
 }

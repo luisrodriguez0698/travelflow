@@ -532,8 +532,8 @@ export default function SuppliersPage() {
                         {supplier.name}
                       </div>
                     </TableCell>
-                    <TableCell>{supplier.phone}</TableCell>
-                    <TableCell className="hidden md:table-cell">{supplier.email || '-'}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">{supplier.phone}</TableCell>
+                    <TableCell className="hidden text-muted-foreground md:table-cell">{supplier.email || '—'}</TableCell>
                     <TableCell>
                       <Badge variant="secondary" className={SERVICE_COLORS[supplier.serviceType] || SERVICE_COLORS.OTRO}>
                         {getServiceLabel(supplier.serviceType)}
