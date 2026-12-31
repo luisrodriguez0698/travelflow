@@ -77,6 +77,9 @@ const SERVICE_SORT_OPTIONS: { field: ServiceSortField; label: string; ascLabel?:
 export default function ServicesPage() {
   const can = useCan();
   const [activeType, setActiveType] = useState<ServiceType>('FLIGHT');
+  // Tipo de los servicios que hay en pantalla: al cambiar de pestaña se muestra el esqueleto;
+  // al buscar o guardar, la lista se queda y se atenua
+  const [loadedType, setLoadedType] = useState<ServiceType | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -118,6 +121,7 @@ export default function ServicesPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setServices(data);
+      setLoadedType(activeType);
     } catch (err: any) {
       toast.error(err.message || 'Error al cargar servicios');
     } finally {
@@ -214,7 +218,7 @@ export default function ServicesPage() {
       </Card>
 
       {/* List */}
-      {loading ? (
+      {loading && loadedType !== activeType ? (
         <div className="flex justify-center py-12">
           <RowsSkeleton rows={3} />
         </div>
@@ -244,7 +248,7 @@ export default function ServicesPage() {
           />
         </Card>
       ) : (
-        <div data-tour="page-list" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div data-tour="page-list" className={cn('grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 transition-opacity duration-150', loading && 'opacity-60')}>
           {visibleServices.map((s) => (
             <Card key={s.id} className="p-4 flex flex-col gap-3">
               <div className="flex items-start gap-3">

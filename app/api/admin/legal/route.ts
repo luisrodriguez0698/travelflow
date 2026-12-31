@@ -17,7 +17,7 @@ export async function PUT(request: NextRequest) {
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'El texto es demasiado largo' }, { status: 400 });
     const data = { termsText: parsed.data.termsText?.trim() || null, privacyText: parsed.data.privacyText?.trim() || null };
-    await prisma.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
+    await prisma.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data, select: { id: true } });
     await logPlatform(admin.email, 'legal.update', null, { terms: Boolean(data.termsText), privacy: Boolean(data.privacyText) });
     return NextResponse.json({ ok: true });
   } catch (error) {

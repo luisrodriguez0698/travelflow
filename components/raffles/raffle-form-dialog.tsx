@@ -19,6 +19,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, Plus, Trash2, Trophy, Dices, CircleDot, Disc3, ShieldCheck } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -99,6 +100,9 @@ export function RaffleFormDialog({
       .catch(() => {});
   }, [open, raffle]);
 
+  // Cerrar con cambios sin guardar pregunta antes de descartar
+  const g = useDialogGuard(open, form, { busy: saving });
+
   const set = <K extends keyof RaffleFormValue>(key: K, value: RaffleFormValue[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
@@ -131,7 +135,7 @@ export function RaffleFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={g.wrap(onOpenChange)}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{raffle?.id ? 'Editar rifa' : 'Nueva rifa'}</DialogTitle>
@@ -315,13 +319,14 @@ export function RaffleFormDialog({
         </div>
 
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button variant="outline" onClick={() => g.guard(() => onOpenChange(false))}>Cancelar</Button>
           <Button variant="gradient" onClick={save} disabled={saving || !accepted}>
             {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             {raffle?.id ? 'Guardar cambios' : 'Crear rifa'}
           </Button>
         </DialogFooter>
       </DialogContent>
+      {g.dialog}
     </Dialog>
   );
 }

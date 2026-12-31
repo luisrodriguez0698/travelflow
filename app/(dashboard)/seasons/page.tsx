@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/table';
 import { Plus, Calendar, Edit, Trash2, ChevronLeft, ChevronRight, Search, Loader2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
@@ -83,6 +84,9 @@ export default function SeasonsPage() {
     description: '',
     color: '#3B82F6',
   });
+  // Cerrar con cambios sin guardar pregunta antes de descartar
+  const createGuard = useDialogGuard(isCreateModalOpen, formData, { busy: isSubmitting });
+  const editGuard = useDialogGuard(isEditModalOpen, formData, { busy: isSubmitting });
 
   const fetchSeasons = useCallback(async () => {
     try {
@@ -429,7 +433,9 @@ export default function SeasonsPage() {
       </Card>
 
       {/* Create Modal */}
-      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
+      {createGuard.dialog}
+      {editGuard.dialog}
+      <Dialog open={isCreateModalOpen} onOpenChange={createGuard.wrap(setIsCreateModalOpen)}>
         <DialogContent className="sm:max-w-[450px]">
           <DialogHeader>
             <DialogTitle>Nueva Temporada</DialogTitle>
@@ -439,7 +445,7 @@ export default function SeasonsPage() {
           </DialogHeader>
           {formFields}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateModalOpen(false)}>
+            <Button variant="outline" onClick={() => createGuard.guard(() => setIsCreateModalOpen(false))}>
               Cancelar
             </Button>
             <Button onClick={handleCreate} disabled={isSubmitting}>
@@ -454,7 +460,7 @@ export default function SeasonsPage() {
       </Dialog>
 
       {/* Edit Modal */}
-      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+      <Dialog open={isEditModalOpen} onOpenChange={editGuard.wrap(setIsEditModalOpen)}>
         <DialogContent className="sm:max-w-[450px]">
           <DialogHeader>
             <DialogTitle>Editar Temporada</DialogTitle>
@@ -464,7 +470,7 @@ export default function SeasonsPage() {
           </DialogHeader>
           {formFields}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>
+            <Button variant="outline" onClick={() => editGuard.guard(() => setIsEditModalOpen(false))}>
               Cancelar
             </Button>
             <Button onClick={handleEdit} disabled={isSubmitting}>

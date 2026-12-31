@@ -50,35 +50,56 @@ const DEFAULTS: PlatformSettings = {
 };
 
 const cache = globalThis as unknown as { tfPlatformSettings?: { at: number; value: PlatformSettings } };
+const CACHE_MS = 30_000;
+/** Si la lectura fallo, se reintenta pronto en vez de quedarse 30 s con los valores por defecto. */
+const FAILED_CACHE_MS = 5_000;
+
+// Se leen solo columnas conocidas, en dos grupos: el del cobro (columnas de siempre)
+// y el de funciones nuevas. Asi, si se agrega una columna y el codigo llega antes que
+// el `prisma db push`, la consulta del cobro no falla y no se vuelve a los valores
+// por defecto (p. ej. cobro activo aunque el admin lo haya apagado).
+const BILLING_SELECT = {
+  billingEnabled: true,
+  stripeEnabled: true,
+  manualEnabled: true,
+  graceDays: true,
+  transferInstructions: true,
+  showPricing: true,
+} as const;
+const FEATURES_SELECT = { inboxForAll: true, landingInbox: true, landingCampaigns: true } as const;
 
 export async function getPlatformSettings(fresh = false): Promise<PlatformSettings> {
-  if (!fresh && cache.tfPlatformSettings && Date.now() - cache.tfPlatformSettings.at < 30_000) return cache.tfPlatformSettings.value;
-  let value = DEFAULTS;
+  const cached = cache.tfPlatformSettings;
+  if (!fresh && cached && Date.now() < cached.at) return cached.value;
+  let value: PlatformSettings = { ...DEFAULTS };
+  let failed = false;
   try {
-    const row = await prisma.platformSetting.findUnique({ where: { id: 'default' } });
-    if (row) {
-      value = {
-        billingEnabled: row.billingEnabled,
-        stripeEnabled: row.stripeEnabled,
-        manualEnabled: row.manualEnabled,
-        graceDays: row.graceDays,
-        transferInstructions: row.transferInstructions,
-        showPricing: row.showPricing,
-        inboxForAll: row.inboxForAll,
-        landingInbox: landingStage(row.landingInbox),
-        landingCampaigns: landingStage(row.landingCampaigns),
-      };
-    }
+    const row = await prisma.platformSetting.findUnique({ where: { id: 'default' }, select: BILLING_SELECT });
+    if (row) value = { ...value, ...row };
   } catch (error) {
     // Tabla aun no creada (falta prisma db push): valores por defecto
+    failed = true;
     console.error('Platform settings read failed:', error);
   }
-  cache.tfPlatformSettings = { at: Date.now(), value };
+  if (!failed) {
+    try {
+      const row = await prisma.platformSetting.findUnique({ where: { id: 'default' }, select: FEATURES_SELECT });
+      if (row) {
+        value = { ...value, inboxForAll: row.inboxForAll, landingInbox: landingStage(row.landingInbox), landingCampaigns: landingStage(row.landingCampaigns) };
+      }
+    } catch (error) {
+      // Columna nueva sin db push: esas funciones con su valor por defecto, el cobro intacto
+      failed = true;
+      console.error('Platform settings (features) read failed:', error);
+    }
+  }
+  cache.tfPlatformSettings = { at: Date.now() + (failed ? FAILED_CACHE_MS : CACHE_MS), value };
   return value;
 }
 
 export async function savePlatformSettings(data: Partial<PlatformSettings>): Promise<PlatformSettings> {
-  await prisma.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
+  // select: id para que el upsert no pida de regreso todas las columnas
+  await prisma.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data, select: { id: true } });
   return getPlatformSettings(true);
 }
 

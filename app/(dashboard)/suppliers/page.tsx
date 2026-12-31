@@ -56,6 +56,7 @@ import { DayInput } from '@/components/ui/day-input';
 import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
 import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
 import { useLiveList } from '@/hooks/use-live-list';
+import { refreshingClass, useLoadState } from '@/hooks/use-load-state';
 import { changedKeys } from '@/lib/dirty';
 
 interface Supplier {
@@ -105,7 +106,8 @@ const EMPTY_SUPPLIER_FORM = { name: '', phone: '', email: '', serviceType: 'OTRO
 export default function SuppliersPage() {
   const can = useCan();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Solo la primera carga muestra el esqueleto; ordenar, buscar o paginar deja la tabla y la atenua
+  const { loading, refreshing, startLoad, endLoad } = useLoadState();
   const [searchTerm, setSearchTerm] = useState('');
   // El input no es controlado: al llegar con ?q= se vuelve a montar con el texto
   const [searchKey, setSearchKey] = useState(0);
@@ -154,7 +156,7 @@ export default function SuppliersPage() {
 
   const fetchSuppliers = useCallback(async (page: number, search: string) => {
     try {
-      setLoading(true);
+      startLoad();
       const params = new URLSearchParams({
         page: String(page),
         limit: String(ITEMS_PER_PAGE),
@@ -174,9 +176,9 @@ export default function SuppliersPage() {
     } catch (error) {
       toast.error('Error al cargar proveedores');
     } finally {
-      setLoading(false);
+      endLoad();
     }
-  }, [typeFilter, creatorFilter, sort]);
+  }, [typeFilter, creatorFilter, sort, startLoad, endLoad]);
 
   useEffect(() => {
     fetchSuppliers(currentPage, searchTerm);
@@ -472,7 +474,7 @@ export default function SuppliersPage() {
         </div>
       </Card>
 
-      <Card>
+      <Card className={refreshingClass(refreshing)}>
         {/* Mobile/tablet: stacked cards (no horizontal scroll) */}
         <div data-tour="page-list" className="lg:hidden divide-y divide-border">
           {suppliers.length > 0 ? (

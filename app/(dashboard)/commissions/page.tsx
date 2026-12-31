@@ -6,6 +6,7 @@ import { format, parseISO } from 'date-fns';
 import gsap from 'gsap';
 import { revealFrom } from '@/lib/gsap-reveal';
 import { toast } from '@/lib/toast';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { Ban, CalendarClock, Coins, HandCoins, Hourglass, Loader2, Pencil, Settings2, SlidersHorizontal, Undo2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -124,6 +125,8 @@ function SettingDialog({ agent, onClose, onSaved }: { agent: AgentSummary | null
     notes: '',
   });
   const [saving, setSaving] = useState(false);
+  // Cerrar con cambios sin guardar pregunta antes de descartar
+  const g = useDialogGuard(!!agent, form, { busy: saving });
 
   useEffect(() => {
     if (!agent) return;
@@ -175,7 +178,7 @@ function SettingDialog({ agent, onClose, onSaved }: { agent: AgentSummary | null
   };
 
   return (
-    <Dialog open={!!agent} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={!!agent} onOpenChange={(o) => !o && g.guard(onClose)}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Sueldo y comisión · {agent?.name}</DialogTitle>
@@ -274,7 +277,7 @@ function SettingDialog({ agent, onClose, onSaved }: { agent: AgentSummary | null
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={() => g.guard(onClose)}>
             Cancelar
           </Button>
           <Button variant="gradient" onClick={save} disabled={saving}>
@@ -283,6 +286,7 @@ function SettingDialog({ agent, onClose, onSaved }: { agent: AgentSummary | null
           </Button>
         </DialogFooter>
       </DialogContent>
+      {g.dialog}
     </Dialog>
   );
 }

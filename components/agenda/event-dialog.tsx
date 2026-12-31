@@ -18,6 +18,7 @@ import {
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
 import { toast } from '@/lib/toast';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { cn } from '@/lib/utils';
 import { EVENT_KINDS, REMIND_OPTIONS, VISIBILITY, type AgendaEventDTO, type EventKind, type Visibility } from '@/lib/agenda';
 
@@ -150,6 +151,8 @@ export function AgendaEventDialog({
   const [clientHits, setClientHits] = useState<{ id: string; fullName: string; phone: string | null }[]>([]);
   const readOnly = !!event && !event.canEdit;
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((p) => ({ ...p, [k]: v }));
+  // Cerrar con cambios sin guardar pregunta antes de descartar
+  const g = useDialogGuard(open, f, { busy: !!busy || readOnly });
 
   useEffect(() => {
     if (!open) return;
@@ -247,7 +250,7 @@ export function AgendaEventDialog({
   })();
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !busy && onOpenChange(v)}>
+    <Dialog open={open} onOpenChange={(v) => !busy && g.wrap(onOpenChange)(v)}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{event ? (readOnly ? f.title : 'Editar evento') : 'Nuevo en la agenda'}</DialogTitle>
@@ -460,7 +463,7 @@ export function AgendaEventDialog({
             </Button>
           )}
           <div className="ml-auto flex gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={!!busy}>
+            <Button variant="outline" onClick={() => g.guard(() => onOpenChange(false))} disabled={!!busy}>
               {readOnly ? 'Cerrar' : 'Cancelar'}
             </Button>
             {!readOnly && (
@@ -472,6 +475,7 @@ export function AgendaEventDialog({
           </div>
         </div>
       </DialogContent>
+      {g.dialog}
     </Dialog>
   );
 }

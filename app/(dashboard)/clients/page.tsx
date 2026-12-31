@@ -44,9 +44,14 @@ import { useCan } from '@/hooks/use-can';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { useLiveList } from '@/hooks/use-live-list';
+import { refreshingClass, useLoadState } from '@/hooks/use-load-state';
 import { EntityLink } from '@/components/entity-link';
 import { ImportClientsDialog } from '@/components/clients/import-clients-dialog';
 import { checkRequired } from '@/lib/required-fields';
+import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { changedKeys } from '@/lib/dirty';
+import { cn } from '@/lib/utils';
 
 interface Client {
   id: string;
@@ -120,10 +125,22 @@ function SortHead({
   );
 }
 
+const EMPTY_CLIENT_FORM = {
+  fullName: '',
+  email: '',
+  phone: '',
+  ine: '',
+  passport: '',
+  curp: '',
+  birthDate: null as Date | null,
+  passportExpiresAt: null as Date | null,
+};
+
 export default function ClientsPage() {
   const can = useCan();
   const [clients, setClients] = useState<Client[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Solo la primera carga muestra el esqueleto; ordenar, buscar o paginar deja la tabla y la atenua
+  const { loading, refreshing, startLoad, endLoad } = useLoadState();
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   
@@ -136,16 +153,13 @@ export default function ClientsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Form state
-  const [formData, setFormData] = useState({
-    fullName: '',
-    email: '',
-    phone: '',
-    ine: '',
-    passport: '',
-    curp: '',
-    birthDate: null as Date | null,
-    passportExpiresAt: null as Date | null,
-  });
+  const [formData, setFormData] = useState({ ...EMPTY_CLIENT_FORM });
+  // Cambios sin guardar: marcas en ambar al editar y aviso al cerrar (crear o editar)
+  const [editOriginal, setEditOriginal] = useState<typeof formData | null>(null);
+  const d = useDirty(isEditModalOpen ? editOriginal : null, formData);
+  const pendingChanges = isEditModalOpen ? d.count : isCreateModalOpen ? changedKeys({ ...EMPTY_CLIENT_FORM }, formData).length : 0;
+  const { guard, dialog: unsavedDialog } = useUnsavedGuard(pendingChanges > 0 && !isSubmitting);
+  const mark = (k: keyof typeof formData) => <UnsavedMark show={d.is(k)} before={d.before(k)} />;
 
   const [totalPages, setTotalPages] = useState(1);
   const [totalClients, setTotalClients] = useState(0);
@@ -173,7 +187,7 @@ export default function ClientsPage() {
 
   const fetchClients = useCallback(async (page: number, search: string) => {
     try {
-      setLoading(true);
+      startLoad();
       const params = new URLSearchParams({
         page: String(page),
         limit: String(ITEMS_PER_PAGE),
@@ -193,9 +207,9 @@ export default function ClientsPage() {
     } catch (error) {
       toast.error('Error al cargar clientes');
     } finally {
-      setLoading(false);
+      endLoad();
     }
-  }, [creatorFilter, sort, statusFilter]);
+  }, [creatorFilter, sort, statusFilter, startLoad, endLoad]);
 
   // Tiempo real: si otro usuario cambia algo, la lista se actualiza sola
   const live = useLiveList('clients', () => { fetchClients(currentPage, searchTerm); fetchCreators(); });
@@ -218,16 +232,8 @@ export default function ClientsPage() {
   const paginatedClients = clients;
 
   const resetForm = () => {
-    setFormData({
-      fullName: '',
-      email: '',
-      phone: '',
-      ine: '',
-      passport: '',
-      curp: '',
-      birthDate: null,
-      passportExpiresAt: null,
-    });
+    setFormData({ ...EMPTY_CLIENT_FORM });
+    setEditOriginal(null);
   };
 
   const openCreateModal = () => {
@@ -237,7 +243,7 @@ export default function ClientsPage() {
 
   const openEditModal = (client: Client) => {
     setSelectedClient(client);
-    setFormData({
+    const original = {
       fullName: client.fullName,
       email: client.email || '',
       phone: client.phone || '',
@@ -246,7 +252,9 @@ export default function ClientsPage() {
       passportExpiresAt: client.passportExpiresAt ? new Date(client.passportExpiresAt) : null,
       curp: client.curp || '',
       birthDate: client.birthDate ? new Date(client.birthDate) : null,
-    });
+    };
+    setFormData(original);
+    setEditOriginal(original);
     setIsEditModalOpen(true);
   };
 
@@ -345,9 +353,10 @@ export default function ClientsPage() {
   const formFields = (
     <div className="grid gap-4 py-4">
       <div className="grid gap-2">
-        <Label htmlFor="fullName">Nombre Completo *</Label>
+        <Label htmlFor="fullName" className="flex items-center gap-1.5">Nombre Completo *{mark('fullName')}</Label>
         <Input
           id="fullName"
+          className={dirtyRing(d.is('fullName'))}
           value={formData.fullName}
           onChange={(e) => setFormData(prev => ({ ...prev, fullName: e.target.value }))}
           placeholder="Ej: Juan Pérez García"
@@ -355,13 +364,14 @@ export default function ClientsPage() {
       </div>
       <div className="grid grid-cols-1 gap-4">
         <div className="grid gap-2">
-          <Label htmlFor="phone">Teléfono</Label>
-          <PhoneInput id="phone" value={formData.phone} onChange={(v) => setFormData(prev => ({ ...prev, phone: v }))} />
+          <Label htmlFor="phone" className="flex items-center gap-1.5">Teléfono{mark('phone')}</Label>
+          <PhoneInput id="phone" className={cn('rounded-md', dirtyRing(d.is('phone')))} value={formData.phone} onChange={(v) => setFormData(prev => ({ ...prev, phone: v }))} />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email" className="flex items-center gap-1.5">Email{mark('email')}</Label>
           <Input
             id="email"
+            className={dirtyRing(d.is('email'))}
             type="email"
             value={formData.email}
             onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
@@ -371,18 +381,20 @@ export default function ClientsPage() {
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="grid gap-2">
-          <Label htmlFor="ine">INE</Label>
+          <Label htmlFor="ine" className="flex items-center gap-1.5">INE{mark('ine')}</Label>
           <Input
             id="ine"
+            className={dirtyRing(d.is('ine'))}
             value={formData.ine}
             onChange={(e) => setFormData(prev => ({ ...prev, ine: e.target.value }))}
             placeholder="Número de INE"
           />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="passport">Pasaporte</Label>
+          <Label htmlFor="passport" className="flex items-center gap-1.5">Pasaporte{mark('passport')}</Label>
           <Input
             id="passport"
+            className={dirtyRing(d.is('passport'))}
             value={formData.passport}
             onChange={(e) => setFormData(prev => ({ ...prev, passport: e.target.value }))}
             placeholder="Número de pasaporte"
@@ -391,9 +403,10 @@ export default function ClientsPage() {
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="grid gap-2">
-          <Label htmlFor="curp">CURP</Label>
+          <Label htmlFor="curp" className="flex items-center gap-1.5">CURP{mark('curp')}</Label>
           <Input
             id="curp"
+            className={dirtyRing(d.is('curp'))}
             value={formData.curp}
             onChange={(e) => setFormData(prev => ({ ...prev, curp: e.target.value.toUpperCase() }))}
             placeholder="CURP (18 caracteres)"
@@ -401,8 +414,9 @@ export default function ClientsPage() {
           />
         </div>
         <div className="grid gap-2">
-          <Label>Fecha de Nacimiento</Label>
+          <Label className="flex items-center gap-1.5">Fecha de Nacimiento{mark('birthDate')}</Label>
           <DatePicker
+            className={dirtyRing(d.is('birthDate'))}
             value={formData.birthDate}
             onChange={(date) => setFormData(prev => ({ ...prev, birthDate: date || null }))}
             placeholder="Selecciona fecha"
@@ -413,8 +427,9 @@ export default function ClientsPage() {
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="grid gap-2">
-          <Label>Vigencia del pasaporte</Label>
+          <Label className="flex items-center gap-1.5">Vigencia del pasaporte{mark('passportExpiresAt')}</Label>
           <DatePicker
+            className={dirtyRing(d.is('passportExpiresAt'))}
             value={formData.passportExpiresAt}
             onChange={(date) => setFormData(prev => ({ ...prev, passportExpiresAt: date || null }))}
             placeholder="¿Hasta cuándo es válido?"
@@ -519,7 +534,7 @@ export default function ClientsPage() {
       </Card>
 
       {/* Table */}
-      <Card>
+      <Card className={refreshingClass(refreshing)}>
         {/* Mobile/tablet: stacked cards (no horizontal scroll) */}
         <div data-tour="page-list" className="lg:hidden divide-y divide-border">
           {paginatedClients.length > 0 ? (
@@ -679,7 +694,7 @@ export default function ClientsPage() {
       </Card>
 
       {/* Create Modal */}
-      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
+      <Dialog open={isCreateModalOpen} onOpenChange={(o) => (o ? setIsCreateModalOpen(true) : guard(() => setIsCreateModalOpen(false)))}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Nuevo Cliente</DialogTitle>
@@ -689,7 +704,7 @@ export default function ClientsPage() {
           </DialogHeader>
           {formFields}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateModalOpen(false)}>
+            <Button variant="outline" onClick={() => guard(() => setIsCreateModalOpen(false))}>
               Cancelar
             </Button>
             <Button onClick={handleCreate} disabled={isSubmitting}>
@@ -704,7 +719,7 @@ export default function ClientsPage() {
       </Dialog>
 
       {/* Edit Modal */}
-      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+      <Dialog open={isEditModalOpen} onOpenChange={(o) => (o ? setIsEditModalOpen(true) : guard(() => setIsEditModalOpen(false)))}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Editar Cliente</DialogTitle>
@@ -714,7 +729,8 @@ export default function ClientsPage() {
           </DialogHeader>
           {formFields}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>
+            <UnsavedCount count={d.count} className="mr-auto" />
+            <Button variant="outline" onClick={() => guard(() => setIsEditModalOpen(false))}>
               Cancelar
             </Button>
             <Button onClick={handleEdit} disabled={isSubmitting}>
@@ -727,6 +743,8 @@ export default function ClientsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {unsavedDialog}
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>

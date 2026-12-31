@@ -12,6 +12,8 @@ import { toast } from '@/lib/toast';
 import type { LandingStage, PlatformSettings } from '@/lib/platform-core';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { UnsavedCount, useDirty } from '@/components/ui/unsaved';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
 
 interface StripeStatus {
   configured: boolean;
@@ -74,6 +76,10 @@ export function SettingsForm({ initial, stripe, webhookPath }: { initial: Platfo
   const router = useRouter();
   const [s, setS] = useState(initial);
   const [saving, setSaving] = useState(false);
+  // Cambios sin guardar: contador junto al boton y aviso si sales de la pagina sin guardar
+  const [saved, setSaved] = useState(initial);
+  const d = useDirty(saved, s);
+  const { dialog: unsavedDialog } = useUnsavedGuard(d.any && !saving);
   const set = <K extends keyof PlatformSettings>(k: K, v: PlatformSettings[K]) => setS((p) => ({ ...p, [k]: v }));
 
   const save = async () => {
@@ -82,6 +88,10 @@ export function SettingsForm({ initial, stripe, webhookPath }: { initial: Platfo
     const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) return toast.error(data.error || 'No se pudo guardar');
+    // Lo que quedo guardado (el servidor limpia espacios, etc.) es la nueva base
+    const next: PlatformSettings = data.settings ?? s;
+    setS(next);
+    setSaved(next);
     toast.success('Ajustes guardados');
     router.refresh();
   };
@@ -185,11 +195,13 @@ export function SettingsForm({ initial, stripe, webhookPath }: { initial: Platfo
         />
       </section>
 
-      <div className="sticky bottom-4 flex justify-end">
+      <div className="sticky bottom-4 flex items-center justify-end gap-3">
+        <UnsavedCount count={d.count} className="rounded-full bg-background/90 px-3 py-1.5 shadow-sm backdrop-blur" />
         <Button onClick={save} disabled={saving} className="shadow-lg">
           {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar ajustes
         </Button>
       </div>
+      {unsavedDialog}
     </div>
   );
 }

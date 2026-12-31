@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRealtimeEvent } from '@/components/realtime-provider';
+import { listMounted, takeOwnChanges } from '@/lib/own-changes';
+
+export { recordOwnChange } from '@/lib/own-changes';
 
 interface DataChanged {
   entity: string;
@@ -14,33 +17,6 @@ interface DataChanged {
 const HIGHLIGHT_MS = 3500;
 /** Al volver a la lista la fila tarda en llegar (se recarga): margen para que se vea la animacion completa. */
 const RETURN_HIGHLIGHT_MS = 6000;
-const OWN_CHANGE_TTL = 2 * 60_000;
-
-// Cambios propios recientes (venta, cotizacion, cliente) hechos fuera de su lista:
-// al volver a ella, esa fila se ilumina para que veas donde quedo lo que guardaste.
-const ownChanges = new Map<string, number>();
-const mountedLists = new Map<string, number>();
-
-/** Lo anota SaveFeedbackHost con cada cambio propio que avisa el servidor. */
-export function recordOwnChange(entity: string, id: string) {
-  if (mountedLists.get(entity)) return; // la lista esta abierta: ella misma lo ilumina
-  ownChanges.set(`${entity}:${id}`, Date.now());
-}
-
-function takeOwnChanges(entities: string[]): string[] {
-  const ids: string[] = [];
-  const now = Date.now();
-  for (const [key, at] of ownChanges) {
-    const [entity, id] = key.split(':');
-    if (now - at > OWN_CHANGE_TTL) ownChanges.delete(key);
-    else if (entities.includes(entity)) {
-      ids.push(id);
-      ownChanges.delete(key);
-    }
-  }
-  return ids;
-}
-
 /**
  * Lista "viva": cuando OTRO usuario crea o modifica un registro de esta lista,
  * se recarga sola (agrupando cambios seguidos) y la fila queda resaltada unos
@@ -83,9 +59,9 @@ export function useLiveList(entities: string | string[], refetch: () => void) {
   // Mientras la lista esta abierta, los cambios propios se iluminan aqui; al abrirla, los que se hicieron en otra pantalla
   useEffect(() => {
     const entities = key.split(',');
-    entities.forEach((en) => mountedLists.set(en, (mountedLists.get(en) ?? 0) + 1));
+    const unmount = listMounted(entities);
     highlight(takeOwnChanges(entities), RETURN_HIGHLIGHT_MS);
-    return () => entities.forEach((en) => mountedLists.set(en, Math.max(0, (mountedLists.get(en) ?? 1) - 1)));
+    return unmount;
   }, [key, highlight]);
 
   useRealtimeEvent<DataChanged>('data-changed', (e) => {

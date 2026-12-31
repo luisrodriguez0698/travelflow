@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from '@/lib/toast';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -103,6 +104,8 @@ export function LeadFormDialog({
   const [form, setForm] = useState<FormState>(empty(me));
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // Cerrar con cambios sin guardar pregunta antes de descartar
+  const g = useDialogGuard(open, form, { busy: saving });
 
   useEffect(() => {
     if (open) setForm(lead ? fromLead(lead) : empty(me));
@@ -151,7 +154,7 @@ export function LeadFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && g.guard(onClose)}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{lead ? 'Editar prospecto' : 'Nuevo prospecto'}</DialogTitle>
@@ -267,7 +270,7 @@ export function LeadFormDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={() => g.guard(onClose)}>
             Cancelar
           </Button>
           <Button variant="gradient" onClick={save} disabled={saving}>
@@ -276,6 +279,7 @@ export function LeadFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      {g.dialog}
     </Dialog>
   );
 }

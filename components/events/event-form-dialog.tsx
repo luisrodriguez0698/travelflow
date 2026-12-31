@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -116,6 +117,8 @@ export function EventFormDialog({ open, onOpenChange, event, domainHint, onSaved
   }, [open, event]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+  // Cerrar con cambios sin guardar pregunta antes de descartar
+  const g = useDialogGuard(open, form, { busy: saving });
 
   const save = async () => {
     if (!checkRequired()) return;
@@ -160,7 +163,7 @@ export function EventFormDialog({ open, onOpenChange, event, domainHint, onSaved
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={g.wrap(onOpenChange)}>
       <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle>{event ? 'Editar evento' : 'Nuevo evento'}</DialogTitle>
@@ -280,7 +283,7 @@ export function EventFormDialog({ open, onOpenChange, event, domainHint, onSaved
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+          <Button variant="outline" onClick={() => g.guard(() => onOpenChange(false))} disabled={saving}>
             Cancelar
           </Button>
           <Button variant="gradient" onClick={save} disabled={saving}>
@@ -289,6 +292,7 @@ export function EventFormDialog({ open, onOpenChange, event, domainHint, onSaved
           </Button>
         </DialogFooter>
       </DialogContent>
+      {g.dialog}
     </Dialog>
   );
 }

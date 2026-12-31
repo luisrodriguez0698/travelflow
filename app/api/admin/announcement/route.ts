@@ -27,7 +27,7 @@ export async function PUT(request: NextRequest) {
       // Id nuevo: el aviso vuelve a salir aunque alguien haya cerrado el anterior
       announcementId: text ? randomBytes(6).toString('hex') : null,
     };
-    await prisma.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
+    await prisma.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data, select: { id: true } });
     await getAnnouncement(true);
     await logPlatform(admin.email, text ? 'announcement.publish' : 'announcement.clear', null, text ? { text, level: data.announcementLevel } : undefined);
     return NextResponse.json({ ok: true });

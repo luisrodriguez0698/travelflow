@@ -59,6 +59,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { sendInvite, type PendingInvite } from '@/lib/actions/send-invite';
 import { resendInvite } from '@/lib/actions/resend-invite';
 import { useCan } from '@/hooks/use-can';
@@ -182,6 +183,9 @@ export default function UsersPage() {
   const [deleteRoleTarget, setDeleteRoleTarget] = useState<Role | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Cerrar una ventana con cambios sin guardar pregunta antes de descartar
+  const editUserGuard = useDialogGuard(isEditUserModalOpen, editUserForm, { busy: isSubmitting });
+  const roleGuard = useDialogGuard(isRoleModalOpen, roleFormData, { busy: isSubmitting });
   const [resendingId, setResendingId] = useState<string | null>(null);
   // Invitacion pendiente detectada al invitar: se ofrece reenviarla
   const [pendingInvite, setPendingInvite] = useState<PendingInvite | null>(null);
@@ -1245,7 +1249,9 @@ export default function UsersPage() {
       </AlertDialog>
 
       {/* Modal: Edit User */}
-      <Dialog open={isEditUserModalOpen} onOpenChange={setIsEditUserModalOpen}>
+      {editUserGuard.dialog}
+      {roleGuard.dialog}
+      <Dialog open={isEditUserModalOpen} onOpenChange={editUserGuard.wrap(setIsEditUserModalOpen)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Editar Usuario</DialogTitle>
@@ -1324,7 +1330,7 @@ export default function UsersPage() {
               </Select>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setIsEditUserModalOpen(false)} disabled={isSubmitting}>
+              <Button variant="outline" onClick={() => editUserGuard.guard(() => setIsEditUserModalOpen(false))} disabled={isSubmitting}>
                 Cancelar
               </Button>
               <Button onClick={handleUpdateUser} disabled={isSubmitting} variant="gradient">
@@ -1362,7 +1368,7 @@ export default function UsersPage() {
       </AlertDialog>
 
       {/* Modal: Create/Edit Role */}
-      <Dialog open={isRoleModalOpen} onOpenChange={setIsRoleModalOpen}>
+      <Dialog open={isRoleModalOpen} onOpenChange={roleGuard.wrap(setIsRoleModalOpen)}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{selectedRole ? 'Editar Rol' : 'Nuevo Rol'}</DialogTitle>
@@ -1455,7 +1461,7 @@ export default function UsersPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setIsRoleModalOpen(false)} disabled={isSubmitting}>
+              <Button variant="outline" onClick={() => roleGuard.guard(() => setIsRoleModalOpen(false))} disabled={isSubmitting}>
                 Cancelar
               </Button>
               <Button

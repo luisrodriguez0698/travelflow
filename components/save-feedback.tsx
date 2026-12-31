@@ -4,7 +4,8 @@ import { useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRealtimeEvent } from '@/components/realtime-provider';
 import { TOAST_SUCCESS_EVENT } from '@/lib/toast';
-import { recordOwnChange } from '@/hooks/use-live-list';
+import { recordOwnChange } from '@/lib/own-changes';
+import { isSaveLabel } from '@/lib/save-words';
 
 // Respuesta visual al guardar, sin tocar cada pantalla:
 //  1. El boton que se presiono (Guardar, Crear, Registrar...) muestra una palomita
@@ -12,13 +13,9 @@ import { recordOwnChange } from '@/hooks/use-live-list';
 //  2. Los cambios propios (venta, cotizacion, cliente) se anotan para que, al volver
 //     a la lista, esa fila se ilumine (ver useLiveList).
 
-const SAVE_WORDS = /^(guardar|crear|registrar|actualizar|confirmar|aplicar|agregar|añadir|enviar|convertir|duplicar|publicar)/i;
 const WINDOW_MS = 15_000;
 
-function isSaveButton(btn: HTMLButtonElement) {
-  const text = (btn.textContent ?? '').trim();
-  return SAVE_WORDS.test(text) || (btn.type === 'submit' && text.length > 0);
-}
+const isSaveButton = (btn: HTMLButtonElement) => isSaveLabel(btn.textContent ?? '', btn.type);
 
 export function SaveFeedbackHost() {
   const { data: session } = useSession();

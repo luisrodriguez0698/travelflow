@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import dynamic from 'next/dynamic';
 // Flujo animado (gsap): se descarga aparte, las cuentas aparecen primero
@@ -77,6 +77,8 @@ import { es } from 'date-fns/locale';
 import Link from 'next/link';
 import { toast } from '@/lib/toast';
 import { useCan } from '@/hooks/use-can';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
+import { refreshingClass, useLoadState } from '@/hooks/use-load-state';
 import { PayoutSummary } from '@/components/payout-summary';
 import { Switch } from '@/components/ui/switch';
 import { UsersRound, Banknote, CreditCard as CreditCardIcon, Copy as CopyIcon, ArrowLeftRight as MoveIcon } from 'lucide-react';
@@ -188,7 +190,8 @@ const initialAccountForm: AccountFormData = {
 export default function BanksPage() {
   const can = useCan();
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Solo la primera carga muestra el esqueleto; al guardar se actualiza sin parpadear
+  const { loading, startLoad, endLoad } = useLoadState();
   const [saving, setSaving] = useState(false);
 
   // Archived accounts
@@ -239,13 +242,18 @@ export default function BanksPage() {
   });
   const [txSearch, setTxSearch] = useState('');
 
+  // Cerrar una ventana con cambios sin guardar pregunta antes de descartar
+  const accountGuard = useDialogGuard(isAccountModalOpen, accountForm, { busy: saving });
+  const txValues = useMemo(() => ({ txAmount, txDescription, txReference, txCategory, txDestAccountId }), [txAmount, txDescription, txReference, txCategory, txDestAccountId]);
+  const txGuard = useDialogGuard(txModalType !== null, txValues, { busy: saving });
+
   useEffect(() => {
     fetchAccounts();
     fetchArchivedAccounts();
   }, []);
 
   const fetchAccounts = async () => {
-    setLoading(true);
+    startLoad();
     try {
       const res = await fetch('/api/bank-accounts?all=true');
       if (res.ok) {
@@ -255,7 +263,7 @@ export default function BanksPage() {
     } catch {
       toast.error('No se pudieron cargar las cuentas');
     } finally {
-      setLoading(false);
+      endLoad();
     }
   };
 
@@ -302,6 +310,8 @@ export default function BanksPage() {
   };
 
   const viewAccount = (account: BankAccount) => {
+    // Otra cuenta: se limpian los movimientos para no mostrar los de la anterior
+    if (account.id !== selectedAccount?.id) setTransactions([]);
     setSelectedAccount(account);
     setTxPage(1);
     setTxFilter('ALL');
@@ -783,8 +793,8 @@ export default function BanksPage() {
         </Card>
 
         {/* Transactions Table */}
-        <Card>
-          {txLoading ? (
+        <Card className={refreshingClass(txLoading && transactions.length > 0)}>
+          {txLoading && transactions.length === 0 ? (
             <div className="flex justify-center py-8">
               <RowsSkeleton rows={3} />
             </div>
@@ -938,7 +948,7 @@ export default function BanksPage() {
         </Card>
 
         {/* Transaction Modal */}
-        <Dialog open={txModalType !== null} onOpenChange={(open) => { if (!open) setTxModalType(null); }}>
+        <Dialog open={txModalType !== null} onOpenChange={(open) => { if (!open) txGuard.guard(() => setTxModalType(null)); }}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>
@@ -1060,7 +1070,7 @@ export default function BanksPage() {
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={() => (confirmTx ? setConfirmTx(false) : setTxModalType(null))} disabled={saving}>
+              <Button variant="outline" onClick={() => (confirmTx ? setConfirmTx(false) : txGuard.guard(() => setTxModalType(null)))} disabled={saving}>
                 {confirmTx ? 'Volver' : 'Cancelar'}
               </Button>
               <Button onClick={handleCreateTransaction} disabled={saving}>
@@ -1070,6 +1080,7 @@ export default function BanksPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        {txGuard.dialog}
 
         {/* Mover movimiento a la cuenta correcta */}
         <Dialog open={movingTx !== null} onOpenChange={(open) => { if (!open) setMovingTx(null); }}>
@@ -1513,7 +1524,7 @@ export default function BanksPage() {
       )}
 
       {/* Account Create/Edit Modal */}
-      <Dialog open={isAccountModalOpen} onOpenChange={setIsAccountModalOpen}>
+      <Dialog open={isAccountModalOpen} onOpenChange={accountGuard.wrap(setIsAccountModalOpen)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editingAccount ? 'Editar Cuenta' : 'Nueva Cuenta Bancaria'}</DialogTitle>
@@ -1636,7 +1647,7 @@ export default function BanksPage() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAccountModalOpen(false)} disabled={saving}>
+            <Button variant="outline" onClick={() => accountGuard.guard(() => setIsAccountModalOpen(false))} disabled={saving}>
               Cancelar
             </Button>
             <Button onClick={handleSaveAccount} disabled={saving}>
@@ -1646,6 +1657,7 @@ export default function BanksPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {accountGuard.dialog}
 
       {/* Archive Account Dialog */}
       <Dialog open={deleteAccount !== null} onOpenChange={(open) => { if (!open) { setDeleteAccount(null); setDeleteTransferAccountId(''); } }}>

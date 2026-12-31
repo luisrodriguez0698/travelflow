@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -44,6 +44,7 @@ import { Plus, Package as PackageIcon, Edit, Trash2, ChevronLeft, ChevronRight, 
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { toast } from '@/lib/toast';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { PageSkeleton } from '@/components/skeletons';
 import { EmptyState } from '@/components/empty-state';
 import { checkRequired } from '@/lib/required-fields';
@@ -118,6 +119,10 @@ export default function PackagesPage() {
     servicesNotIncluded: '',
   });
   const [departures, setDepartures] = useState<Departure[]>([]);
+  const guardValue = useMemo(() => ({ ...formData, departures }), [formData, departures]);
+  // Cerrar con cambios sin guardar pregunta antes de descartar
+  const createGuard = useDialogGuard(isCreateModalOpen, guardValue, { busy: isSubmitting });
+  const editGuard = useDialogGuard(isEditModalOpen, guardValue, { busy: isSubmitting });
 
   const fetchPackages = useCallback(async () => {
     try {
@@ -883,7 +888,9 @@ export default function PackagesPage() {
       </Card>
 
       {/* Create Modal */}
-      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
+      {createGuard.dialog}
+      {editGuard.dialog}
+      <Dialog open={isCreateModalOpen} onOpenChange={createGuard.wrap(setIsCreateModalOpen)}>
         <DialogContent className="sm:max-w-[700px] max-h-[90vh]">
           <DialogHeader>
             <DialogTitle>Nuevo Paquete</DialogTitle>
@@ -893,7 +900,7 @@ export default function PackagesPage() {
           </DialogHeader>
           {formFields}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateModalOpen(false)}>
+            <Button variant="outline" onClick={() => createGuard.guard(() => setIsCreateModalOpen(false))}>
               Cancelar
             </Button>
             <Button onClick={handleCreate} disabled={isSubmitting}>
@@ -908,7 +915,7 @@ export default function PackagesPage() {
       </Dialog>
 
       {/* Edit Modal */}
-      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+      <Dialog open={isEditModalOpen} onOpenChange={editGuard.wrap(setIsEditModalOpen)}>
         <DialogContent className="sm:max-w-[700px] max-h-[90vh]">
           <DialogHeader>
             <DialogTitle>Editar Paquete</DialogTitle>
@@ -918,7 +925,7 @@ export default function PackagesPage() {
           </DialogHeader>
           {formFields}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>
+            <Button variant="outline" onClick={() => editGuard.guard(() => setIsEditModalOpen(false))}>
               Cancelar
             </Button>
             <Button onClick={handleEdit} disabled={isSubmitting}>

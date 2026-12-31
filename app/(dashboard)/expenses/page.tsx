@@ -60,6 +60,7 @@ import {
 import { EmptyState } from '@/components/empty-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { useCan } from '@/hooks/use-can';
+import { useDialogGuard } from '@/hooks/use-dialog-guard';
 import { useLiveList } from '@/hooks/use-live-list';
 import { cn } from '@/lib/utils';
 import {
@@ -175,6 +176,8 @@ export default function FixedExpensesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  // Cerrar con cambios sin guardar pregunta antes de descartar
+  const formGuard = useDialogGuard(formOpen, form, { busy: saving });
 
   const [paying, setPaying] = useState<Expense | null>(null);
   const [payAmount, setPayAmount] = useState('');
@@ -528,7 +531,7 @@ export default function FixedExpensesPage() {
       )}
 
       {/* ── Crear / editar ── */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+      <Dialog open={formOpen} onOpenChange={formGuard.wrap(setFormOpen)}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? 'Editar gasto fijo' : 'Nuevo gasto fijo'}</DialogTitle>
@@ -661,7 +664,7 @@ export default function FixedExpensesPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setFormOpen(false)} disabled={saving}>
+            <Button variant="outline" onClick={() => formGuard.guard(() => setFormOpen(false))} disabled={saving}>
               Cancelar
             </Button>
             <Button variant="gradient" onClick={saveForm} disabled={saving}>
@@ -673,6 +676,7 @@ export default function FixedExpensesPage() {
       </Dialog>
 
       {/* ── Pagar ── */}
+      {formGuard.dialog}
       <Dialog open={!!paying} onOpenChange={(open) => !open && setPaying(null)}>
         <DialogContent>
           <DialogHeader>
