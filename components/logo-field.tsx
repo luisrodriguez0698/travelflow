@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { logoFileError } from '@/lib/logo-upload';
 import { addPendingFile, discardPending } from '@/lib/pending-files';
 import { cn } from '@/lib/utils';
+import { ZoomButton } from '@/components/ui/zoomable';
 
 interface LogoFieldProps {
   value: string;
@@ -34,6 +35,7 @@ export function LogoField({ value, onChange, disabled, hint, busy }: LogoFieldPr
 
   return (
     <div className="flex items-center gap-4">
+      <div className="relative shrink-0">
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
@@ -53,6 +55,8 @@ export function LogoField({ value, onChange, disabled, hint, busy }: LogoFieldPr
           <ImagePlus className="h-6 w-6 text-muted-foreground" />
         )}
       </button>
+      {value && !uploading && <ZoomButton src={value} name="Logo" className="bottom-1 right-1 h-6 w-6" />}
+      </div>
       <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={disabled || uploading}>

@@ -11,7 +11,7 @@ export function DashboardContent({ children }: { children: React.ReactNode }) {
       className={cn(
         // overflow-x-clip: nada puede ensanchar la pagina hacia los lados en movil
         // (clip, no hidden, para no romper la barra superior sticky)
-        'transition-all duration-300 min-w-0 overflow-x-clip',
+        'tf-enter-main min-w-0 overflow-x-clip transition-[padding] duration-300 ease-out',
         collapsed ? 'lg:pl-[4.5rem]' : 'lg:pl-64'
       )}
     >

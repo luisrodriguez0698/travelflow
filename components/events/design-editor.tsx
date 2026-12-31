@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Zoomable } from '@/components/ui/zoomable';
 import Link from 'next/link';
 import { Reorder, useDragControls } from 'framer-motion';
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, ExternalLink, GripVertical, ImagePlus, Loader2, Palette, Pencil, Plane, Plus, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
@@ -80,8 +81,10 @@ function ImageField({ value, onChange, label = 'Imagen' }: { value?: string; onC
       <Label className="text-xs">{label}</Label>
       <div className="flex items-center gap-2">
         {value ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt="" className="h-14 w-20 rounded-md border object-cover" />
+          <Zoomable src={value} name={label} className="h-14 w-20 shrink-0 rounded-md border" iconClassName="bottom-1 right-1 h-5 w-5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={value} alt="" className="h-full w-full object-cover" />
+          </Zoomable>
         ) : (
           <div className="flex h-14 w-20 items-center justify-center rounded-md border border-dashed text-muted-foreground">
             <ImagePlus className="h-5 w-5" />

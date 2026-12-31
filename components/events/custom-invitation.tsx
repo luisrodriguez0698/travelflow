@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import { CalendarDays, CalendarPlus, Check, Clock, Download, Loader2, MapPin, Navigation, Shirt, X } from 'lucide-react';
 import { COUNTRIES, DEFAULT_COUNTRY, formatPhone } from '@/lib/phone';
 import type { InvitationEvent, InvitationGuest } from '@/lib/special-events';
+import { gsap, MOTION_OK, ScrollTrigger, useScrollAnimation } from '@/lib/gsap-scroll';
 import { BLOCK_PADS, FONTS, type BlockStyle, type DesignBlock, type EventDesign, type ImageFocus } from '@/lib/event-design';
 
 const TZ = 'America/Mexico_City';
@@ -114,6 +115,32 @@ function pastePlain(e: React.ClipboardEvent<HTMLElement>) {
 export function CustomInvitation({ event, guest: initialGuest, design, invalidPass = false, preview = false, selectedId, onSelect, onEditText, toolbar }: Props) {
   const router = useRouter();
   const { theme } = design;
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  // Cada bloque entra suave al aparecer en pantalla (en el editor no: ahi se edita)
+  useScrollAnimation(
+    pageRef,
+    (mm, el) => {
+      if (preview) return;
+      mm.add(MOTION_OK, () => {
+        const blocks = gsap.utils.toArray<HTMLElement>('[data-block-id]', el);
+        gsap.set(blocks, { opacity: 0, y: 36, scale: 0.98 });
+        ScrollTrigger.batch(blocks, {
+          start: 'top bottom-=40',
+          once: true,
+          onEnter: (batch) =>
+            gsap.to(batch, { opacity: 1, y: 0, scale: 1, duration: 0.8, stagger: 0.12, ease: 'power3.out', clearProps: 'transform,opacity' }),
+        });
+        // Por si el celular pausa el scroll (pestaña en segundo plano): nada se queda invisible
+        const safety = window.setTimeout(() => {
+          const stuck = blocks.filter((b) => Number(gsap.getProperty(b, 'opacity')) < 1 && b.getBoundingClientRect().top < window.innerHeight);
+          if (stuck.length) gsap.to(stuck, { opacity: 1, y: 0, scale: 1, duration: 0.4, clearProps: 'transform,opacity' });
+        }, 4000);
+        return () => window.clearTimeout(safety);
+      });
+    },
+    [preview, design.blocks.length]
+  );
 
   /**
    * Props para escribir sobre la vista previa (solo en el bloque seleccionado del editor).
@@ -491,6 +518,7 @@ export function CustomInvitation({ event, guest: initialGuest, design, invalidPa
 
   return (
     <div
+      ref={pageRef}
       className="min-h-full"
       style={{
         background: theme.background,

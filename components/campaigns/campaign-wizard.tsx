@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Zoomable } from '@/components/ui/zoomable';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, Check, ExternalLink, ImagePlus, Loader2, Plus, RefreshCw, Rocket, Users, X } from 'lucide-react';
@@ -417,8 +418,10 @@ export function CampaignWizard() {
                 <input ref={fileRef} type="file" accept="image/jpeg,image/png" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
                 {headerImage ? (
                   <div className="relative inline-block">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={headerImage} alt="" className="h-28 rounded-xl object-cover" />
+                    <Zoomable src={headerImage} name="Imagen del mensaje" className="rounded-xl">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={headerImage} alt="" className="h-28 rounded-xl object-cover" />
+                      </Zoomable>
                     <button type="button" onClick={() => setHeaderImage(null)} className="absolute -right-2 -top-2 rounded-full bg-background p-1 shadow" aria-label="Quitar imagen">
                       <X className="h-3.5 w-3.5" />
                     </button>

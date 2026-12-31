@@ -9,12 +9,47 @@ import { usePathname } from 'next/navigation';
 //    a una pestaña de la barra de abajo que esta mas a la derecha) y al reves al
 //    regresar (boton atras, pestaña a la izquierda).
 //  - Computadora: aparece suave desde abajo.
+//  - Si la pagina muestra su esqueleto de carga, el contenido real tambien entra
+//    suave al llegar (en vez de cambiar de golpe).
 // Con "reducir movimiento" activado en el sistema no anima.
 
 /** Orden de la barra inferior: decide la direccion entre pestañas */
 const TAB_ORDER = ['/dashboard', '/sales', '/clients', '/quotations'];
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Mientras la pagina tenga su esqueleto, espera; cuando llega el contenido real lo
+ * hace aparecer suave. Deja de vigilar al terminar (o a los 10 s): no pesa.
+ */
+function fadeInWhenLoaded(el: HTMLElement): () => void {
+  if (!el.querySelector('[data-page-skeleton]')) return () => {};
+  let animation: Animation | null = null;
+  const observer = new MutationObserver(() => {
+    if (el.querySelector('[data-page-skeleton]')) return;
+    stop();
+    animation = el.animate(
+      [
+        { opacity: 0, transform: 'translate3d(0,6px,0)' },
+        { opacity: 1, transform: 'translate3d(0,0,0)' },
+      ],
+      { duration: 280, easing: EASE }
+    );
+  });
+  const timer = window.setTimeout(() => stop(), 10_000);
+  function stop() {
+    observer.disconnect();
+    window.clearTimeout(timer);
+  }
+  observer.observe(el, { childList: true, subtree: true });
+  return () => {
+    stop();
+    animation?.cancel();
+  };
+}
 
 const tabIndex = (path: string) => TAB_ORDER.findIndex((t) => path === t || path.startsWith(t + '/'));
 const depth = (path: string) => path.split('/').filter(Boolean).length;
@@ -51,8 +86,9 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
     const back = goingBack.current;
     goingBack.current = false;
     const el = ref.current;
-    if (!el || from === pathname || typeof el.animate !== 'function') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!el || typeof el.animate !== 'function' || reducedMotion()) return;
+    // Al abrir el sistema: solo el contenido que llega despues del esqueleto
+    if (from === pathname) return fadeInWhenLoaded(el);
 
     const mobile = window.matchMedia('(max-width: 1023px)').matches;
     const dir = direction(from, pathname, back);
@@ -62,12 +98,17 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
           { opacity: 1, transform: 'translate3d(0,0,0)' },
         ]
       : [
-          { opacity: 0, transform: 'translate3d(0,8px,0)' },
+          { opacity: 0, transform: 'translate3d(0,10px,0)' },
           { opacity: 1, transform: 'translate3d(0,0,0)' },
         ];
     // Sin "fill": al terminar no queda ningun estilo (no afecta posiciones fijas ni capas)
-    const animation = el.animate(keyframes, { duration: mobile ? 260 : 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-    return () => animation.cancel();
+    const animation = el.animate(keyframes, { duration: mobile ? 280 : 320, easing: EASE });
+    // Si la pagina nueva muestra su esqueleto, el contenido real entra suave al llegar
+    const stopWatching = fadeInWhenLoaded(el);
+    return () => {
+      animation.cancel();
+      stopWatching();
+    };
   }, [pathname]);
 
   return <div ref={ref}>{children}</div>;

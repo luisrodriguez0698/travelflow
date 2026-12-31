@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Zoomable } from '@/components/ui/zoomable';
 import { AnimatePresence, motion, useInView } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import {
@@ -224,10 +225,10 @@ export function PhotoCarousel({ images, name }: { images: string[]; name: string
         <CarouselContent>
           {images.map((src, i) => (
             <CarouselItem key={src + i}>
-              <div className="aspect-[16/10] overflow-hidden rounded-2xl bg-slate-100">
+              <Zoomable src={src} gallery={images.map((g, j) => ({ src: g, name: `${name} · ${j + 1}` }))} index={i} className="aspect-[16/10] w-full rounded-2xl bg-slate-100" iconClassName="bottom-auto top-3 right-3 h-8 w-8 md:opacity-100">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={src} alt={`${name} ${i + 1}`} className="w-full h-full object-cover" loading={i === 0 ? 'eager' : 'lazy'} />
-              </div>
+              </Zoomable>
             </CarouselItem>
           ))}
         </CarouselContent>

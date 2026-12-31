@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Zoomable } from '@/components/ui/zoomable';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, ImagePlus, Link2, Loader2, Send, Sparkles, Wand2, X } from 'lucide-react';
@@ -313,8 +314,10 @@ export function TemplateEditor() {
                   />
                   {imageUrl ? (
                     <div className="relative inline-block">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={imageUrl} alt="" className="h-28 rounded-xl object-cover" />
+                      <Zoomable src={imageUrl} name="Imagen del mensaje" className="rounded-xl">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={imageUrl} alt="" className="h-28 rounded-xl object-cover" />
+                      </Zoomable>
                       <button type="button" onClick={() => setImage(null)} className="absolute -right-2 -top-2 rounded-full bg-background p-1 shadow" aria-label="Quitar imagen">
                         <X className="h-3.5 w-3.5" />
                       </button>

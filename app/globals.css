@@ -682,3 +682,81 @@ button[aria-invalid="true"],
   .tf-splash-phrase { animation: none; }
   .tf-splash-phrase:first-child { opacity: 1; }
 }
+
+/* ── Entrada suave al abrir el sistema (una sola vez: el layout no se vuelve a montar) ──
+   Solo opacidad y transform (los hace la tarjeta de video, no pesa). El contenido solo
+   cambia de opacidad: un transform ahi moveria las cosas fijas (chat, avisos). */
+.tf-enter-side {
+  animation: tf-enter-side 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tf-enter-main {
+  animation: tf-enter-fade 0.4s ease-out 0.08s both;
+}
+.tf-enter-bottom {
+  animation: tf-enter-bottom 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+@keyframes tf-enter-side {
+  from { opacity: 0; transform: translate3d(-14px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tf-enter-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes tf-enter-bottom {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-enter-side, .tf-enter-main, .tf-enter-bottom { animation: none; }
+}
+
+/* Esqueleto de pagina: espera un instante antes de verse. Si la pagina carga rapido
+   no parpadea el esqueleto; si tarda, aparece suave. */
+.tf-skeleton-in {
+  animation: tf-enter-fade 0.25s ease-out 0.15s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-skeleton-in { animation: none; }
+}
+
+/* ── Modales y menus con sensacion macOS / iOS ──────────────────────────
+   Curva de Apple: arranca rapido y frena suave. Abrir un poco mas lento que
+   cerrar (como en Mac). Solo opacidad y escala: no pesa. */
+.tf-dialog[data-state='open'] {
+  animation: tf-dialog-in 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.tf-dialog[data-state='closed'] {
+  animation: tf-dialog-out 0.15s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+/* El fondo entra un poco despues y mas lento que el modal: se siente en capas */
+.tf-overlay[data-state='open'] {
+  animation: tf-enter-fade 0.32s ease-out;
+}
+.tf-overlay[data-state='closed'] {
+  animation: tf-overlay-out 0.2s ease-in forwards;
+}
+@keyframes tf-dialog-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes tf-dialog-out {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+}
+@keyframes tf-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+/* Menus, selects y popovers: crecen desde el boton con la misma curva */
+[data-radix-popper-content-wrapper] .niix-float[data-state='open'] {
+  animation-duration: 0.2s;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+[data-radix-popper-content-wrapper] .niix-float[data-state='closed'] {
+  animation-duration: 0.12s;
+  animation-timing-function: ease-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-dialog[data-state], .tf-overlay[data-state] { animation-duration: 0.01s; }
+}

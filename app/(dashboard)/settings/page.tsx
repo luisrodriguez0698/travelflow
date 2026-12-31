@@ -34,6 +34,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
+import { ZoomButton } from '@/components/ui/zoomable';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { addPendingFile, discardPending, isPendingUrl, pendingFile } from '@/lib/pending-files';
@@ -387,6 +388,7 @@ export default function SettingsPage() {
                             {logo ? 'Cambiar' : 'Subir logo'}
                           </button>
                         )}
+                        {logo && !uploading && <ZoomButton src={logoSrc(logo)} name="Logo de la agencia" />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-2 text-lg font-semibold">

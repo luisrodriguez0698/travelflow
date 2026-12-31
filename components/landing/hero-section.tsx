@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, type MotionValue } from 'framer-motion';
 import { ArrowRight, Bell, CheckCircle2, Globe, MessageCircle, Plane, Shield, Sparkles, TrendingUp } from 'lucide-react';
 import { SeasonalBackdrop } from '@/components/seasonal';
+import { gsap, MOTION_OK, useScrollAnimation } from '@/lib/gsap-scroll';
 
 const HEADLINE = ['Gestiona', 'tu', 'agencia', 'y', 'enamora', 'a', 'tus', 'viajeros'];
 const HIGHLIGHT = new Set(['enamora', 'viajeros']);
@@ -53,6 +54,16 @@ export function HeroSection({ hasDemo = false }: { hasDemo?: boolean }) {
   const mx = useSpring(rawX, { stiffness: 60, damping: 15 });
   const my = useSpring(rawY, { stiffness: 60, damping: 15 });
 
+  // Al bajar: el texto sube mas lento y se desvanece; la ruta del fondo baja (profundidad)
+  useScrollAnimation(ref, (mm, el) => {
+    mm.add(MOTION_OK, () => {
+      gsap
+        .timeline({ scrollTrigger: { trigger: el, start: 'top top', end: 'bottom top', scrub: 0.5 }, defaults: { ease: 'none' } })
+        .to('[data-hero-content]', { yPercent: -14, opacity: 0.2 }, 0)
+        .to('[data-hero-route]', { yPercent: 16 }, 0);
+    });
+  });
+
   const onMove = (e: React.MouseEvent) => {
     if (reduce || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
@@ -95,7 +106,7 @@ export function HeroSection({ hasDemo = false }: { hasDemo?: boolean }) {
       />
 
       {/* Ruta de vuelo con avion */}
-      <svg aria-hidden className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1440 900" preserveAspectRatio="none">
+      <svg data-hero-route aria-hidden className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1440 900" preserveAspectRatio="none">
         <motion.path
           d="M -40 760 C 260 620, 420 820, 720 560 S 1180 260, 1500 160"
           fill="none"
@@ -124,7 +135,7 @@ export function HeroSection({ hasDemo = false }: { hasDemo?: boolean }) {
       {/* Temporada (nieve en Navidad…): se aparta del mouse */}
       <SeasonalBackdrop contained tone="light" />
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-20 w-full">
+      <div data-hero-content className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-20 w-full">
         <div className="grid lg:grid-cols-2 gap-12 items-center">
           {/* Texto */}
           <div>

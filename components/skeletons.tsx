@@ -38,7 +38,7 @@ function HeaderSkeleton({ withAction = true }: { withAction?: boolean }) {
 export function PageSkeleton({ variant = 'list' }: { variant?: 'list' | 'detail' | 'form' }) {
   if (variant === 'form') {
     return (
-      <div className="space-y-5" aria-busy="true" aria-label="Cargando">
+      <div className="tf-skeleton-in space-y-5" data-page-skeleton aria-busy="true" aria-label="Cargando">
         <HeaderSkeleton />
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-6">
           <div className="space-y-5">
@@ -65,7 +65,7 @@ export function PageSkeleton({ variant = 'list' }: { variant?: 'list' | 'detail'
 
   if (variant === 'detail') {
     return (
-      <div className="space-y-5" aria-busy="true" aria-label="Cargando">
+      <div className="tf-skeleton-in space-y-5" data-page-skeleton aria-busy="true" aria-label="Cargando">
         <HeaderSkeleton />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {[0, 1].map((card) => (
@@ -88,7 +88,7 @@ export function PageSkeleton({ variant = 'list' }: { variant?: 'list' | 'detail'
   }
 
   return (
-    <div className="space-y-5" aria-busy="true" aria-label="Cargando">
+    <div className="tf-skeleton-in space-y-5" data-page-skeleton aria-busy="true" aria-label="Cargando">
       <HeaderSkeleton />
       <div className="rounded-xl border bg-card p-4">
         <Skeleton className="h-10 w-full max-w-sm rounded-lg" />

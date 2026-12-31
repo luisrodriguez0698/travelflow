@@ -83,7 +83,7 @@ export function BottomNav() {
     <nav
       onPointerDown={() => setCompact(false)}
       className={cn(
-        'tf-bottom-nav lg:hidden fixed z-40 rounded-full border border-white/60 bg-card/90 backdrop-blur-2xl supports-[backdrop-filter]:bg-card/75 dark:border-white/10',
+        'tf-bottom-nav tf-enter-bottom lg:hidden fixed z-40 rounded-full border border-white/60 bg-card/90 backdrop-blur-2xl supports-[backdrop-filter]:bg-card/75 dark:border-white/10',
         compact ? 'tf-bottom-nav-compact' : 'inset-x-3'
       )}
       style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.5rem)' }}

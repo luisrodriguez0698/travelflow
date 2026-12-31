@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Zoomable } from '@/components/ui/zoomable';
 import Link from 'next/link';
 import { ArrowLeft, Cake, CalendarRange, ImagePlus, Loader2, Pencil, PlaneLanding, Plus, Trash2, TrendingUp, Users, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -531,8 +532,10 @@ function AutomationEditor({ data, kind, current, onClose, onSaved }: { data: Dat
               <input ref={fileRef} type="file" accept="image/jpeg,image/png" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
               {headerImage ? (
                 <div className="relative inline-block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={headerImage} alt="" className="h-24 rounded-xl object-cover" />
+                  <Zoomable src={headerImage} name="Imagen del mensaje" className="rounded-xl">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={headerImage} alt="" className="h-24 rounded-xl object-cover" />
+                      </Zoomable>
                   <button type="button" onClick={() => setHeaderImage(null)} className="absolute -right-2 -top-2 rounded-full bg-background p-1 shadow" aria-label="Quitar imagen">
                     <X className="h-3.5 w-3.5" />
                   </button>

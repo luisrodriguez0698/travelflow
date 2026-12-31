@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { Zoomable } from '@/components/ui/zoomable';
 import { es } from 'date-fns/locale';
 import { BadgeCheck, PenLine } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -40,8 +41,10 @@ export function QuoteAcceptanceCard({ info }: { info: QuoteAcceptanceInfo }) {
         )}
       </div>
       {safeSig ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={safeSig} alt={`Firma de ${info.quoteAcceptedName ?? 'el cliente'}`} className="h-20 w-48 shrink-0 rounded-lg border bg-white object-contain p-1" />
+        <Zoomable src={safeSig} name={`Firma de ${info.quoteAcceptedName ?? 'el cliente'}`} className="h-20 w-48 shrink-0 rounded-lg border bg-white" iconClassName="h-6 w-6">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={safeSig} alt={`Firma de ${info.quoteAcceptedName ?? 'el cliente'}`} className="h-full w-full object-contain p-1" />
+        </Zoomable>
       ) : (
         <span className="inline-flex items-center gap-1 text-xs text-emerald-900/60 dark:text-emerald-100/60">
           <PenLine className="h-3.5 w-3.5" /> Sin firma

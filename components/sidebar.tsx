@@ -416,7 +416,7 @@ export function Sidebar() {
 
       {/* PC: la linea de la derecha queda detras del apartado activo (asi se "conecta" con la pagina) */}
       <aside
-        className={cn('fixed left-0 top-0 z-40 hidden h-screen bg-card transition-[width] duration-300 ease-out lg:block', collapsed ? 'w-[4.5rem]' : 'w-64')}
+        className={cn('tf-enter-side fixed left-0 top-0 z-40 hidden h-screen bg-card transition-[width] duration-300 ease-out lg:block', collapsed ? 'w-[4.5rem]' : 'w-64')}
       >
         <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-px bg-border" />
         {content(collapsed ? 'rail' : 'wide')}

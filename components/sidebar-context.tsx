@@ -11,28 +11,35 @@ interface SidebarContextType {
 
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
 
-export function SidebarProvider({ children }: { children: ReactNode }) {
+/** Cookie con la preferencia: el servidor dibuja el menu ya en su tamaño (sin brinco al abrir). */
+export const SIDEBAR_COOKIE = 'sidebar-collapsed';
+const LEGACY_KEY = 'sidebar-collapsed-v2';
+
+const writeCookie = (collapsed: boolean) => {
+  document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? '1' : '0'}; path=/; max-age=31536000; samesite=lax`;
+};
+
+export function SidebarProvider({ children, initialCollapsed }: { children: ReactNode; initialCollapsed?: boolean }) {
   // De fabrica: solo iconos (el nombre sale al pasar el mouse). Cada quien puede expandirlo y se recuerda
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsedState] = useState(initialCollapsed ?? true);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Persist collapsed state
+  // Antes se guardaba solo en el navegador: se pasa a la cookie una sola vez
   useEffect(() => {
-    const saved = localStorage.getItem('sidebar-collapsed-v2');
-    if (saved !== null) {
-      setCollapsed(JSON.parse(saved));
-    }
-  }, []);
+    if (initialCollapsed !== undefined) return;
+    const saved = localStorage.getItem(LEGACY_KEY);
+    const value = saved !== null ? Boolean(JSON.parse(saved)) : true;
+    setCollapsedState(value);
+    writeCookie(value);
+  }, [initialCollapsed]);
 
-  useEffect(() => {
-    localStorage.setItem('sidebar-collapsed-v2', JSON.stringify(collapsed));
-  }, [collapsed]);
+  const setCollapsed = (value: boolean) => {
+    setCollapsedState(value);
+    writeCookie(value);
+    localStorage.setItem(LEGACY_KEY, JSON.stringify(value));
+  };
 
-  return (
-    <SidebarContext.Provider value={{ collapsed, setCollapsed, mobileOpen, setMobileOpen }}>
-      {children}
-    </SidebarContext.Provider>
-  );
+  return <SidebarContext.Provider value={{ collapsed, setCollapsed, mobileOpen, setMobileOpen }}>{children}</SidebarContext.Provider>;
 }
 
 export function useSidebar() {

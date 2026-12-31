@@ -1,12 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ExternalLink, X, ZoomIn, ZoomOut } from 'lucide-react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { ChevronLeft, ChevronRight, ExternalLink, X, ZoomIn, ZoomOut } from 'lucide-react';
 
-// Foto del chat en grande, encima de todo (como WhatsApp):
+// Foto en grande, encima de todo (como WhatsApp):
 // doble toque / doble clic para acercar, pellizcar, rueda del mouse y arrastrar.
-// Se cierra con la X, con Esc o tocando fuera de la foto.
+// Con varias fotos (gallery): flechas, teclado ← → y deslizar con el dedo.
+// Se cierra con la X, con Esc o tocando fuera de la foto. Es un dialogo de Radix,
+// asi que funciona encima de otros dialogos (Esc cierra solo la foto).
+
+export interface ViewerImage {
+  src: string;
+  name?: string;
+}
 
 const MIN = 1;
 const MAX = 5;
@@ -14,7 +21,25 @@ const clamp = (s: number) => Math.min(MAX, Math.max(MIN, s));
 
 type View = { s: number; x: number; y: number };
 
-export function ImageViewer({ src, name, onClose }: { src: string; name: string; onClose: () => void }) {
+export function ImageViewer({
+  src,
+  name,
+  onClose,
+  gallery,
+  startIndex = 0,
+}: {
+  src?: string;
+  name?: string;
+  onClose: () => void;
+  /** Varias fotos: se navega entre ellas. */
+  gallery?: ViewerImage[];
+  startIndex?: number;
+}) {
+  const images: ViewerImage[] = gallery?.length ? gallery : [{ src: src ?? '', name }];
+  const [index, setIndex] = useState(Math.min(Math.max(0, startIndex), images.length - 1));
+  const current = images[index] ?? images[0];
+  const total = images.length;
+  const title = current.name || (total > 1 ? `Imagen ${index + 1} de ${total}` : 'Imagen');
   const [view, setView] = useState<View>({ s: 1, x: 0, y: 0 });
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -38,17 +63,14 @@ export function ImageViewer({ src, name, onClose }: { src: string; name: string;
     setView({ s, x: c.x - ((c.x - cur.x) * s) / cur.s, y: c.y - ((c.y - cur.y) * s) / cur.s });
   }, []);
 
-  // Esc para cerrar y la pagina de atras quieta
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
+  const go = useCallback(
+    (step: number) => {
+      if (total < 2) return;
+      setIndex((i) => (i + step + total) % total);
+      setView({ s: 1, x: 0, y: 0 });
+    },
+    [total]
+  );
 
   // Rueda del mouse (necesita listener no pasivo para no mover la pagina)
   useEffect(() => {
@@ -106,7 +128,15 @@ export function ImageViewer({ src, name, onClose }: { src: string; name: string;
       gesture.current = { dist: 0, s: cur.s, x: cur.x, y: cur.y, px: p.x, py: p.y };
       return;
     }
+    const start = gesture.current;
     gesture.current = null;
+    // Deslizar a los lados (sin zoom): foto anterior / siguiente
+    if (moved.current && start && start.dist === 0 && viewRef.current.s === 1 && total > 1) {
+      const dx = e.clientX - start.px;
+      const dy = e.clientY - start.py;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+      return;
+    }
     if (moved.current) return;
     const now = Date.now();
     if (now - lastTap.current < 300) {
@@ -126,48 +156,101 @@ export function ImageViewer({ src, name, onClose }: { src: string; name: string;
 
   const btn = 'rounded-full p-2 text-white/90 hover:bg-white/15';
 
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={name} className="fixed inset-0 z-[200] flex flex-col bg-black/95 animate-in fade-in">
-      <div className="flex items-center gap-2 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-white">
-        <p className="min-w-0 flex-1 truncate text-sm font-medium">{name}</p>
-        <button type="button" className={btn} aria-label="Alejar" onClick={() => zoomAt(view.s / 1.5, window.innerWidth / 2, window.innerHeight / 2)}>
-          <ZoomOut className="h-5 w-5" />
-        </button>
-        <button type="button" className={btn} aria-label="Acercar" onClick={() => zoomAt(view.s * 1.5, window.innerWidth / 2, window.innerHeight / 2)}>
-          <ZoomIn className="h-5 w-5" />
-        </button>
-        <a href={src} target="_blank" rel="noreferrer" className={btn} aria-label="Abrir original" title="Abrir original">
-          <ExternalLink className="h-5 w-5" />
-        </a>
-        <button type="button" className={btn} aria-label="Cerrar" onClick={onClose}>
-          <X className="h-5 w-5" />
-        </button>
-      </div>
-      <div
-        ref={stageRef}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        className="relative flex min-h-0 flex-1 select-none items-center justify-center overflow-hidden"
-        style={{ touchAction: 'none', cursor: view.s > 1 ? 'grab' : 'zoom-in' }}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt={name}
-          draggable={false}
-          className="max-h-full max-w-full object-contain"
-          style={{
-            transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})`,
-            transition: gesture.current ? 'none' : 'transform 0.18s ease-out',
+  const navBtn =
+    'absolute top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-black/50 p-2.5 text-white shadow-lg backdrop-blur hover:bg-black/70 sm:flex';
+
+  return (
+    <DialogPrimitive.Root open onOpenChange={(o) => !o && onClose()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight') go(1);
+            else if (e.key === 'ArrowLeft') go(-1);
           }}
-        />
-      </div>
-      <p className="pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 text-center text-[11px] text-white/50">
-        {view.s > 1 ? 'Arrastra para moverte · doble toque para regresar' : 'Doble toque o pellizca para acercar'}
-      </p>
-    </div>,
-    document.body
+          className="fixed inset-0 z-[200] flex flex-col bg-black outline-none animate-in fade-in"
+        >
+          <div className="flex items-center gap-1 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-white sm:gap-2">
+            <DialogPrimitive.Title className="min-w-0 flex-1 truncate text-sm font-medium">{title}</DialogPrimitive.Title>
+            {total > 1 && <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-xs tabular-nums text-white/80">{index + 1} / {total}</span>}
+            <button type="button" className={btn} aria-label="Alejar" onClick={() => zoomAt(view.s / 1.5, window.innerWidth / 2, window.innerHeight / 2)}>
+              <ZoomOut className="h-5 w-5" />
+            </button>
+            <button type="button" className={btn} aria-label="Acercar" onClick={() => zoomAt(view.s * 1.5, window.innerWidth / 2, window.innerHeight / 2)}>
+              <ZoomIn className="h-5 w-5" />
+            </button>
+            <a href={current.src} target="_blank" rel="noreferrer" className={btn} aria-label="Abrir original" title="Abrir original">
+              <ExternalLink className="h-5 w-5" />
+            </a>
+            <DialogPrimitive.Close className={btn} aria-label="Cerrar">
+              <X className="h-5 w-5" />
+            </DialogPrimitive.Close>
+          </div>
+          <div
+            ref={stageRef}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            className="relative flex min-h-0 flex-1 select-none items-center justify-center overflow-hidden"
+            style={{ touchAction: 'none', cursor: view.s > 1 ? 'grab' : 'zoom-in' }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={current.src}
+              src={current.src}
+              alt={title}
+              draggable={false}
+              className="max-h-full max-w-full object-contain animate-in fade-in"
+              style={{
+                transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})`,
+                transition: gesture.current ? 'none' : 'transform 0.18s ease-out',
+              }}
+            />
+            {total > 1 && (
+              <>
+                <button type="button" aria-label="Foto anterior" className={`${navBtn} left-3`} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={() => go(-1)}>
+                  <ChevronLeft className="h-6 w-6" />
+                </button>
+                <button type="button" aria-label="Foto siguiente" className={`${navBtn} right-3`} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={() => go(1)}>
+                  <ChevronRight className="h-6 w-6" />
+                </button>
+              </>
+            )}
+          </div>
+          {total > 1 && (
+            <div className="flex justify-center gap-2 overflow-x-auto px-3 pt-2">
+              {images.map((img, i) => (
+                <button
+                  key={`${img.src}-${i}`}
+                  type="button"
+                  aria-label={`Ver imagen ${i + 1}`}
+                  onClick={() => {
+                    setIndex(i);
+                    setView({ s: 1, x: 0, y: 0 });
+                  }}
+                  className={`h-11 w-16 shrink-0 overflow-hidden rounded-md ring-2 transition sm:h-14 sm:w-20 ${i === index ? 'ring-white' : 'opacity-50 ring-transparent hover:opacity-90'}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={img.src} alt="" className="h-full w-full object-cover" draggable={false} />
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 text-center text-[11px] text-white/50">
+            {view.s > 1
+              ? 'Arrastra para moverte · doble toque para regresar'
+              : total > 1
+                ? (
+                    <>
+                      <span className="sm:hidden">Desliza para cambiar de foto · doble toque o pellizca para acercar</span>
+                      <span className="hidden sm:inline">Flechas ← → para cambiar de foto · rueda del mouse o doble clic para acercar</span>
+                    </>
+                  )
+                : 'Doble toque o pellizca para acercar'}
+          </p>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

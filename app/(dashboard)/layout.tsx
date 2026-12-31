@@ -1,11 +1,12 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { Sidebar } from '@/components/sidebar';
 import { Navbar } from '@/components/navbar';
 import { BottomNav } from '@/components/bottom-nav';
-import { SidebarProvider } from '@/components/sidebar-context';
+import { SidebarProvider, SIDEBAR_COOKIE } from '@/components/sidebar-context';
 import { DashboardContent } from './dashboard-content';
 import { RealtimeProvider } from '@/components/realtime-provider';
 import { Celebrations } from '@/components/celebrations';
@@ -80,15 +81,19 @@ async function DashboardShell({
   if (planAccess.blocked) {
     redirect('/cuenta');
   }
+  // Menu abierto o solo iconos, como lo dejo la persona (sin brinco al abrir el sistema)
+  const sidebarPref = (await cookies()).get(SIDEBAR_COOKIE)?.value;
+  const initialCollapsed = sidebarPref === undefined ? undefined : sidebarPref !== '0';
 
   return (
     // Una sola conexion de tiempo real (SSE) para todo el sistema
     <RealtimeProvider>
     <SentryIdentify />
-    <SidebarProvider>
+    <SidebarProvider initialCollapsed={initialCollapsed}>
       {/* Fondo de pagina: gris muy claro / el tono mas oscuro del tema (las tarjetas resaltan encima) */}
       {/* isolate: lo que va detras (degradado, nieve) se pinta sobre el fondo y debajo de las tarjetas */}
       <div className="min-h-screen bg-[var(--page-bg)] relative isolate">
+        {/* tf-enter-*: entrada suave solo al abrir el sistema (el layout no se vuelve a montar al navegar) */}
         <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(59,130,246,0.08),transparent)] dark:bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(59,130,246,0.15),transparent)]" />
         {/* Decoracion de temporada (nieve en Navidad, cempasuchil en Dia de Muertos…) */}
         <SeasonalBackdrop />

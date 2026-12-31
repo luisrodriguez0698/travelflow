@@ -5,6 +5,7 @@ import { Button } from './ui/button';
 import { Upload, X, ImageIcon, Trash2, Undo2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Zoomable } from '@/components/ui/zoomable';
 import { addPendingFile, discardPending, isPendingUrl, uploadPending } from '@/lib/pending-files';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
@@ -115,6 +116,9 @@ export const uploadPendingImages = (images: string[], folder = 'uploads') => upl
 /** Al cancelar: suelta las vistas previas (no se subio nada). */
 export const discardPendingImages = (images: string[]) => images.forEach(discardPending);
 
+/** URL que se puede mostrar (las rutas internas pasan por /api/files). */
+const imageUrl = (path: string) => (path.startsWith('http://') || path.startsWith('https://') || isPendingUrl(path) ? path : `/api/files/${path}`);
+
 /** Borra de Cloudflare una imagen que no quedo guardada en ningun lado (sin frenar nada si falla). */
 export function deleteUploadedImage(url: string) {
   return fetch('/api/upload/delete', {
@@ -155,6 +159,8 @@ export function PackageImageUpload({ images, onImagesChange, folder = 'uploads',
   const isSaved = (url: string) => !!originalImages?.includes(url);
   // Guardadas que se quitaron: se borran hasta guardar (se pueden recuperar)
   const removed = (originalImages ?? []).filter((url) => !images.includes(url));
+  // Todas en grande, para pasar de una a otra
+  const gallery = images.map((p, i) => ({ src: imageUrl(p), name: `Imagen ${i + 1}${isPendingUrl(p) ? ' (nueva, sin guardar)' : ''}` }));
 
   const removeImage = (index: number) => {
     const url = images[index];
@@ -204,9 +210,11 @@ export function PackageImageUpload({ images, onImagesChange, folder = 'uploads',
                 key={imagePath}
                 className={cn('relative group aspect-video bg-muted rounded-lg overflow-hidden', isNew && 'ring-2 ring-amber-400 ring-offset-1 ring-offset-background')}
               >
-                <ImageDisplay cloudPath={imagePath} alt={`Imagen ${index + 1}`} />
+                <Zoomable src={imageUrl(imagePath)} gallery={gallery} index={index} className="absolute inset-0 h-full w-full">
+                  <ImageDisplay cloudPath={imagePath} alt={`Imagen ${index + 1}`} />
+                </Zoomable>
                 {isNew && (
-                  <span className="absolute left-2 top-2 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-950 shadow-sm">
+                  <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-950 shadow-sm">
                     Nueva<span className="hidden sm:inline"> · sin guardar</span>
                   </span>
                 )}
@@ -235,9 +243,9 @@ export function PackageImageUpload({ images, onImagesChange, folder = 'uploads',
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {removed.map((url) => (
               <div key={url} className="relative aspect-video overflow-hidden rounded-lg bg-muted">
-                <div className="h-full w-full opacity-40 grayscale">
+                <Zoomable src={imageUrl(url)} name="Imagen que se quitará al guardar" className="h-full w-full opacity-40 grayscale" iconClassName="top-1.5 bottom-auto h-6 w-6">
                   <ImageDisplay cloudPath={url} alt="Imagen que se quitará" />
-                </div>
+                </Zoomable>
                 <button
                   type="button"
                   onClick={() => onImagesChange([...images, url])}
