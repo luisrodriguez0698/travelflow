@@ -115,7 +115,7 @@ export function Sidebar() {
     return (
       <span
         aria-label={badgeHint(href)}
-        className={cn('min-w-[1.3rem] shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-[1.3rem] tabular-nums', tone(href), className)}
+        className={cn('tf-badge-pop min-w-[1.3rem] shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-[1.3rem] tabular-nums', tone(href), className)}
       >
         {badgeLabel(count)}
       </span>
@@ -136,12 +136,12 @@ export function Sidebar() {
               key={t.href}
               href={t.href}
               className={cn(
-                'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50',
+                'group/nav flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50',
                 on ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground',
               )}
             >
-              <t.icon className="h-4 w-4 shrink-0" />
-              {t.title}
+              <t.icon className="tf-nav-icon h-4 w-4 shrink-0" />
+              <span className="tf-side-label">{t.title}</span>
             </Link>
           );
         })}
@@ -202,14 +202,14 @@ export function Sidebar() {
         className={cn(
           'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-200',
           active
-            ? 'bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-sm shadow-blue-500/20'
+            ? 'tf-nav-pop bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-md shadow-blue-500/30'
             : 'text-foreground/55 group-hover/nav:text-foreground',
           mode === 'rail' && active && 'h-9 w-9 rounded-xl',
         )}
       >
-        <item.icon className="h-[18px] w-[18px]" />
+        <item.icon className="tf-nav-icon h-[18px] w-[18px]" />
         {mode === 'rail' && count > 0 && (
-          <span className={cn('absolute -right-1.5 -top-1.5 min-w-[1.1rem] rounded-full px-1 text-center text-[10px] font-bold leading-[1.1rem] ring-2 ring-card', tone(item.href))}>
+          <span className={cn('tf-badge-pop absolute -right-1.5 -top-1.5 min-w-[1.1rem] rounded-full px-1 text-center text-[10px] font-bold leading-[1.1rem] ring-2 ring-card', tone(item.href))}>
             {badgeLabel(count)}
           </span>
         )}
@@ -256,7 +256,7 @@ export function Sidebar() {
             )}
           >
             {icon}
-            <span className="flex-1 truncate">{item.title}</span>
+            <span className="tf-side-label flex-1 truncate">{item.title}</span>
             {badge(item.href)}
           </Link>
           {hasTabs && (
@@ -275,7 +275,7 @@ export function Sidebar() {
             </button>
           )}
         </div>
-        {expanded && tabList(item, 'mb-1.5 ml-[1.6rem] mr-3 mt-1 space-y-0.5 border-l border-border/60 pl-2.5')}
+        {expanded && tabList(item, 'tf-tabs-in mb-1.5 ml-[1.6rem] mr-3 mt-1 space-y-0.5 border-l border-border/60 pl-2.5')}
       </div>
     );
   };
@@ -287,19 +287,19 @@ export function Sidebar() {
       <div className="flex h-full flex-col">
         {/* Logo */}
         <div className={cn('flex h-16 shrink-0 items-center border-b border-border/60', rail ? 'justify-center' : 'px-4')}>
-          <Link href="/dashboard" className="flex min-w-0 items-center gap-2 py-1" aria-label="Inicio">
+          <Link href="/dashboard" className="tf-logo flex min-w-0 items-center gap-2 py-1" aria-label="Inicio">
             {gold ? (
               // Primera Clase: logo dorado con corona y brillo
               <span className="relative flex h-9 w-9 shrink-0 items-center justify-center" title={`Plan ${plan?.name}`}>
                 <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-amber-200 via-yellow-400 to-amber-600 shadow-md shadow-amber-500/40 ring-1 ring-amber-300/70">
-                  <Plane className="h-4 w-4 text-amber-950" />
+                  <Plane className="tf-logo-plane h-4 w-4 text-amber-950" />
                   <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 animate-[plan-shine_3.5s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-white/70 to-transparent" />
                 </span>
                 <Crown className="absolute -right-1.5 -top-2 h-4 w-4 rotate-12 fill-amber-400 text-amber-600 drop-shadow" />
               </span>
             ) : (
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 shadow-md shadow-blue-500/25">
-                <Plane className="h-4 w-4 text-white" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 shadow-md shadow-blue-500/25">
+                <Plane className="tf-logo-plane h-4 w-4 text-white" />
               </span>
             )}
             {!rail && <span className="whitespace-nowrap text-lg font-bold tracking-tight text-foreground">NIIX</span>}
@@ -339,7 +339,7 @@ export function Sidebar() {
                   <span className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70 transition-colors group-hover/header:text-foreground">{group.label}</span>
                   <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground/60 transition-[transform,color] duration-200 group-hover/header:text-foreground', !isOpen && '-rotate-90')} />
                 </button>
-                {isOpen && <div className="space-y-1">{group.items.map((item) => renderItem(item, mode))}</div>}
+                {isOpen && <div className="tf-tabs-in space-y-1">{group.items.map((item) => renderItem(item, mode))}</div>}
               </div>
             );
           })}
@@ -352,7 +352,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={() => setCollapsed(!collapsed)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="tf-top-btn flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
               aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
               title={collapsed ? 'Expandir menú' : 'Solo iconos'}
             >

@@ -180,7 +180,7 @@ export function ChatWidget() {
           }}
           aria-label={unread > 0 ? `Abrir chat (${unread} sin leer)` : 'Abrir chat'}
           title="Abrir chat"
-          className={cn(inboxOpen ? 'top-1/2 -translate-y-1/2' : 'bottom-24', 'fixed right-0 z-[60] hidden h-12 w-3 items-center justify-center overflow-hidden rounded-l-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white opacity-70 shadow-lg shadow-blue-600/30 transition-all duration-200 hover:w-10 hover:opacity-100 focus-visible:w-10 focus-visible:opacity-100 lg:flex group')}
+          className={cn(inboxOpen ? 'top-1/2 -translate-y-1/2' : 'bottom-24', 'tf-fab tf-fab-blue tf-fab-tab fixed right-0 z-[60] hidden h-12 w-3 items-center justify-center rounded-l-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white opacity-80 hover:w-10 hover:opacity-100 focus-visible:w-10 focus-visible:opacity-100 lg:flex group', unread > 0 && 'tf-fab-pulse')}
         >
           <MessageCircle className="h-5 w-5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
           {unread > 0 && <span className="absolute left-0.5 top-1 h-2 w-2 rounded-full bg-rose-500 ring-1 ring-white" />}

@@ -157,7 +157,10 @@ export function InboxDock() {
           onClick={() => setDockOpen(true)}
           aria-label={unread ? `Abrir Bandeja (${unread} sin leer)` : 'Abrir Bandeja'}
           title="Abrir Bandeja"
-          className="group fixed bottom-40 right-0 z-[48] hidden h-12 w-3 items-center justify-center overflow-hidden rounded-l-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white opacity-70 shadow-lg shadow-emerald-600/30 transition-all duration-200 hover:w-10 hover:opacity-100 focus-visible:w-10 focus-visible:opacity-100 lg:flex"
+          className={cn(
+            'tf-fab tf-fab-green tf-fab-tab group fixed bottom-40 right-0 z-[48] hidden h-12 w-3 items-center justify-center rounded-l-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white opacity-80 hover:w-10 hover:opacity-100 focus-visible:w-10 focus-visible:opacity-100 lg:flex',
+            unread > 0 && 'tf-fab-pulse'
+          )}
         >
           <Inbox className="h-5 w-5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
           {unread > 0 && <span className="absolute left-0.5 top-1 h-2 w-2 rounded-full bg-rose-500 ring-1 ring-white" />}

@@ -20,6 +20,7 @@ import { useSidebar } from './sidebar-context';
 import { badgeTotal, useNavBadges } from '@/hooks/use-nav-badges';
 import { useCan } from '@/hooks/use-can';
 import { UserAvatar } from './user-avatar';
+import { switchTheme } from '@/lib/theme-switch';
 import { OnlineStack } from './online-stack';
 import { CommandTrigger } from './command-palette';
 import { AccountSheet } from './account-sheet';
@@ -88,7 +89,7 @@ export function Navbar() {
 
           {/* Agenda (reuniones, cumpleaños, feriados): en movil vive dentro del menu de perfil */}
           <Link href="/agenda" className="hidden sm:inline-flex">
-            <Button data-tour="navbar-calendar" variant="ghost" size="icon" aria-label="Agenda" title="Agenda">
+            <Button data-tour="navbar-calendar" variant="ghost" size="icon" className="tf-top-btn tf-top-cal" aria-label="Agenda" title="Agenda">
               <CalendarDays className="h-5 w-5" />
             </Button>
           </Link>
@@ -102,18 +103,18 @@ export function Navbar() {
             data-tour="navbar-theme"
             variant="ghost"
             size="icon"
-            className="hidden sm:inline-flex"
-            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            className="tf-top-btn tf-top-theme hidden sm:inline-flex"
+            onClick={(e) => switchTheme(setTheme, isDark ? 'light' : 'dark', e.currentTarget)}
             aria-label={isDark ? 'Modo claro' : 'Modo oscuro'}
           >
-            <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-            <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+            <Sun className="tf-theme-icon h-5 w-5 rotate-0 scale-100 dark:-rotate-180 dark:scale-0" />
+            <Moon className="tf-theme-icon absolute h-5 w-5 rotate-180 scale-0 dark:rotate-0 dark:scale-100" />
           </Button>
 
           <HelpMenu />
 
           {/* Perfil en celular: panel lateral derecho */}
-          <Button variant="ghost" size="icon" className="rounded-full lg:hidden" aria-label="Mi cuenta" onClick={() => setAccountOpen(true)}>
+          <Button variant="ghost" size="icon" className="tf-top-btn tf-top-avatar rounded-full lg:hidden" data-state={accountOpen ? 'open' : 'closed'} aria-label="Mi cuenta" onClick={() => setAccountOpen(true)}>
             <UserAvatar name={userName} src={(session?.user as any)?.avatar} className="w-8 h-8" />
           </Button>
           <AccountSheet open={accountOpen} onOpenChange={setAccountOpen} />
@@ -121,7 +122,7 @@ export function Navbar() {
           {/* Perfil en computadora. modal={false}: no bloquea el scroll ni "empuja" la pagina al abrir */}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button data-tour="navbar-user" variant="ghost" size="icon" className="hidden rounded-full lg:inline-flex" aria-label="Mi cuenta">
+              <Button data-tour="navbar-user" variant="ghost" size="icon" className="tf-top-btn tf-top-avatar hidden rounded-full lg:inline-flex" aria-label="Mi cuenta">
                 <UserAvatar name={userName} src={(session?.user as any)?.avatar} className="w-8 h-8" />
               </Button>
             </DropdownMenuTrigger>
@@ -168,7 +169,7 @@ export function Navbar() {
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="cursor-pointer sm:hidden"
-                onClick={() => setTheme(isDark ? 'light' : 'dark')}
+                onClick={(e) => switchTheme(setTheme, isDark ? 'light' : 'dark', e.currentTarget)}
               >
                 {isDark ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
                 <span>{isDark ? 'Modo claro' : 'Modo oscuro'}</span>

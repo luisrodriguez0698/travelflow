@@ -847,3 +847,116 @@ button[aria-invalid="true"],
 @media (prefers-reduced-motion: reduce) {
   .tf-fab > svg, .tf-fab-pulse::before { animation: none !important; }
 }
+
+/* Pestañitas minimizadas en la orilla (chat y Bandeja): mismo brillo; al pasar el mouse
+   salen con un rebote y al dar clic se hunden */
+.tf-fab.tf-fab-tab {
+  transform-origin: right center;
+  transition:
+    width 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.2s ease,
+    box-shadow 0.25s ease,
+    scale 0.15s ease;
+}
+.tf-fab.tf-fab-tab:active { scale: 0.92; }
+.tf-fab-tab.tf-fab-pulse::before { transform-origin: right center; border-radius: 0.75rem 0 0 0.75rem; }
+
+/* ── Menu lateral ──
+   El icono "salta" un poco al pasar el mouse, se hunde al dar clic y hace un pop al
+   quedar activo. Los numeritos aparecen con rebote y las paginas se despliegan suave. */
+.tf-nav-icon { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@media (hover: hover) {
+  .group\/nav:hover .tf-nav-icon { transform: scale(1.14) rotate(-7deg); }
+  .group\/nav:hover .tf-side-label { transform: translateX(2px); }
+}
+.group\/nav:active .tf-nav-icon { transform: scale(0.88); transition-duration: 0.1s; }
+.tf-side-label { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+.tf-nav-pop { animation: tf-nav-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes tf-nav-pop {
+  0% { transform: scale(0.7); }
+  60% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+.tf-badge-pop { animation: tf-badge-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+@keyframes tf-badge-pop {
+  from { transform: scale(0); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.tf-tabs-in { animation: tf-tabs-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@keyframes tf-tabs-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+/* Logo: el avion despega al pasar el mouse y vuelve a su lugar */
+@media (hover: hover) {
+  .tf-logo:hover .tf-logo-plane { animation: tf-logo-fly 0.9s cubic-bezier(0.45, 0, 0.25, 1); }
+}
+@keyframes tf-logo-fly {
+  0% { transform: none; }
+  40% { transform: translate(14px, -14px) rotate(-12deg); opacity: 0; }
+  41% { transform: translate(-14px, 14px) rotate(-12deg); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+
+/* ── Botones de la barra de arriba ──
+   Cada icono tiene su gesto al pasar el mouse (campana que suena, agenda que salta,
+   perfil con anillo) y todos se hunden al dar clic. */
+.tf-top-btn svg { transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), translate 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), rotate 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tf-top-btn:active { scale: 0.9; }
+.tf-top-btn { transition: scale 0.12s ease, background-color 0.15s ease, color 0.15s ease; }
+@media (hover: hover) {
+  .tf-top-btn:hover svg { translate: 0 -1.5px; scale: 1.08; }
+  .tf-top-bell:hover svg { animation: tf-bell-ring 0.7s ease-in-out; transform-origin: 50% 10%; }
+  .tf-top-cal:hover svg { animation: tf-hop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .tf-top-theme:hover svg { translate: none; rotate: 25deg; }
+}
+@keyframes tf-bell-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(16deg); }
+  30% { transform: rotate(-14deg); }
+  45% { transform: rotate(10deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+@keyframes tf-hop {
+  0%, 100% { transform: none; }
+  40% { transform: translateY(-4px) scale(1.08); }
+  70% { transform: translateY(1px) scale(0.98); }
+}
+/* Sol / luna: giran y cambian con rebote */
+.tf-theme-icon { transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), rotate 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), scale 0.3s ease, opacity 0.3s ease !important; }
+/* Perfil: anillo de color al pasar el mouse y mientras su menu esta abierto */
+.tf-top-avatar { position: relative; }
+.tf-top-avatar::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 2px hsl(var(--primary) / 0);
+  transition: box-shadow 0.25s ease;
+  pointer-events: none;
+}
+.tf-top-avatar:hover::after,
+.tf-top-avatar[data-state='open']::after { box-shadow: 0 0 0 2px hsl(var(--primary) / 0.55), 0 0 12px 2px hsl(var(--primary) / 0.25); }
+.tf-top-avatar > * { transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tf-top-avatar:hover > *,
+.tf-top-avatar[data-state='open'] > * { transform: scale(1.06); }
+
+/* Cambio de tema: circulo que se expande desde el boton (View Transitions; si el
+   navegador no lo tiene, cambia normal) */
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: tf-theme-reveal 0.55s cubic-bezier(0.4, 0, 0.2, 1); }
+@keyframes tf-theme-reveal {
+  from { clip-path: circle(0 at var(--tf-vt-x, 50%) var(--tf-vt-y, 0)); }
+  to { clip-path: circle(var(--tf-vt-r, 150vmax) at var(--tf-vt-x, 50%) var(--tf-vt-y, 0)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-nav-icon, .tf-side-label, .tf-top-btn svg, .tf-top-avatar > *, .tf-theme-icon { transition: none !important; }
+  .tf-nav-pop, .tf-badge-pop, .tf-tabs-in, .tf-logo-plane, .tf-top-btn svg { animation: none !important; }
+  ::view-transition-new(root) { animation: none; }
+}
+@media (hover: hover) {
+  .tf-top-plane:hover svg { translate: 2px -2px; rotate: -10deg; }
+}

@@ -23,6 +23,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { switchTheme } from '@/lib/theme-switch';
 import { useCan } from '@/hooks/use-can';
 import { NAV_DESTINATIONS } from '@/lib/navigation';
 import type { SearchHit, SearchKind } from '@/app/api/search/route';
@@ -166,7 +167,7 @@ export function CommandPalette() {
         {
           id: 'theme',
           title: theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
-          run: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+          run: () => switchTheme(setTheme, theme === 'dark' ? 'light' : 'dark'),
           icon: Moon,
           keywords: 'tema oscuro claro dark',
         },

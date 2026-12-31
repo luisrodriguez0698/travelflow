@@ -28,6 +28,7 @@ import { useCan } from "@/hooks/use-can";
 import { usePlan } from "@/hooks/use-plan";
 import { openChat } from "./chat/chat-open";
 import { chatSoundEnabled, setChatSoundEnabled } from "@/lib/chat-sound";
+import { switchTheme } from "@/lib/theme-switch";
 import { cn } from "@/lib/utils";
 import { APP_VERSION_LABEL } from "@/lib/app-version";
 
@@ -221,7 +222,7 @@ export function AccountSheet({
               <span className="flex-1">Modo oscuro</span>
               <Switch
                 checked={isDark}
-                onCheckedChange={(on) => setTheme(on ? "dark" : "light")}
+                onCheckedChange={(on) => switchTheme(setTheme, on ? "dark" : "light", document.activeElement)}
               />
             </label>
             <label className={cn(row, "cursor-pointer")}>
