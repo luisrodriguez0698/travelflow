@@ -93,6 +93,8 @@ export const settingsSchema = z.object({
   transferInstructions: z.string().max(2000).nullable(),
   showPricing: z.boolean(),
   inboxForAll: z.boolean(),
+  landingInbox: z.enum(['hide', 'soon', 'beta', 'live']),
+  landingCampaigns: z.enum(['hide', 'soon', 'beta', 'live']),
 });
 
 // Enlace de registro con descuento

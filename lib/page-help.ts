@@ -43,6 +43,26 @@ const HELP: Record<string, PageHelp> = {
     ],
     tour: 'quotations',
   },
+  '/quotations/new': {
+    title: 'Nueva cotización',
+    intro: 'Arma la propuesta para tu cliente: servicios, itinerario y cómo verá el precio.',
+    points: [
+      '<b>Usar plantilla</b> llena el paquete en segundos; ajústalo a este viaje. Y si lo vas a repetir, <b>Guardar como plantilla</b>.',
+      'Cada servicio lleva <b>sus fechas</b> (entrada y salida del hotel, ida y regreso del vuelo). Con ellas se arma la agenda del viaje.',
+      '<b>Itinerario</b>: el día por día que verá tu cliente. Carga uno de tus <b>Guardados</b> o captúralo.',
+      '<b>¿Cómo ve el precio tu cliente?</b>: solo el total, el precio de cada servicio o ambos. Aplica al link, la presentación y el PDF.',
+    ],
+  },
+  '/sales/new': {
+    title: 'Nueva venta',
+    intro: 'Registra el viaje que ya se vendió: cliente, servicios, precio y plan de pagos.',
+    points: [
+      '<b>Usar plantilla</b> carga un paquete armado; ajústalo a este viaje.',
+      'Cada servicio lleva <b>sus fechas</b> y su costo con el proveedor: así sabes tu ganancia y lo que le debes.',
+      'Elige el <b>plan de pagos</b> (contado, quincenal, mensual o fechas libres) y el anticipo.',
+      'Al editar, lo que cambias se marca en <b>ámbar</b> hasta que guardes, y si sales sin guardar te avisamos.',
+    ],
+  },
   '/templates': {
     title: 'Plantillas',
     intro: 'Paquetes armados que vendes seguido, para cotizar o vender en segundos.',
@@ -287,6 +307,9 @@ const SALE_DETAIL: PageHelp = {
 export function pageHelpFor(pathname: string): { key: string; help: PageHelp } | null {
   if (HELP[pathname]) return { key: pathname, help: HELP[pathname] };
   if (/^\/sales\/(?!new$|goals$|margins$|tower$)[^/]+$/.test(pathname)) return { key: '/sales/[id]', help: SALE_DETAIL };
+  // Editar usa la misma explicacion que crear (los mismos campos)
+  if (/^\/quotations\/[^/]+\/edit$/.test(pathname)) return { key: '/quotations/new', help: HELP['/quotations/new'] };
+  if (/^\/sales\/[^/]+\/edit$/.test(pathname)) return { key: '/sales/new', help: HELP['/sales/new'] };
   return null;
 }
 

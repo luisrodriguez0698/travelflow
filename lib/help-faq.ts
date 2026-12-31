@@ -51,9 +51,49 @@ export const FAQ_GROUPS: { title: string; items: Faq[] }[] = [
       },
       {
         q: '¿Puedo cambiar los mensajes de WhatsApp?',
-        a: 'Sí. En Plantillas editas los mensajes de cobro, seguimiento y viaje. Usan datos como {nombre} o {destino} que se llenan solos.',
-        href: '/templates',
+        a: 'Sí. En Configuración › Mensajes editas los mensajes de cobro, seguimiento y viaje. Usan datos como {nombre} o {destino} que se llenan solos.',
+        href: '/settings',
         tags: 'mensaje whatsapp plantilla recordatorio',
+      },
+      {
+        q: '¿Cómo le presento la cotización a mi cliente?',
+        a: 'En Cotizaciones, en el menú ⋯ de la cotización, toca «Presentar»: se ve a pantalla completa, paso a paso (destino, hotel con fotos, itinerario y al final el precio), ideal para enseñarla en persona o en videollamada. Con «Link para el cliente» le mandas esa misma propuesta para que la vea en su celular y toque «Quiero apartar».',
+        href: '/quotations',
+        tags: 'presentacion presentar pantalla completa mostrar cliente link propuesta',
+      },
+      {
+        q: '¿Puedo mostrar el precio por servicio en lugar del total?',
+        a: 'Sí. Al crear o editar la cotización (o la plantilla), en «¿Cómo ve el precio tu cliente?» elige «Solo total», «Por servicio» o «Ambos». Aplica al link del cliente, la presentación y el PDF. Para ver el precio de cada servicio, todos deben tener precio de venta.',
+        href: '/quotations/new',
+        tags: 'precio desglose por servicio total mostrar ocultar',
+      },
+      {
+        q: '¿Cómo armo el itinerario día por día?',
+        a: 'Al crear o editar la cotización o la venta, en la sección «Itinerario» captura cada día (título y actividades). Si ya tienes uno parecido, ábrelo desde «Guardados» y ajústalo; también puedes guardar el tuyo para usarlo después. Tu cliente lo ve en su link, en la presentación y en el PDF.',
+        href: '/quotations/new',
+        tags: 'itinerario dia por dia actividades programa guardados',
+      },
+      {
+        q: '¿Cómo uso una plantilla de paquete?',
+        a: 'Al crear una cotización o venta toca «Usar plantilla» y elige el paquete: se llenan los servicios, el itinerario y el precio, y tú solo lo ajustas. Para crear una, arma el paquete y toca «Guardar como plantilla», o hazlo desde Plantillas en el menú.',
+        href: '/templates',
+        tags: 'plantilla paquete reutilizar armado rapido',
+      },
+      {
+        q: '¿Dónde pongo las fechas de cada servicio?',
+        a: 'En cada servicio del paquete: la entrada y salida del hotel, la ida y el regreso del vuelo o la fecha del tour. Con esas fechas se arma la agenda del viaje que ve tu cliente.',
+        href: '/quotations/new',
+        tags: 'fechas check in check out entrada salida vuelo tour agenda servicio',
+      },
+      {
+        q: '¿Qué significa lo marcado en ámbar al editar?',
+        a: 'Son los cambios que todavía no guardas. Arriba ves cuántos llevas; si intentas salir sin guardar te avisamos para que no se pierdan. Las fotos que agregas se ven al momento y se suben al tocar Guardar.',
+        tags: 'ambar amarillo sin guardar cambios pendientes salir perder fotos',
+      },
+      {
+        q: '¿Cómo creo algo rápido desde el celular?',
+        a: 'Toca el botón «+» al centro de la barra de abajo: puedes crear una cotización, venta, cliente o prospecto, o registrar un abono, desde cualquier pantalla.',
+        tags: 'celular movil boton mas crear rapido atajo',
       },
       {
         q: '¿Me avisan si el pasaporte de un cliente vence?',

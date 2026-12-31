@@ -17,6 +17,11 @@ export function isPlatformAdminEmail(email: string | null | undefined): boolean 
 
 // ── Ajustes generales (cache corta: se leen en cada revision de sesion) ──
 
+/** Como sale una funcion nueva en la pagina de NIIX: oculta, «Próximamente», «Beta» o normal. */
+export const LANDING_STAGES = ['hide', 'soon', 'beta', 'live'] as const;
+export type LandingStage = (typeof LANDING_STAGES)[number];
+const landingStage = (v: unknown): LandingStage => (LANDING_STAGES.includes(v as LandingStage) ? (v as LandingStage) : 'soon');
+
 export interface PlatformSettings {
   billingEnabled: boolean;
   stripeEnabled: boolean;
@@ -26,6 +31,10 @@ export interface PlatformSettings {
   showPricing: boolean;
   /** Bandeja para todas las agencias (segun su plan) o solo para las piloto */
   inboxForAll: boolean;
+  /** Bandeja de WhatsApp en la pagina de NIIX */
+  landingInbox: LandingStage;
+  /** Campañas automaticas en la pagina de NIIX */
+  landingCampaigns: LandingStage;
 }
 
 const DEFAULTS: PlatformSettings = {
@@ -36,6 +45,8 @@ const DEFAULTS: PlatformSettings = {
   transferInstructions: null,
   showPricing: true,
   inboxForAll: true,
+  landingInbox: 'soon',
+  landingCampaigns: 'soon',
 };
 
 const cache = globalThis as unknown as { tfPlatformSettings?: { at: number; value: PlatformSettings } };
@@ -54,6 +65,8 @@ export async function getPlatformSettings(fresh = false): Promise<PlatformSettin
         transferInstructions: row.transferInstructions,
         showPricing: row.showPricing,
         inboxForAll: row.inboxForAll,
+        landingInbox: landingStage(row.landingInbox),
+        landingCampaigns: landingStage(row.landingCampaigns),
       };
     }
   } catch (error) {

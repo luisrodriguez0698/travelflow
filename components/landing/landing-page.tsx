@@ -15,15 +15,19 @@ import { LandingFooter } from './landing-footer';
 import { ScrollPilo, ScrollProgress } from './scroll-pilo';
 import { PricingSection } from './pricing-section';
 import type { PublicPlan } from '@/lib/public-plans';
+import { PresentationSection } from './presentation-section';
+import type { UpcomingFeatures } from './features-section';
 
-export function LandingPage({ plans = [], hasDemo = false }: { plans?: PublicPlan[]; hasDemo?: boolean }) {
+export function LandingPage({ plans = [], hasDemo = false, upcoming }: { plans?: PublicPlan[]; hasDemo?: boolean; upcoming?: UpcomingFeatures }) {
   return (
     <div className="min-h-screen bg-white dark:bg-gray-950 overflow-x-clip">
       <ScrollProgress />
       <LandingNavbar showPricing={plans.length > 0} />
       <HeroSection hasDemo={hasDemo} />
       <MarqueeStrip />
-      <FeaturesSection />
+      <FeaturesSection upcoming={upcoming} />
+      {/* Presentacion de la cotizacion frente al cliente */}
+      <PresentationSection />
       <ShowcaseSection />
       <NotificationsSection />
       <ChatSection />

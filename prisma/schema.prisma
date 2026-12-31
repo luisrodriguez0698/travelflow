@@ -1725,6 +1725,9 @@ model PlatformSetting {
   graceDays            Int      @default(5) // dias de tolerancia tras el vencimiento
   transferInstructions String?  @db.Text
   showPricing          Boolean  @default(true) // seccion de precios en la pagina de NIIX
+  // Funciones que aun no salen para todos, en la pagina de NIIX: hide | soon (Próximamente) | beta | live
+  landingInbox         String   @default("soon") // Bandeja de WhatsApp
+  landingCampaigns     String   @default("soon") // Campañas automáticas
   // Bandeja (WhatsApp/FB/IG): true = todas las agencias cuyo plan la incluye; false = solo las piloto (Tenant.inboxPilot)
   inboxForAll          Boolean  @default(true)
   termsText            String?  @db.Text // terminos y condiciones (vacio = texto base)

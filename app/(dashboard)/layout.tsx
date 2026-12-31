@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth-options';
 import { Sidebar } from '@/components/sidebar';
 import { Navbar } from '@/components/navbar';
 import { BottomNav } from '@/components/bottom-nav';
+import { SaveFeedbackHost } from '@/components/save-feedback';
 import { SidebarProvider, SIDEBAR_COOKIE } from '@/components/sidebar-context';
 import { DashboardContent } from './dashboard-content';
 import { RealtimeProvider } from '@/components/realtime-provider';
@@ -143,6 +144,8 @@ async function DashboardShell({
         {/* Vistazo rapido de una venta (panel lateral) */}
         <SalePeekHost />
         <HelpFeedbackHost />
+        {/* Palomita en el boton Guardar y fila iluminada al volver a la lista */}
+        <SaveFeedbackHost />
         <Suspense fallback={null}>
           <NavTrailTracker />
         </Suspense>

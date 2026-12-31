@@ -55,6 +55,7 @@ import { checkRequired } from '@/lib/required-fields';
 import { DayInput } from '@/components/ui/day-input';
 import { UnsavedCount, UnsavedMark, dirtyRing, useDirty } from '@/components/ui/unsaved';
 import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
+import { useLiveList } from '@/hooks/use-live-list';
 import { changedKeys } from '@/lib/dirty';
 
 interface Supplier {
@@ -180,6 +181,9 @@ export default function SuppliersPage() {
   useEffect(() => {
     fetchSuppliers(currentPage, searchTerm);
   }, [fetchSuppliers, currentPage, searchTerm]);
+
+  // Lista viva: cambios de otros se recargan solos y la fila cambiada (tambien la tuya) se ilumina
+  const live = useLiveList('suppliers', () => fetchSuppliers(currentPage, searchTerm));
 
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
   const handleSearchChange = (value: string) => {
@@ -473,7 +477,7 @@ export default function SuppliersPage() {
         <div data-tour="page-list" className="lg:hidden divide-y divide-border">
           {suppliers.length > 0 ? (
             suppliers.map((supplier) => (
-              <div key={supplier.id} className="p-4 space-y-2">
+              <div key={supplier.id} className={`p-4 space-y-2 ${live.isHighlighted(supplier.id) ? 'live-highlight' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-3">
                     <SupplierLogo name={supplier.name} logo={supplier.logo} />
@@ -525,7 +529,7 @@ export default function SuppliersPage() {
             <TableBody>
               {suppliers.length > 0 ? (
                 suppliers.map((supplier) => (
-                  <TableRow key={supplier.id}>
+                  <TableRow key={supplier.id} className={live.isHighlighted(supplier.id) ? 'live-highlight' : undefined}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-3">
                         <SupplierLogo name={supplier.name} logo={supplier.logo} />

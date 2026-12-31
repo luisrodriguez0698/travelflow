@@ -6,6 +6,15 @@ import {
   BarChart3,
   BadgeCheck,
   Bell,
+  CalendarDays,
+  CalendarHeart,
+  HandCoins,
+  Inbox,
+  Layers,
+  Megaphone,
+  MonitorPlay,
+  Route,
+  Sparkles,
   CreditCard,
   Landmark,
   Link2,
@@ -18,6 +27,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { LandingStage } from '@/lib/platform-core';
+
+/** Funciones que aun no salen para todos (se controlan en /admin/ajustes). */
+export type UpcomingFeatures = { inbox: LandingStage; campaigns: LandingStage };
 
 interface Feature {
   icon: LucideIcon;
@@ -26,6 +39,8 @@ interface Feature {
   color: string;
   span?: string;
   badge?: string;
+  /** Funcion por salir: etiqueta en ambar */
+  soon?: boolean;
 }
 
 const FEATURES: Feature[] = [
@@ -108,7 +123,83 @@ const FEATURES: Feature[] = [
     color: 'from-emerald-500 to-cyan-400',
     span: 'lg:col-span-2',
   },
+  {
+    icon: MonitorPlay,
+    title: 'Presenta tu cotización',
+    description: 'A pantalla completa, paso a paso: el destino, el hotel con fotos, el itinerario y al final el precio. Como una agencia de lujo.',
+    color: 'from-indigo-500 to-sky-400',
+    span: 'md:col-span-2',
+    badge: 'Nuevo',
+  },
+  {
+    icon: Route,
+    title: 'Itinerario día por día',
+    description: 'Arma el programa del viaje, guárdalo y reúsalo. Tu cliente lo ve en su link, la presentación y el PDF.',
+    color: 'from-sky-500 to-teal-400',
+  },
+  {
+    icon: Layers,
+    title: 'Plantillas de paquetes',
+    description: 'Los paquetes que vendes seguido, listos para cotizar o vender en segundos.',
+    color: 'from-violet-500 to-indigo-400',
+  },
+  {
+    icon: Sparkles,
+    title: 'Prospectos',
+    description: 'Cada persona que pregunta, en su etapa, con recordatorio del siguiente paso. Nadie se queda sin respuesta.',
+    color: 'from-amber-500 to-yellow-400',
+  },
+  {
+    icon: CalendarDays,
+    title: 'Agenda',
+    description: 'Reuniones, salidas, cumpleaños de clientes y días feriados en un solo calendario.',
+    color: 'from-rose-500 to-orange-400',
+  },
+  {
+    icon: HandCoins,
+    title: 'Comisiones',
+    description: 'Lo que gana cada agente por venta, ajustes y pagos registrados, sin cuentas a mano.',
+    color: 'from-green-600 to-emerald-400',
+  },
+  {
+    icon: CalendarHeart,
+    title: 'Eventos e invitaciones',
+    description: 'Invitaciones digitales con diseño propio, confirmación de asistencia y lista de invitados.',
+    color: 'from-fuchsia-500 to-pink-400',
+  },
 ];
+
+const STAGE_BADGE: Record<Exclude<LandingStage, 'hide'>, { badge: string; soon: boolean }> = {
+  soon: { badge: 'Próximamente', soon: true },
+  beta: { badge: 'Beta', soon: true },
+  live: { badge: 'Nuevo', soon: false },
+};
+
+/** Bandeja y Campañas segun /admin/ajustes. Si solo sale una, ocupa la fila completa. */
+function upcomingFeatures(upcoming: UpcomingFeatures): Feature[] {
+  const list: (Feature & { stage: LandingStage })[] = [
+    {
+      stage: upcoming.inbox,
+      icon: Inbox,
+      title: 'Bandeja de WhatsApp',
+      description: 'Los mensajes de WhatsApp, Facebook e Instagram de tu agencia en un solo lugar, con cotizar y vender sin salir de la conversación.',
+      color: 'from-emerald-500 to-teal-400',
+    },
+    {
+      stage: upcoming.campaigns,
+      icon: Megaphone,
+      title: 'Campañas automáticas',
+      description: 'Felicitaciones de cumpleaños, mensajes después del viaje y preventas de temporada que salen solas.',
+      color: 'from-orange-500 to-pink-500',
+    },
+  ];
+  const shown = list.filter((f) => f.stage !== 'hide');
+  return shown.map(({ stage, ...f }) => ({
+    ...f,
+    ...STAGE_BADGE[stage as Exclude<LandingStage, 'hide'>],
+    span: shown.length === 1 ? 'md:col-span-3 lg:col-span-4' : 'md:col-span-3 lg:col-span-2',
+  }));
+}
 
 /** Tarjeta con brillo que sigue al mouse. */
 function SpotlightCard({ feature, index }: { feature: Feature; index: number }) {
@@ -150,7 +241,12 @@ function SpotlightCard({ feature, index }: { feature: Feature; index: number }) 
             <Icon className="h-6 w-6" />
           </motion.div>
           {feature.badge && (
-            <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-1 text-xs font-semibold',
+                feature.soon ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300'
+              )}
+            >
               {feature.badge}
             </span>
           )}
@@ -162,7 +258,8 @@ function SpotlightCard({ feature, index }: { feature: Feature; index: number }) 
   );
 }
 
-export function FeaturesSection() {
+export function FeaturesSection({ upcoming = { inbox: 'soon', campaigns: 'soon' } }: { upcoming?: UpcomingFeatures }) {
+  const features = [...FEATURES, ...upcomingFeatures(upcoming)];
   return (
     <section id="servicios" className="py-24 bg-white dark:bg-gray-950">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -184,7 +281,7 @@ export function FeaturesSection() {
         </motion.div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {FEATURES.map((f, i) => (
+          {features.map((f, i) => (
             <SpotlightCard key={f.title} feature={f} index={i} />
           ))}
         </div>

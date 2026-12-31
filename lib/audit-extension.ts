@@ -183,6 +183,8 @@ async function emitRealtime(
       const id = model === 'PaymentPlan' ? record.bookingId : record.id;
       publishToTenant(actor.tenantId, 'data-changed', { entity, id, action, actorId: actor.id });
     }
+    // Proveedores: la lista se actualiza sola y la fila cambiada se ilumina
+    if (model === 'Supplier') publishToTenant(actor.tenantId, 'data-changed', { entity: 'suppliers', id: record.id, action, actorId: actor.id });
     // Prospectos: para que el numerito del menu (y otras pantallas abiertas) se actualicen solos
     if (model === 'Lead') publishToTenant(actor.tenantId, 'data-changed', { entity: 'leads', id: record.id, action, actorId: actor.id });
 

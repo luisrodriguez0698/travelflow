@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/lib/toast';
-import type { PlatformSettings } from '@/lib/platform-core';
+import type { LandingStage, PlatformSettings } from '@/lib/platform-core';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
 interface StripeStatus {
@@ -28,6 +29,37 @@ function Toggle({ title, hint, checked, onChange, disabled }: { title: string; h
       </span>
       <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
     </label>
+  );
+}
+
+const STAGES: { value: LandingStage; label: string; hint: string }[] = [
+  { value: 'hide', label: 'Oculta', hint: 'No aparece en la página' },
+  { value: 'soon', label: 'Próximamente', hint: 'Aparece con la etiqueta «Próximamente»' },
+  { value: 'beta', label: 'Beta', hint: 'Aparece con la etiqueta «Beta»' },
+  { value: 'live', label: 'Disponible', hint: 'Aparece como una función más («Nuevo»)' },
+];
+
+function StageSelect({ title, hint, value, onChange }: { title: string; hint: string; value: LandingStage; onChange: (v: LandingStage) => void }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+      <span>
+        <span className="font-medium">{title}</span>
+        <span className="block text-sm text-muted-foreground">{hint}</span>
+      </span>
+      <Select value={value} onValueChange={(v) => onChange(v as LandingStage)}>
+        <SelectTrigger className="w-full sm:w-48">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {STAGES.map((st) => (
+            <SelectItem key={st.value} value={st.value}>
+              <span className="font-medium">{st.label}</span>
+              <span className="block text-xs text-muted-foreground">{st.hint}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -128,6 +160,18 @@ export function SettingsForm({ initial, stripe, webhookPath }: { initial: Platfo
           hint="Sección de planes en la página principal. Solo aparece si hay planes activos y visibles."
           checked={s.showPricing}
           onChange={(v) => set('showPricing', v)}
+        />
+        <StageSelect
+          title="Bandeja de WhatsApp"
+          hint="Cómo aparece en las funciones de la página mientras sale para todos."
+          value={s.landingInbox}
+          onChange={(v) => set('landingInbox', v)}
+        />
+        <StageSelect
+          title="Campañas automáticas"
+          hint="Cumpleaños, después del viaje y preventas que salen solas."
+          value={s.landingCampaigns}
+          onChange={(v) => set('landingCampaigns', v)}
         />
       </section>
 

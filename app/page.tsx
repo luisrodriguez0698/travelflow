@@ -19,5 +19,8 @@ export default async function HomePage() {
 
   const demo = await demoInfo();
 
-  return <LandingPage plans={plans} hasDemo={Boolean(demo)} />;
+  // Bandeja y Campañas: ocultas, «Próximamente», «Beta» o normales segun /admin/ajustes
+  const upcoming = { inbox: settings.landingInbox, campaigns: settings.landingCampaigns };
+
+  return <LandingPage plans={plans} hasDemo={Boolean(demo)} upcoming={upcoming} />;
 }

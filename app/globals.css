@@ -960,3 +960,31 @@ button[aria-invalid="true"],
 @media (hover: hover) {
   .tf-top-plane:hover svg { translate: 2px -2px; rotate: -10deg; }
 }
+
+/* ── Guardado: el boton se vuelve una palomita verde un instante ── */
+.tf-saved { isolation: isolate; animation: tf-saved-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tf-saved::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / 1.15rem no-repeat,
+    linear-gradient(135deg, #22c55e, #16a34a);
+  animation: tf-saved-check 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+@keyframes tf-saved-pop {
+  0% { scale: 1; }
+  40% { scale: 1.05; }
+  100% { scale: 1; }
+}
+@keyframes tf-saved-check {
+  0% { opacity: 0; background-size: 0.2rem, auto; }
+  18% { opacity: 1; background-size: 1.35rem, auto; }
+  30% { background-size: 1.15rem, auto; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
