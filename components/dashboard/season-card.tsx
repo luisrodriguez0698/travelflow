@@ -13,10 +13,21 @@ import {
   ResponsiveDialogTitle as DialogTitle,
 } from '@/components/ui/responsive-dialog';
 import { PlaneMascot } from '@/components/plane-mascot';
+import { Fireworks } from './fireworks';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import type { SeasonId } from '@/lib/seasonal';
-import { RECAP_SEASONS, hasRecap, recapYearFor, seasonFortune, seasonMessage, seasonTitle, type CardAudience, type SeasonRecap } from '@/lib/seasonal-messages';
+import {
+  RECAP_SEASONS,
+  hasRecap,
+  recapHighlight,
+  recapYearFor,
+  seasonFortune,
+  seasonMessage,
+  seasonTitle,
+  type CardAudience,
+  type SeasonRecap,
+} from '@/lib/seasonal-messages';
 
 // Postal de temporada: Pilo le manda un mensaje a la agencia (para el equipo)
 // y la agencia tiene una postal lista para sus clientes. Se exporta a PNG
@@ -37,7 +48,7 @@ const LABEL: Record<SeasonId, string> = {
   aniversario: 'Aniversario',
 };
 
-const THEMES: Record<SeasonId, { bg: string; ink: string; sub: string; pill: string; deco: string[] }> = {
+const THEMES: Record<SeasonId, { bg: string; ink: string; sub: string; pill: string; deco: string[]; accent?: string }> = {
   navidad: {
     bg: 'linear-gradient(160deg,#0b1f3a 0%,#123a5e 55%,#0e5a4a 100%)',
     ink: '#ffffff',
@@ -51,6 +62,7 @@ const THEMES: Record<SeasonId, { bg: string; ink: string; sub: string; pill: str
     sub: 'rgba(255,255,255,0.85)',
     pill: 'rgba(251,191,36,0.22)',
     deco: ['✨', '🎉', '⭐', '🥂', '🎆', '✨', '⭐'],
+    accent: '#fcd34d',
   },
   amor: {
     bg: 'linear-gradient(160deg,#fb7185 0%,#e11d48 55%,#9d174d 100%)',
@@ -90,6 +102,34 @@ const THEMES: Record<SeasonId, { bg: string; ink: string; sub: string; pill: str
 };
 
 /** Donde va cada adorno (en %), fijo para que la postal siempre se vea igual. */
+/** Temporadas de fiesta: fuegos artificiales al abrir y destellos dibujados en la postal. */
+const FIREWORK_SEASONS: SeasonId[] = ['anio-nuevo', 'aniversario', 'patrias'];
+
+/** Destellos de fuegos artificiales dibujados (salen tambien en la imagen descargada). */
+const BURSTS = [
+  { top: 17, left: 70, size: 58, color: '#fcd34d', opacity: 0.5 },
+  { top: 14, left: -6, size: 56, color: '#f472b6', opacity: 0.45 },
+  { top: 72, left: -8, size: 62, color: '#60a5fa', opacity: 0.35 },
+];
+
+function Burst({ size, color }: { size: number; color: string }) {
+  const rays = 12;
+  return (
+    <svg width={size} height={size} viewBox="-50 -50 100 100" aria-hidden>
+      {Array.from({ length: rays }, (_, i) => {
+        const a = (Math.PI * 2 * i) / rays;
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        return (
+          <g key={i}>
+            <line x1={c * 14} y1={s * 14} x2={c * 36} y2={s * 36} stroke={color} strokeWidth={3} strokeLinecap="round" />
+            <circle cx={c * 44} cy={s * 44} r={3} fill={color} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 const DECO_SPOTS = [
   { top: 4, left: 6, size: 22, rotate: -12, opacity: 0.9 },
   { top: 10, left: 84, size: 18, rotate: 10, opacity: 0.8 },
@@ -185,8 +225,9 @@ function Envelope({ season, to, onOpened }: { season: SeasonId; to: string; onOp
         />
         {/* Sello */}
         <motion.span
-          className="absolute left-1/2 top-[58%] flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-lg shadow-lg ring-4 ring-white/25"
-          style={{ zIndex: 6, background: env.seal }}
+          className="absolute left-1/2 top-[58%] flex h-11 w-11 items-center justify-center rounded-full text-lg shadow-lg ring-4 ring-white/25"
+          // El centrado va en x/y de framer: su animacion de escala reescribe el transform (un -translate de Tailwind se perdia)
+          style={{ zIndex: 6, background: env.seal, x: '-50%', y: '-50%' }}
           animate={opening ? { scale: [1, 1.25, 0], opacity: [1, 1, 0] } : { scale: [1, 1.08, 1] }}
           transition={opening ? { duration: 0.4, times: [0, 0.4, 1] } : { duration: 1.6, repeat: Infinity }}
         >
@@ -254,8 +295,6 @@ const fileSlug = (s: string) =>
     .replace(/^_|_$/g, '')
     .toLowerCase();
 
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
-
 interface PostcardProps {
   season: SeasonId;
   year: number;
@@ -286,6 +325,12 @@ export const SeasonPostcard = forwardRef<HTMLDivElement, PostcardProps>(function
       className="relative shrink-0 overflow-hidden rounded-[28px] shadow-xl"
       style={{ width: CARD_W, height: CARD_H, background: theme.bg, color: theme.ink, fontFamily: 'inherit' }}
     >
+      {FIREWORK_SEASONS.includes(season) &&
+        BURSTS.map((b, i) => (
+          <span key={`b${i}`} aria-hidden className="absolute" style={{ top: `${b.top}%`, left: `${b.left}%`, opacity: b.opacity }}>
+            <Burst size={b.size} color={b.color} />
+          </span>
+        ))}
       {DECO_SPOTS.map((spot, i) => (
         <span
           key={i}
@@ -318,26 +363,19 @@ export const SeasonPostcard = forwardRef<HTMLDivElement, PostcardProps>(function
             Para el equipo de {name}
           </p>
         )}
-        <h2 className={cn('mt-1 font-extrabold leading-[1.1] tracking-tight', withRecap ? 'text-[24px]' : 'text-[27px]')}>
-          {withRecap ? `Tu ${recap.year} en viajes` : seasonTitle(season, year, years)}
+        <h2
+          className={cn('mt-1 font-extrabold leading-[1.1] tracking-tight', withRecap ? 'text-[30px]' : 'text-[27px]')}
+          style={theme.accent ? { color: theme.accent, textShadow: `0 0 18px ${theme.accent}66` } : undefined}
+        >
+          {seasonTitle(season, year, years)}
         </h2>
 
         {withRecap ? (
           <>
-            <div className="mt-3 grid w-full grid-cols-3 gap-2">
-              {[
-                [recap.trips, plural(recap.trips, 'viaje', 'viajes')],
-                [recap.clients, plural(recap.clients, 'cliente', 'clientes')],
-                [recap.destinations, plural(recap.destinations, 'destino', 'destinos')],
-              ].map(([value, label]) => (
-                <div key={String(label)} className="rounded-2xl py-2" style={{ background: theme.pill }}>
-                  <p className="text-[22px] font-extrabold leading-none">{Number(value).toLocaleString('es-MX')}</p>
-                  <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: theme.sub }}>
-                    {label}
-                  </p>
-                </div>
-              ))}
-            </div>
+            {/* Logro del año en una linea (sin ceros ni recuadros de numeros chicos) */}
+            <p className="mt-3 w-full rounded-2xl border border-white/20 px-3 py-2 text-[13px] font-semibold leading-snug" style={{ background: theme.pill }}>
+              ✈️ {recapHighlight(recap)}
+            </p>
             {recap.topDestination && (
               <p className="mt-2.5 text-[12px]" style={{ color: theme.sub }}>
                 ⭐ Destino estrella:{' '}
@@ -552,7 +590,7 @@ export function SeasonCardDialog({
 
               {/* La postal sale del sobre */}
               <motion.div
-                className="flex justify-center"
+                className="relative flex justify-center"
                 initial={{ y: 40, scale: 0.9, opacity: 0 }}
                 animate={{ y: 0, scale: 1, opacity: 1 }}
                 transition={{ type: 'spring', stiffness: 180, damping: 18 }}
@@ -579,6 +617,7 @@ export function SeasonCardDialog({
                     years={years}
                   />
                 )}
+                {!loading && FIREWORK_SEASONS.includes(season) && <Fireworks key={audience} className="-top-6 h-[calc(100%+24px)]" />}
               </motion.div>
 
               <div className="flex flex-col gap-2 pt-1">

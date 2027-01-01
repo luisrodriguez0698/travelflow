@@ -177,6 +177,17 @@ export function seasonFortune(agencyId: string, nextYear: number): string {
 /** El resumen solo se usa si hubo actividad: sin ventas queda el mensaje normal. */
 export const hasRecap = (recap: SeasonRecap | null | undefined): recap is SeasonRecap => !!recap && recap.trips > 0;
 
+/**
+ * Logro del año en una sola linea, sin ceros: "19 viajes y 17 clientes felices en 2026".
+ * (Los numeros chicos o en cero no lucen en una postal; aqui solo va lo que si hubo.)
+ */
+export function recapHighlight(recap: SeasonRecap): string {
+  const n = (v: number) => v.toLocaleString('es-MX');
+  const trips = `${n(recap.trips)} ${recap.trips === 1 ? 'viaje' : 'viajes'}`;
+  const clients = recap.clients > 0 ? `${n(recap.clients)} ${recap.clients === 1 ? 'cliente feliz' : 'clientes felices'}` : null;
+  return `${clients ? `${trips} y ${clients}` : `${trips} hechos realidad`} en ${recap.year}`;
+}
+
 export function seasonShort(season: SeasonId, agency: string, years = 0): string {
   return fill(SEASON_COPY[season].short, agency, years);
 }

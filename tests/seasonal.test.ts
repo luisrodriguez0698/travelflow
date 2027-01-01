@@ -35,7 +35,7 @@ test('isSeasonId solo acepta temporadas conocidas', () => {
   assert.equal(isSeasonId(null), false);
 });
 
-import { SEASON_COPY, hasRecap, recapYearFor, seasonFortune, seasonMessage, seasonShort, seasonYear } from '../lib/seasonal-messages';
+import { SEASON_COPY, hasRecap, recapHighlight, recapYearFor, seasonFortune, seasonMessage, seasonShort, seasonYear } from '../lib/seasonal-messages';
 
 test('mensajes de temporada con el nombre de la agencia', () => {
   const msg = seasonMessage('navidad', 'team', 'agencia-1', 'ENTRE NUBES', 2026);
@@ -64,6 +64,11 @@ test('fin de año: resumen y deseo de galleta de la suerte', () => {
   assert.equal(hasRecap(null), false);
   assert.equal(hasRecap({ year: 2026, trips: 0, clients: 0, destinations: 0, topDestination: null }), false);
   assert.equal(hasRecap({ year: 2026, trips: 3, clients: 2, destinations: 1, topDestination: 'Cancún' }), true);
+  // Logro en una linea: nunca muestra ceros
+  assert.equal(recapHighlight({ year: 2026, trips: 19, clients: 17, destinations: 0, topDestination: null }), '19 viajes y 17 clientes felices en 2026');
+  assert.equal(recapHighlight({ year: 2026, trips: 1, clients: 1, destinations: 1, topDestination: null }), '1 viaje y 1 cliente feliz en 2026');
+  assert.equal(recapHighlight({ year: 2026, trips: 4, clients: 0, destinations: 0, topDestination: null }), '4 viajes hechos realidad en 2026');
+  assert.equal(recapHighlight({ year: 2026, trips: 1200, clients: 0, destinations: 0, topDestination: null }), '1,200 viajes hechos realidad en 2026');
   const fortune = seasonFortune('agencia-1', 2027);
   assert.ok(fortune.startsWith('Para 2027, '));
   assert.equal(seasonFortune('agencia-1', 2027), fortune);
